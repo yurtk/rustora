@@ -1,0 +1,520 @@
+use anyhow::Result;
+use common::{sql::Item, table::{display_name, size_text, ColumnDef, ConKind, ConstraintDef, IndexDef, StorageDef, TableDef}, *};
+use oracle::sql_type::ToSql;
+pub use oracle::Connection;
+
+pub mod debug;
+
+pub fn connect(r: &ConnectReq) -> Result<Connection> {
+    let mut c = oracle::Connector::new(&r.user, &r.password, &r.connect_string);
+    match r.privilege.as_str() {
+        "SYSDBA" => { c.privilege(oracle::Privilege::Sysdba); }
+        "SYSOPER" => { c.privilege(oracle::Privilege::Sysoper); }
+        _ => {}
+    }
+    Ok(c.connect()?)
+}
+
+pub fn objects(c: &Connection, r: &ObjReq) -> Result<Vec<String>> {
+    let rs = c.query_as::<String>("SELECT object_name FROM user_objects WHERE object_type = :1 ORDER BY 1", &[&r.kind])?;
+    Ok(rs.collect::<Result<Vec<_>, _>>()?)
+}
+
+pub fn source(c: &Connection, r: &ObjReq) -> Result<SourceResp> {
+    let kind = r.kind.replace(' ', "_");
+    let text = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL(:1, :2) FROM dual", &[&kind, &r.name])?;
+    Ok(SourceResp { text: text.trim().to_string() })
+}
+
+/// Resolves a name as written in SQL or PL/SQL (`EMP`, `HR.EMP`, `PKG.PROC`, a synonym, ...) to the object it
+/// refers to, and fetches its definition: DDL from DBMS_METADATA (a package's or type's specification only), or for
+/// PL/SQL of other users that DBMS_METADATA may not show, the stored source.
+pub fn declaration(c: &Connection, name: &str) -> Result<Declaration> {
+    use oracle::sql_type::OracleType;
+    let v = OracleType::Varchar2(128);
+    // NAME_RESOLVE contexts: PL/SQL, table or view, sequence, trigger, type, index
+    let mut found = None;
+    for ctx in [1i64, 0, 2, 3, 7, 9] {
+        let st = c.execute_named(
+            "DECLARE s VARCHAR2(128); p1 VARCHAR2(128); p2 VARCHAR2(128); l VARCHAR2(128); t NUMBER; o NUMBER;
+             BEGIN
+               DBMS_UTILITY.NAME_RESOLVE(:n, :ctx, s, p1, p2, l, t, o);
+               :p1 := p1; :p2 := p2; :o := o;
+             EXCEPTION WHEN OTHERS THEN :o := NULL;
+             END;", &[("n", &name), ("ctx", &ctx), ("p1", &v), ("p2", &v), ("o", &OracleType::Int64)])?;
+        if let Some(o) = st.bind_value::<_, Option<i64>>("o")? {
+            found = Some((o, st.bind_value::<_, Option<String>>("p1")?, st.bind_value::<_, Option<String>>("p2")?));
+            break;
+        }
+    }
+    let Some((object_id, p1, p2)) = found else { anyhow::bail!("{name} is not a database object you can open") };
+    let (kind, owner, oname): (String, String, String) =
+        c.query_row_as("SELECT object_type, owner, object_name FROM all_objects WHERE object_id = :1", &[&object_id])?;
+    let user: String = c.query_row_as("SELECT USER FROM dual", &[])?;
+    // PKG.MEMBER: part1 is the package, part2 the member
+    let member = p1.is_some().then_some(p2).flatten();
+    let ddl_kind = match kind.as_str() {
+        "PACKAGE" => "PACKAGE_SPEC".to_string(),
+        "TYPE" => "TYPE_SPEC".to_string(),
+        k => k.replace(' ', "_"),
+    };
+    let ddl = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL(:1, :2, :3) FROM dual", &[&ddl_kind, &oname, &owner]);
+    let text = match ddl {
+        Ok(t) => t.trim().to_string(),
+        Err(e) => {
+            // no rights to DBMS_METADATA for another user's object: its PL/SQL source is often still visible
+            let lines = c.query_as::<Option<String>>(
+                "SELECT text FROM all_source WHERE owner = :1 AND name = :2 AND type = :3 ORDER BY line", &[&owner, &oname, &kind])?
+                .collect::<Result<Vec<_>, _>>()?;
+            if lines.is_empty() { return Err(e.into()); }
+            format!("-- {kind} {owner}.{oname}, from ALL_SOURCE\n{}", lines.into_iter().flatten().collect::<String>().trim_end())
+        }
+    };
+    Ok(Declaration { kind, own: owner == user, owner, name: oname, text, member })
+}
+
+/// Owner and name of the table / view that `name` (in `owner`, default the current user) refers to, following
+/// private, then public synonyms.
+fn resolve(c: &Connection, owner: Option<&str>, name: &str) -> Result<Option<(String, String)>> {
+    let direct = c.query_as::<(String, String)>(
+        "SELECT owner, object_name FROM all_objects
+          WHERE owner = NVL(:o, USER) AND object_name = :t AND object_type IN ('TABLE', 'VIEW')", &[&owner, &name])?.next();
+    if let Some(r) = direct { return Ok(Some(r?)); }
+    Ok(c.query_as::<(String, String)>(
+        "SELECT table_owner, table_name FROM all_synonyms
+          WHERE owner IN (NVL(:o, USER), 'PUBLIC') AND synonym_name = :t ORDER BY DECODE(owner, 'PUBLIC', 1, 0)",
+        &[&owner, &name])?.next().transpose()?)
+}
+
+fn table_columns(c: &Connection, owner: &str, table: &str) -> Result<Vec<String>> {
+    Ok(c.query_as::<String>("SELECT column_name FROM all_tab_columns WHERE owner = :o AND table_name = :t ORDER BY column_id",
+        &[&owner, &table])?.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// Column names of a table/view, `name` being `TABLE` or `OWNER.TABLE` (already normalized: unquoted parts
+/// upper-cased). Synonyms are followed.
+pub fn columns(c: &Connection, name: &str) -> Result<Vec<String>> {
+    let (owner, table) = match name.split_once('.') { Some((o, t)) => (Some(o), t), None => (None, name) };
+    match resolve(c, owner, table)? {
+        Some((o, t)) => table_columns(c, &o, &t),
+        None => Ok(vec![]),
+    }
+}
+
+/// Whether the result of `sql` can be edited: it must select from a single table, and include its ROWID or all
+/// columns of a primary key, unique constraint or unique index.
+fn edit_info(c: &Connection, sql: &str, columns: &[String]) -> Result<Option<EditInfo>> {
+    let Some(q) = common::sql::single_table(sql) else { return Ok(None) };
+    let stars = q.items.iter().filter(|i| **i == Item::Star).count();
+    let fixed = q.items.len() - stars;
+    if stars > 1 || columns.len() < fixed || (stars == 0 && columns.len() != fixed) { return Ok(None); }
+    // what each result column is; `*` covers the columns not taken by the other items
+    let mut src = vec![];
+    for it in &q.items {
+        if *it == Item::Star {
+            let at = src.len();
+            src.extend(columns[at..at + columns.len() - fixed].iter().map(|n| Item::Col(n.clone())));
+        } else {
+            src.push(it.clone());
+        }
+    }
+    let Some((owner, table)) = resolve(c, q.owner.as_deref(), &q.table)? else { return Ok(None) };
+    let tcols = table_columns(c, &owner, &table)?;
+    let cols: Vec<Option<String>> = src.iter()
+        .map(|s| match s { Item::Col(n) if tcols.contains(n) => Some(n.clone()), _ => None })
+        .collect();
+    let key = if let Some(i) = src.iter().position(|s| *s == Item::Rowid) {
+        vec![(i, "ROWID".to_string())]
+    } else {
+        let rows = c.query_as::<(String, String)>(
+            "SELECT name, col FROM (
+               SELECT 'P' || c.constraint_type kind, c.constraint_name name, cc.column_name col, cc.position pos
+                 FROM all_constraints c JOIN all_cons_columns cc
+                   ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name AND cc.table_name = c.table_name
+                WHERE c.owner = :o AND c.table_name = :t AND c.constraint_type IN ('P', 'U') AND c.status = 'ENABLED'
+               UNION ALL
+               SELECT 'Z', i.index_name, ic.column_name, ic.column_position
+                 FROM all_indexes i JOIN all_ind_columns ic ON ic.index_owner = i.owner AND ic.index_name = i.index_name
+                WHERE i.table_owner = :o2 AND i.table_name = :t2 AND i.uniqueness = 'UNIQUE')
+             ORDER BY kind, name, pos", &[&owner, &table, &owner, &table])?
+            .collect::<Result<Vec<_>, _>>()?;
+        // the first key whose columns are all in the result
+        let mut groups: Vec<(String, Vec<String>)> = vec![];
+        for (name, col) in rows {
+            match groups.last_mut() {
+                Some((n, cs)) if *n == name => cs.push(col),
+                _ => groups.push((name, vec![col])),
+            }
+        }
+        groups.iter()
+            .map(|(_, cs)| cs.iter().map(|k| cols.iter().position(|c| c.as_ref() == Some(k)).map(|i| (i, k.clone()))).collect::<Option<Vec<_>>>())
+            .find_map(|k| k)
+            .unwrap_or_default()
+    };
+    if key.is_empty() || cols.iter().all(Option::is_none) { return Ok(None); }
+    Ok(Some(EditInfo { table: q.table_sql, key, cols }))
+}
+
+/// Writes changes back: DELETEs, then one UPDATE per edited row, then INSERTs. Every DELETE and UPDATE must hit exactly
+/// one row, otherwise all of it is undone (to a savepoint, so other uncommitted work of a manual-commit session is kept).
+/// Committed in auto-commit mode.
+pub fn save(c: &Connection, r: &SaveReq) -> Result<String> {
+    c.execute("SAVEPOINT rustora_save", &[])?;
+    let ident = |n: &str| if n == "ROWID" { Ok(n.to_string()) } else if n.contains('"') {
+        Err(anyhow::anyhow!("bad column name {n}"))
+    } else {
+        Ok(format!("\"{n}\""))
+    };
+    let res = (|| -> Result<()> {
+        for (n, key) in r.deletes.iter().enumerate() {
+            let cond = r.key_cols.iter().enumerate().map(|(i, k)| Ok(format!("{} = :{}", ident(k)?, i + 1)))
+                .collect::<Result<Vec<_>>>()?;
+            let sql = format!("DELETE FROM {} WHERE {}", r.table, cond.join(" AND "));
+            let params: Vec<&dyn ToSql> = key.iter().map(|k| k as &dyn ToSql).collect();
+            let hit = c.execute(&sql, &params).and_then(|st| st.row_count()).map_err(|e| anyhow::anyhow!("deleted row {}: {e}", n + 1))?;
+            if hit != 1 { anyhow::bail!("deleted row {}: {hit} rows matched instead of 1", n + 1); }
+        }
+        for (n, row) in r.rows.iter().enumerate() {
+            // a column edited in two result columns: the last value wins
+            let mut set: Vec<&(String, Option<String>)> = vec![];
+            for s in &row.set {
+                set.retain(|x| x.0 != s.0);
+                set.push(s);
+            }
+            let assign = set.iter().enumerate().map(|(i, (col, _))| Ok(format!("{} = :{}", ident(col)?, i + 1)))
+                .collect::<Result<Vec<_>>>()?;
+            let cond = r.key_cols.iter().enumerate().map(|(i, k)| Ok(format!("{} = :{}", ident(k)?, set.len() + i + 1)))
+                .collect::<Result<Vec<_>>>()?;
+            let sql = format!("UPDATE {} SET {} WHERE {}", r.table, assign.join(", "), cond.join(" AND "));
+            let params: Vec<&dyn ToSql> = set.iter().map(|s| &s.1 as &dyn ToSql)
+                .chain(row.key.iter().map(|k| k as &dyn ToSql)).collect();
+            let hit = c.execute(&sql, &params).and_then(|st| st.row_count()).map_err(|e| anyhow::anyhow!("row {}: {e}", n + 1))?;
+            if hit != 1 { anyhow::bail!("row {}: {hit} rows matched instead of 1", n + 1); }
+        }
+        for (n, values) in r.inserts.iter().enumerate() {
+            // a column edited in two result columns: the last value wins
+            let mut set: Vec<&(String, Option<String>)> = vec![];
+            for s in values {
+                set.retain(|x| x.0 != s.0);
+                set.push(s);
+            }
+            let names = set.iter().map(|s| ident(&s.0)).collect::<Result<Vec<_>>>()?;
+            let binds: Vec<String> = (1..=set.len()).map(|i| format!(":{i}")).collect();
+            let sql = format!("INSERT INTO {} ({}) VALUES ({})", r.table, names.join(", "), binds.join(", "));
+            let params: Vec<&dyn ToSql> = set.iter().map(|s| &s.1 as &dyn ToSql).collect();
+            c.execute(&sql, &params).map_err(|e| anyhow::anyhow!("new row {}: {e}", n + 1))?;
+        }
+        Ok(())
+    })();
+    let done = save_summary(r);
+    match res {
+        Ok(()) if r.autocommit => { c.commit()?; Ok(done) }
+        Ok(()) => Ok(format!("{done}, not committed")),
+        Err(e) => { c.execute("ROLLBACK TO SAVEPOINT rustora_save", &[])?; Err(anyhow::anyhow!("{e}; nothing was saved")) }
+    }
+}
+
+/// "2 row(s) saved, 1 inserted, 3 deleted", leaving out what did not happen.
+fn save_summary(r: &SaveReq) -> String {
+    let mut parts = vec![];
+    if !r.rows.is_empty() { parts.push(format!("{} row(s) saved", r.rows.len())); }
+    if !r.inserts.is_empty() { parts.push(format!("{} row(s) inserted", r.inserts.len())); }
+    if !r.deletes.is_empty() { parts.push(format!("{} row(s) deleted", r.deletes.len())); }
+    parts.join(", ")
+}
+
+/// Type as written in DDL, from USER_TAB_COLUMNS fields.
+fn type_text(t: &str, len: Option<i64>, char_len: Option<i64>, char_used: Option<&str>, prec: Option<i64>, scale: Option<i64>) -> String {
+    match t {
+        "NUMBER" => match (prec, scale) {
+            (None, Some(0)) => "INTEGER".into(),
+            (None, _) => "NUMBER".into(),
+            (Some(p), Some(0) | None) => format!("NUMBER({p})"),
+            (Some(p), Some(s)) => format!("NUMBER({p},{s})"),
+        },
+        "VARCHAR2" | "CHAR" if char_used == Some("C") => format!("{t}({} CHAR)", char_len.unwrap_or(0)),
+        "VARCHAR2" | "CHAR" | "RAW" => format!("{t}({})", len.unwrap_or(0)),
+        "NVARCHAR2" | "NCHAR" => format!("{t}({})", char_len.unwrap_or(0)),
+        "FLOAT" => prec.map_or("FLOAT".into(), |p| format!("FLOAT({p})")),
+        _ => t.to_string(),
+    }
+}
+
+/// Definition of a table of the current user, `name` as in the dictionary.
+pub fn table_def(c: &Connection, name: &str) -> Result<TableDef> {
+    let comment = c.query_as::<Option<String>>("SELECT comments FROM user_tab_comments WHERE table_name = :t", &[&name])?
+        .next().transpose()?.flatten().unwrap_or_default();
+    let pk = c.query_as::<(String, String)>(
+        "SELECT c.constraint_name, cc.column_name FROM user_constraints c
+           JOIN user_cons_columns cc ON cc.constraint_name = c.constraint_name AND cc.table_name = c.table_name
+          WHERE c.table_name = :t AND c.constraint_type = 'P' ORDER BY cc.position", &[&name])?
+        .collect::<Result<Vec<_>, _>>()?;
+    let rows = c.query(
+        "SELECT c.column_name, c.data_type, c.data_length, c.char_length, c.char_used, c.data_precision, c.data_scale,
+                c.nullable, c.data_default, cc.comments
+           FROM user_tab_columns c
+           LEFT JOIN user_col_comments cc ON cc.table_name = c.table_name AND cc.column_name = c.column_name
+          WHERE c.table_name = :t ORDER BY c.column_id", &[&name])?;
+    let mut columns = vec![];
+    for r in rows {
+        let r = r?;
+        let col: String = r.get(0)?;
+        let ty: String = r.get(1)?;
+        let char_used: Option<String> = r.get(4)?;
+        let name = display_name(&col);
+        columns.push(ColumnDef {
+            orig: Some(name.clone()),
+            name,
+            data_type: type_text(&ty, r.get(2)?, r.get(3)?, char_used.as_deref(), r.get(5)?, r.get(6)?),
+            nullable: r.get::<_, String>(7)? == "Y",
+            default: r.get::<_, Option<String>>(8)?.unwrap_or_default().trim().to_string(),
+            comment: r.get::<_, Option<String>>(9)?.unwrap_or_default(),
+            pk: pk.iter().any(|p| p.1 == col),
+        });
+    }
+    if columns.is_empty() { anyhow::bail!("table {name} not found"); }
+    let (constraints, key_indexes) = constraints(c, name)?;
+    let indexes = indexes(c, name, &key_indexes)?;
+    Ok(TableDef {
+        name: display_name(name), comment, columns, pk_name: pk.first().map(|p| p.0.clone()).unwrap_or_default(),
+        constraints, indexes, storage: storage(c, name)?,
+    })
+}
+
+/// Storage settings of a table from USER_TABLES (fields Oracle leaves NULL, e.g. with automatic segment space
+/// management, stay empty); none for a view.
+fn storage(c: &Connection, table: &str) -> Result<StorageDef> {
+    let Some(r) = c.query(
+        "SELECT tablespace_name, pct_free, pct_used, ini_trans, freelists, freelist_groups, logging, buffer_pool,
+                initial_extent, next_extent, min_extents, max_extents, pct_increase, compression, compress_for, TRIM(degree)
+           FROM user_tables WHERE table_name = :t", &[&table])?.next().transpose()? else { return Ok(StorageDef::default()) };
+    let num = |i: usize| -> Result<String> { Ok(r.get::<_, Option<i64>>(i)?.map(|n| n.to_string()).unwrap_or_default()) };
+    let text = |i: usize| -> Result<String> { Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default()) };
+    let size = |i: usize| -> Result<String> { Ok(r.get::<_, Option<i64>>(i)?.map(|n| size_text(n as u64)).unwrap_or_default()) };
+    let max = r.get::<_, Option<i64>>(11)?;
+    Ok(StorageDef {
+        tablespace: text(0).map(|t| if t.is_empty() { t } else { display_name(&t) })?,
+        pct_free: num(1)?, pct_used: num(2)?, ini_trans: num(3)?, freelists: num(4)?, freelist_groups: num(5)?,
+        logging: text(6)?,
+        buffer_pool: text(7)?,
+        initial: size(8)?, next: size(9)?, min_extents: num(10)?,
+        // MAXEXTENTS UNLIMITED is stored as 2147483645
+        max_extents: match max { Some(n) if n >= 2147483645 => "UNLIMITED".into(), Some(n) => n.to_string(), None => String::new() },
+        pct_increase: num(12)?,
+        compression: match (text(13)?.as_str(), text(14)?.as_str()) {
+            ("ENABLED", "BASIC") => "BASIC".into(),
+            ("ENABLED", "ADVANCED" | "OLTP") => "ADVANCED".into(),
+            ("DISABLED", _) => "NONE".into(),
+            _ => String::new(), // other kinds (e.g. hybrid columnar) are left alone
+        },
+        parallel: match text(15)?.as_str() { "1" => "NONE".into(), d => d.to_string() },
+    })
+}
+
+/// Unique, check and foreign key constraints of a table, and the names of the indexes that back its primary key
+/// and unique constraints. NOT NULL checks are left out (they are the columns' Not null flag).
+fn constraints(c: &Connection, table: &str) -> Result<(Vec<ConstraintDef>, Vec<String>)> {
+    let cols = |owner: &str, name: &str| -> Result<String> {
+        let v = c.query_as::<String>(
+            "SELECT column_name FROM all_cons_columns WHERE owner = :o AND constraint_name = :n ORDER BY position",
+            &[&owner, &name])?.collect::<Result<Vec<_>, _>>()?;
+        Ok(v.iter().map(|n| display_name(n)).collect::<Vec<_>>().join(", "))
+    };
+    let rows = c.query(
+        "SELECT constraint_name, constraint_type, search_condition, generated, r_owner, r_constraint_name, delete_rule,
+                index_name, USER
+           FROM user_constraints WHERE table_name = :t AND constraint_type IN ('P', 'U', 'C', 'R')
+          ORDER BY DECODE(constraint_type, 'U', 1, 'R', 2, 3), constraint_name", &[&table])?;
+    let (mut v, mut key_indexes) = (vec![], vec![]);
+    for r in rows {
+        let r = r?;
+        let (name, kind): (String, String) = (r.get(0)?, r.get(1)?);
+        let user: String = r.get(8)?;
+        if let Some(ix) = r.get::<_, Option<String>>(7)? { key_indexes.push(ix); }
+        let mut d = ConstraintDef { orig: Some(display_name(&name)), name: display_name(&name), ..Default::default() };
+        match kind.as_str() {
+            "U" => { d.kind = ConKind::Unique; d.columns = cols(&user, &name)?; }
+            "C" => {
+                let cond = r.get::<_, Option<String>>(2)?.unwrap_or_default();
+                if r.get::<_, String>(3)? == "GENERATED NAME" && cond.trim_end().ends_with("IS NOT NULL") { continue; }
+                d.kind = ConKind::Check;
+                d.condition = cond.trim().to_string();
+            }
+            "R" => {
+                let (r_owner, r_name): (String, String) = (r.get(4)?, r.get(5)?);
+                let r_table = c.query_row_as::<String>(
+                    "SELECT table_name FROM all_constraints WHERE owner = :o AND constraint_name = :n", &[&r_owner, &r_name])?;
+                d.kind = ConKind::Foreign;
+                d.columns = cols(&user, &name)?;
+                d.ref_table = if r_owner == user { display_name(&r_table) } else { format!("{}.{}", display_name(&r_owner), display_name(&r_table)) };
+                d.ref_columns = cols(&r_owner, &r_name)?;
+                d.on_delete = match r.get::<_, Option<String>>(6)?.as_deref() { Some(x @ ("CASCADE" | "SET NULL")) => x.into(), _ => String::new() };
+            }
+            _ => continue, // the primary key is edited with the columns
+        }
+        v.push(d);
+    }
+    Ok((v, key_indexes))
+}
+
+/// Normal (B-tree, maybe function-based or reversed) indexes of a table, except those in `skip`.
+fn indexes(c: &Connection, table: &str, skip: &[String]) -> Result<Vec<IndexDef>> {
+    let idx = c.query_as::<(String, String)>(
+        "SELECT index_name, uniqueness FROM user_indexes WHERE table_name = :t AND index_type LIKE '%NORMAL%' ORDER BY index_name",
+        &[&table])?.collect::<Result<Vec<_>, _>>()?;
+    let mut v = vec![];
+    for (name, uniqueness) in idx.into_iter().filter(|(n, _)| !skip.contains(n)) {
+        let rows = c.query(
+            "SELECT ic.column_name, ic.descend, ie.column_expression
+               FROM user_ind_columns ic
+               LEFT JOIN user_ind_expressions ie ON ie.index_name = ic.index_name AND ie.column_position = ic.column_position
+              WHERE ic.index_name = :n ORDER BY ic.column_position", &[&name])?;
+        let mut cols = vec![];
+        for r in rows {
+            let r = r?;
+            let col: String = r.get(0)?;
+            // expression columns (function-based and DESC indexes) have a system name and the expression
+            let mut item = match r.get::<_, Option<String>>(2)? {
+                Some(e) => {
+                    let e = e.trim().to_string();
+                    let inner = e.trim_matches('"');
+                    if e.starts_with('"') && e.ends_with('"') && display_name(inner) == inner { inner.to_string() } else { e }
+                }
+                None => display_name(&col),
+            };
+            if r.get::<_, String>(1)? == "DESC" { item += " DESC"; }
+            cols.push(item);
+        }
+        v.push(IndexDef { orig: Some(display_name(&name)), name: display_name(&name), unique: uniqueness == "UNIQUE", columns: cols.join(", ") });
+    }
+    Ok(v)
+}
+
+/// Runs statements in order, stopping at the first failure. DDL commits by itself; DML is committed at the end.
+pub fn exec_all(c: &Connection, stmts: &[String]) -> Result<String> {
+    for (i, s) in stmts.iter().enumerate() {
+        c.execute(s, &[]).map_err(|e| anyhow::anyhow!("statement {} of {} failed: {e}\n{s}", i + 1, stmts.len()))?;
+    }
+    c.commit()?;
+    Ok(format!("{} statement(s) executed", stmts.len()))
+}
+
+/// Lines of the current user's stored code (USER_SOURCE: packages, procedures, functions, triggers, types) and
+/// views that contain `r.text`, at most 1000. Lines are searched one by one, so text spanning lines is not found.
+pub fn search_source(c: &Connection, r: &SearchReq) -> Result<SearchResp> {
+    const MAX: usize = 1000;
+    if r.text.trim().is_empty() { anyhow::bail!("nothing to search for"); }
+    let sql = if r.match_case {
+        "SELECT type, name, line, text FROM user_source WHERE INSTR(text, :q) > 0 ORDER BY type, name, line"
+    } else {
+        "SELECT type, name, line, text FROM user_source WHERE INSTR(UPPER(text), UPPER(:q)) > 0 ORDER BY type, name, line"
+    };
+    let (mut hits, mut truncated) = (vec![], false);
+    for row in c.query_as::<(String, String, i64, Option<String>)>(sql, &[&r.text])? {
+        if hits.len() >= MAX { truncated = true; break; }
+        let (kind, name, line, text) = row?;
+        hits.push(SourceHit { kind, name, line: line as usize, text: text.unwrap_or_default().trim_end().to_string() });
+    }
+    // view text is a LONG, which SQL cannot search: it is searched here
+    let fold = |s: &str| if r.match_case { s.to_string() } else { s.to_uppercase() };
+    let q = fold(&r.text);
+    'views: for row in c.query_as::<(String, Option<String>)>("SELECT view_name, text FROM user_views ORDER BY view_name", &[])? {
+        let (name, text) = row?;
+        for (i, l) in text.unwrap_or_default().lines().enumerate() {
+            if !fold(l).contains(&q) { continue; }
+            if hits.len() >= MAX { truncated = true; break 'views; }
+            hits.push(SourceHit { kind: "VIEW".into(), name: name.clone(), line: i + 1, text: l.trim_end().to_string() });
+        }
+    }
+    Ok(SearchResp { hits, truncated })
+}
+
+fn obj_name(l: &str) -> Option<String> {
+    let w: Vec<&str> = l.split_whitespace().collect();
+    let i = w.iter().position(|x| ["procedure", "function", "package", "trigger", "type"].contains(x))?;
+    let mut n = *w.get(i + 1)?;
+    if n == "body" { n = *w.get(i + 2)?; }
+    Some(n.split('(').next()?.rsplit('.').next()?.trim_matches('"').to_uppercase())
+}
+
+/// An open query whose remaining rows can be fetched page by page.
+pub struct Cursor {
+    rs: oracle::ResultSet<'static, oracle::Row>,
+    columns: usize,
+    /// The row read ahead to know whether there are more.
+    next: Option<Vec<Option<String>>>,
+}
+
+impl Cursor {
+    /// Up to `n` more rows, and whether there are rows after them.
+    pub fn fetch(&mut self, n: usize) -> Result<(Vec<Vec<Option<String>>>, bool)> {
+        let mut rows: Vec<Vec<Option<String>>> = self.next.take().into_iter().collect();
+        while rows.len() < n + 1 {
+            let Some(r) = self.rs.next() else { break };
+            let r = r?;
+            rows.push((0..self.columns).map(|i| r.get::<_, Option<String>>(i).ok().flatten()).collect());
+        }
+        if rows.len() > n { self.next = rows.pop(); }
+        Ok((rows, self.next.is_some()))
+    }
+}
+
+/// Whether the session has a transaction open (uncommitted changes or row locks).
+pub fn open_tx(c: &Connection) -> Result<bool> {
+    Ok(c.query_row_as::<Option<String>>("SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM dual", &[])?.is_some())
+}
+
+/// Commits or rolls back the session's transaction.
+/// Interrupts the call running on the connection (from another thread): it fails with ORA-01013, and the session
+/// stays usable.
+pub fn cancel(c: &Connection) -> Result<()> {
+    c.break_execution()?;
+    Ok(())
+}
+
+pub fn end_tx(c: &Connection, commit: bool) -> Result<()> {
+    if commit { c.commit()? } else { c.rollback()? }
+    Ok(())
+}
+
+/// Runs a statement (committing it in auto-commit mode) and reports whether a transaction is open afterwards.
+pub fn run_out(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str) -> Result<(RunOut, Option<Cursor>)> {
+    let (resp, cur) = run(c, sql, page, autocommit, filter, order)?;
+    Ok((RunOut { resp, open_tx: open_tx(c)? }, cur))
+}
+
+/// Runs a statement. A query returns its first `page` rows, and its cursor when it has more. Other statements are
+/// committed in auto-commit mode. A query's rows can be filtered and sorted (`filter`, `order`).
+pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str) -> Result<(RunResp, Option<Cursor>)> {
+    let t = sql.trim().trim_end_matches('/').trim();
+    let l = t.to_lowercase();
+    if l.starts_with("select") || l.starts_with("with") {
+        // `filter` and `order` wrap the query; its rows still come from the same table, so editing is decided on the original
+        let filtered = (!filter.trim().is_empty() || !order.trim().is_empty()).then(|| common::sql::shaped(t, filter, order));
+        let rs = c.query(filtered.as_deref().unwrap_or_else(|| t.trim_end_matches(';')), &[])?;
+        let columns: Vec<String> = rs.column_info().iter().map(|ci| ci.name().to_string()).collect();
+        let mut cur = Cursor { rs, columns: columns.len(), next: None };
+        let (rows, more) = cur.fetch(page.max(1))?;
+        // A failed dictionary lookup only makes the result read-only.
+        let edit = edit_info(c, t, &columns).ok().flatten();
+        return Ok((RunResp::Rows { columns, rows, edit, more }, more.then_some(cur)));
+    }
+    let head: String = l.chars().take(60).collect();
+    let is_unit = head.starts_with("declare") || head.starts_with("begin")
+        || (head.starts_with("create") && ["procedure", "function", "package", "trigger", "type"].iter().any(|k| head.contains(k)));
+    let stmt = c.execute(if is_unit { t } else { t.trim_end_matches(';') }, &[])?;
+    let n = stmt.row_count().unwrap_or(0);
+    if autocommit { c.commit()?; }
+    if head.starts_with("create") && is_unit {
+        if let Some(name) = obj_name(&l) {
+            let errs: Vec<String> = c.query_as::<String>(
+                "SELECT line||':'||position||' '||text FROM user_errors WHERE name = :1 ORDER BY sequence", &[&name])?
+                .collect::<Result<_, _>>()?;
+            if !errs.is_empty() { return Ok((RunResp::Message(format!("Compiled with errors:\n{}", errs.join("\n"))), None)); }
+            return Ok((RunResp::Message("Compiled successfully".into()), None));
+        }
+    }
+    let note = if autocommit { "" } else { " (not committed)" };
+    Ok((RunResp::Message(format!("OK, {n} row(s) affected{note}")), None))
+}
+

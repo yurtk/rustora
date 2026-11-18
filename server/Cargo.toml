@@ -1,0 +1,17 @@
+[package]
+name = "server"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+[dependencies]
+common = { path = "../common" }
+db = { path = "../db" }
+axum = "0.8"
+tokio = { version = "1", features = ["full"] }
+tower-http = { version = "0.7", features = ["fs"] }
+anyhow = "1"
+serde = "1"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.4"

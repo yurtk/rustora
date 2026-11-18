@@ -1,0 +1,10 @@
+[workspace]
+members = ["common", "db", "server", "ui"]
+resolver = "2"
+
+[workspace.package]
+license = "MIT OR Apache-2.0"
+
+[profile.release]
+# no debug symbols in release binaries (the Windows .exe shrinks from ~35 MB)
+strip = true

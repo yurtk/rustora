@@ -1,0 +1,9 @@
+[package]
+name = "db"
+version = "0.1.0"
+edition = "2021"
+license.workspace = true
+[dependencies]
+common = { path = "../common" }
+oracle = "0.6"
+anyhow = "1"

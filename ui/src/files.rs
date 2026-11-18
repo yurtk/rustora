@@ -1,0 +1,159 @@
+//! Opening and saving SQL files. On the desktop: native file dialogs and direct writes, on a worker thread because
+//! the dialogs block. In the browser: its file picker, and saving is a download (a page cannot write to the disk).
+//!
+//! The editor always holds `\n` line ends; a file's own line ends are remembered and restored when saving.
+
+pub struct OpenedFile {
+    /// Full path; None in the browser, which does not reveal it.
+    pub path: Option<String>,
+    pub name: String,
+    pub text: String,
+    pub crlf: bool,
+}
+
+pub struct SavedFile { pub path: Option<String>, pub name: String }
+
+/// File types offered by the file dialogs.
+const EXTENSIONS: &[&str] = &["sql", "pks", "pkb", "prc", "fnc", "trg", "vw", "tab", "txt"];
+
+/// Text of a file's bytes, without a UTF-8 byte order mark, with `\n` line ends, and whether it used `\r\n`.
+/// Other encodings are refused: opening them lossily would corrupt the file when it is saved again.
+pub fn decode(bytes: &[u8]) -> Result<(String, bool), String> {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let text = std::str::from_utf8(bytes).map_err(|e| format!(
+        "The file is not UTF-8 text (invalid byte at position {}). Convert it to UTF-8 first, so that it is not corrupted when saved.",
+        e.valid_up_to()))?;
+    let crlf = text.contains("\r\n");
+    Ok((if crlf { text.replace("\r\n", "\n") } else { text.to_string() }, crlf))
+}
+
+/// A file's bytes for the editor's text.
+pub fn encode(text: &str, crlf: bool) -> Vec<u8> {
+    let text = text.replace("\r\n", "\n");
+    if crlf { text.replace('\n', "\r\n").into_bytes() } else { text.into_bytes() }
+}
+
+/// A file name suggested for a tab: its title without characters file systems reject, with `.sql` added.
+pub fn suggested_name(title: &str) -> String {
+    let base: String = title.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).collect();
+    format!("{}.sql", base.trim())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+mod imp {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn dialog() -> rfd::FileDialog {
+        rfd::FileDialog::new().add_filter("SQL files", EXTENSIONS).add_filter("All files", &["*"])
+    }
+
+    fn file_name(path: &Path) -> String {
+        path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
+    }
+
+    pub(super) fn read_file(path: &Path) -> Result<OpenedFile, String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (text, crlf) = decode(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(OpenedFile { path: Some(path.display().to_string()), name: file_name(path), text, crlf })
+    }
+
+    pub(super) fn write_file(path: &Path, text: &str, crlf: bool) -> Result<SavedFile, String> {
+        std::fs::write(path, encode(text, crlf)).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(SavedFile { path: Some(path.display().to_string()), name: file_name(path) })
+    }
+
+    /// Asks for a file and reads it; None if the dialog was cancelled.
+    pub fn open(done: impl FnOnce(Result<Option<OpenedFile>, String>) + Send + 'static) {
+        std::thread::spawn(move || done(dialog().pick_file().map(|p| read_file(&p)).transpose()));
+    }
+
+    /// Writes to `path`, or asks where (suggesting `name`) when it is None; None if the dialog was cancelled.
+    pub fn save(path: Option<String>, name: String, text: String, crlf: bool, done: impl FnOnce(Result<Option<SavedFile>, String>) + Send + 'static) {
+        std::thread::spawn(move || {
+            let target = path.map(PathBuf::from).or_else(|| dialog().set_file_name(&name).save_file());
+            done(target.map(|p| write_file(&p, &text, crlf)).transpose());
+        });
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+mod imp {
+    use super::*;
+    use web_sys::{js_sys, wasm_bindgen::{JsCast, JsValue}};
+
+    /// Asks for a file and reads it. The browser may not report a cancelled picker: then `done` is simply never called.
+    pub fn open(done: impl FnOnce(Result<Option<OpenedFile>, String>) + Send + 'static) {
+        wasm_bindgen_futures::spawn_local(async move {
+            let picked = rfd::AsyncFileDialog::new().add_filter("SQL files", EXTENSIONS).pick_file().await;
+            let Some(file) = picked else { return done(Ok(None)) };
+            let name = file.file_name();
+            let bytes = file.read().await;
+            done(decode(&bytes).map(|(text, crlf)| Some(OpenedFile { path: None, name, text, crlf })));
+        });
+    }
+
+    /// Hands the text to the browser as a download named `name`.
+    pub fn save(_path: Option<String>, name: String, text: String, crlf: bool, done: impl FnOnce(Result<Option<SavedFile>, String>) + Send + 'static) {
+        done(download(&name, &encode(&text, crlf)).map(|()| Some(SavedFile { path: None, name })));
+    }
+
+    fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
+        let err = |e: JsValue| format!("The browser refused the download: {e:?}");
+        let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+        let blob = web_sys::Blob::new_with_u8_array_sequence(&parts).map_err(err)?;
+        let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(err)?;
+        let doc = web_sys::window().and_then(|w| w.document()).ok_or("no browser document")?;
+        let a: web_sys::HtmlAnchorElement = doc.create_element("a").map_err(err)?.unchecked_into();
+        a.set_href(&url);
+        a.set_download(name);
+        a.click();
+        web_sys::Url::revoke_object_url(&url).map_err(err)
+    }
+}
+
+pub use imp::{open, save};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_ends_and_bom() {
+        assert_eq!(decode(b"a\nb\n").unwrap(), ("a\nb\n".to_string(), false));
+        assert_eq!(decode(b"a\r\nb\r\n").unwrap(), ("a\nb\n".to_string(), true));
+        assert_eq!(decode(b"\xEF\xBB\xBFselect 1").unwrap(), ("select 1".to_string(), false));
+        assert_eq!(decode("вибрати".as_bytes()).unwrap().0, "вибрати");
+        // round trips keep the file's line ends
+        assert_eq!(encode("a\nb\n", true), b"a\r\nb\r\n");
+        assert_eq!(encode("a\nb\n", false), b"a\nb\n");
+        assert_eq!(encode("a\r\nb", true), b"a\r\nb"); // never \r\r\n
+    }
+
+    #[test]
+    fn other_encodings_are_refused() {
+        // "вибір" in windows-1251
+        let e = decode(b"select '\xE2\xE8\xE1\xB3\xF0'").unwrap_err();
+        assert!(e.contains("not UTF-8") && e.contains("position 8"), "{e}");
+    }
+
+    #[test]
+    fn suggested_names() {
+        assert_eq!(suggested_name("SQL 2"), "SQL 2.sql");
+        assert_eq!(suggested_name("PACKAGE: HR.PKG/A"), "PACKAGE_ HR.PKG_A.sql");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn file_round_trip() {
+        let path = std::env::temp_dir().join(format!("rustora-files-test-{}.sql", std::process::id()));
+        let saved = imp::write_file(&path, "select 1\nfrom dual\n", true).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"select 1\r\nfrom dual\r\n");
+        assert!(saved.name.starts_with("rustora-files-test-"));
+        let opened = imp::read_file(&path).unwrap();
+        assert_eq!((opened.text.as_str(), opened.crlf), ("select 1\nfrom dual\n", true));
+        assert_eq!(opened.path, saved.path);
+        std::fs::remove_file(&path).unwrap();
+        assert!(imp::read_file(&path).is_err());
+    }
+}

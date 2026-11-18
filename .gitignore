@@ -1,0 +1,11 @@
+# build output
+/target/
+/ui/dist/
+*.AppImage
+
+# editor and tool settings
+.idea/
+.vscode/
+*.swp
+.DS_Store
+/.claude/
