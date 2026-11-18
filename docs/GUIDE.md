@@ -1,0 +1,253 @@
+# RustOra user guide
+
+- [Connecting](#connecting)
+- [Sessions](#sessions)
+- [Object browser](#object-browser)
+- [SQL editor](#sql-editor)
+- [Query results](#query-results)
+- [Editing data](#editing-data)
+- [Transactions](#transactions)
+- [Table editor](#table-editor)
+- [Search in source](#search-in-source)
+- [PL/SQL debugger](#plsql-debugger)
+- [Tabs and closing](#tabs-and-closing)
+- [Running on Linux and Windows](#running-on-linux-and-windows)
+- [Building from source](#building-from-source)
+- [Web version](#web-version)
+
+## Connecting
+
+Connect with user, password and a connect string such as `host:1521/SERVICE`, as Normal, SYSDBA or SYSOPER.
+
+"Save password" (desktop only) keeps the password in the system credential store (Secret Service on Linux, Windows
+Credential Manager on Windows), never in the settings file.
+
+## Sessions
+
+The open tabs are remembered per login (user and connect string) and opened again on that login's next connect:
+
+- SQL editors with their text (typed but unsaved text stays marked);
+- table and view tabs with their section, Data filter and sorting;
+- table structure editors (reloaded from the database);
+- Search in source.
+
+Results, unsaved grid changes and debug tabs are not kept. The SQL text is stored in the settings file (the browser's
+local storage on the web).
+
+## Object browser
+
+Pick an object type, then double-click an object:
+
+- **Tables and views** open a tab with **Columns**, **Data** and **SQL** sections. A view's data is read-only; its SQL
+  can be edited in the SQL editor (line numbers, completion, find / replace, formatter): **Apply** or F5 runs it to
+  replace the view, **Revert** discards the edits.
+- **Other objects** open their DDL or source (via DBMS_METADATA). Edit it and press F5 to compile; compile errors come
+  from USER_ERRORS.
+
+Right-click a table for **Edit table…** / **New table…** (see [Table editor](#table-editor)), and a program unit for
+**Debug…** (see [PL/SQL debugger](#plsql-debugger)).
+
+## SQL editor
+
+In a SQL tab, **F5** runs the statement: a SELECT shows a grid; DDL, DML and PL/SQL are executed.
+
+**Completion.** After two letters of a table name (after FROM, JOIN, INTO, UPDATE, USING or a comma in the FROM list)
+the editor offers your tables and views. Column names are offered for the tables of the statement, after `alias.` or
+while typing in a column position. Ctrl+Space opens the list at any time; Up / Down, Enter / Tab to pick, Esc to close.
+
+**Open declaration.** Right-click a name in the editor (`EMP`, `HR.EMP`, `PKG.PROC`, a synonym) and choose "Open
+declaration" to open the object's DDL (a package's or type's specification) in a new tab; for a package member it
+jumps to the member. Names are resolved by Oracle (DBMS_UTILITY.NAME_RESOLVE); objects of other users open as plain
+SQL tabs.
+
+**Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
+Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.
+
+**Files.** Open… (Ctrl+O), Save (Ctrl+S) and Save as… (Ctrl+Shift+S) are above the editor; `*` on a tab marks unsaved
+text. Files are UTF-8 (other encodings are refused rather than corrupted) and keep their line ends. In the web build,
+Open uses the browser's file picker and Save downloads the file.
+
+## Query results
+
+**Paging.** A query returns its first "Page size" rows (500 by default, set at the right of the result bar). "Fetch
+next" reads the next page from the still-open cursor and "Fetch all" reads the rest, up to 100,000 rows in the grid.
+
+**Timing and Stop.** While a statement runs, the status line counts the seconds and a **Stop** button interrupts it
+(Oracle's break: the statement fails with ORA-01013 and the session stays usable; earlier uncommitted work in a
+manual-commit transaction is kept). The same applies to a fetch, a view's Apply and the table editor's Apply. When the
+statement ends, the status line shows how long it took (as seen by the app, including the network round trip).
+
+**Sorting and filtering.** Right-click a column name for its menu:
+
+- Sort ascending / descending: the database sorts all the rows (the query is wrapped as
+  `SELECT * FROM (query) ORDER BY n`); ↑ / ↓ marks the column. Remove sorting.
+- Filter by the value of the column's selected cell (`=` or `<>`, `IS NULL` / `IS NOT NULL` for NULL); Filter by this
+  column… puts its name into the filter bar, to type the condition after it; Remove filter. Filters are added with AND.
+
+The **Filter** bar above a result (and a table's Data section) reruns the query with a WHERE condition on its columns.
+A new query starts unsorted and unfiltered.
+
+**Selecting and copying.** Select cells by clicking, dragging or Shift+clicking, or a whole column by its name
+(Ctrl+A all, Esc none). From the keyboard:
+
+| Keys | Action |
+|---|---|
+| Arrows | move the cell cursor (Shift extends the selection) |
+| Home / End | first / last column of the row |
+| Ctrl+Home / Ctrl+End | first / last cell |
+| PageUp / PageDown | one screenful up / down |
+| Enter or F2 | edit the cell |
+| Ctrl+C | copy as tab-separated text (pastes as a block into spreadsheets) |
+
+The right-click menu also copies the cells with column names or as CSV, and copies a row or the whole result as CSV.
+
+**Record view.** **Record** (or Tab) shows the result one row at a time, as a list of its columns and values. Up / Down
+go through the columns; Left / Right, PageUp / PageDown and the « ‹ › » buttons go to the first / previous / next /
+last row. Values are selected, edited and copied as in the grid, and Tab goes back to the grid at the same cell.
+
+## Editing data
+
+The grid is editable when the query selects from a single table and includes its ROWID or all columns of a primary
+key, unique constraint or unique index. A table's Data section selects the ROWID in a hidden column (not shown or
+copied), so it is editable even without a key; tables that have no ROWID, such as external tables, open read-only.
+
+- Double-click a cell (or right-click: Edit, Set NULL, Revert); changed values are shown in another color.
+- **Add row** and **Delete rows** (the rows of the selected cells) are pending, like cell edits.
+- **Save** writes everything back in one transaction and reruns the query; **Revert** discards the changes.
+
+## Transactions
+
+In the status bar choose **Auto-commit** (every statement and grid save is committed; the default) or **Manual commit**
+(changes stay uncommitted until Commit, F10, or Rollback, Shift+F10). "Transaction open" is shown while there are
+uncommitted changes or row locks.
+
+## Table editor
+
+Right-click a table in the object browser for **Edit table…** / **New table…** (or use the New table… button). The
+editor edits:
+
+- the table name and comment;
+- columns: primary key, name, type, not null, default, comment;
+- unique, check and foreign key constraints;
+- indexes: columns or expressions, ASC / DESC, unique;
+- storage (Storage tab): compression, parallel degree, tablespace, PCTFREE / PCTUSED, logging, INITRANS, buffer mode,
+  freelists and extents.
+
+It shows the DDL it will run and runs it with **Apply** (dropping columns asks first). A changed constraint or index is
+dropped and created again; a renamed one is renamed. Indexes backing the primary key and unique constraints are
+managed through those constraints. On an existing table, a new tablespace, initial extent or min extents moves the
+table (`ALTER TABLE ... MOVE ... UPDATE INDEXES`). Partitioning and privileges are not edited.
+
+## Search in source
+
+"Search in source…" (object browser) finds text in the source of your packages, package bodies, procedures,
+functions, triggers, types and views (line by line, first 1000 lines). Click a line to open the object at it.
+
+## PL/SQL debugger
+
+The debugger uses DBMS_DEBUG. Right-click a procedure, function, package, trigger or type in the object browser and
+choose **Debug…**. Fill in the generated test script, click left of a line number to set breakpoints, then:
+
+| Key | Action |
+|---|---|
+| F9 | Start / Run |
+| F7 | Step into |
+| F8 | Step over |
+| Shift+F8 | Step out |
+
+Watches, the call stack and DBMS_OUTPUT are shown on the right. It needs the DEBUG CONNECT SESSION privilege;
+"Compile with debug information" recompiles the unit with `ALTER ... COMPILE DEBUG` first. The debugger opens two extra
+sessions with your login; changes made by the debugged code are rolled back.
+
+## Tabs and closing
+
+Close a tab with the "x" on it, a middle-click or its right-click menu. A tab with typed SQL, unsaved grid edits,
+unapplied table changes or a debug session asks first, and so does closing the desktop window (listing those tabs, and
+offering commit or rollback for an open transaction).
+
+## Running on Linux and Windows
+
+### Linux (AppImage)
+
+The AppImage bundles Oracle Instant Client. Instant Client needs libaio on the machine (`libaio1`, or `libaio1t64` on
+newer distributions).
+
+### Windows (64-bit)
+
+A single .exe (no console window, icon embedded) that needs only standard Windows DLLs to start. To connect, it needs
+the 64-bit Oracle Instant Client (`oci.dll`) on `PATH` or next to the .exe, plus the Visual C++ runtime Instant Client
+requires.
+
+### Windows (32-bit)
+
+The 32-bit build is meant for 32-bit Windows 10 PCs; on 64-bit Windows (Windows 11 is 64-bit only) use the 64-bit
+build. It needs the 32-bit Oracle Instant Client (a 32-bit program cannot load the 64-bit one; Oracle's last 32-bit
+Windows Instant Client is 19c, which still connects to current databases).
+
+It draws with Vulkan (wgpu's DirectX 12 backend fails to build egui's shaders in 32-bit programs), so it needs a GPU
+driver with 32-bit Vulkan; `rustora.exe --opengl` needs 32-bit OpenGL 2.0+ instead. In virtual machines (VirtualBox
+and the like) neither is usually available, and the 32-bit build cannot open its window: it reports the error in a
+message box. `WGPU_BACKEND` (`vulkan`, `dx12`, `opengl`) and `WGPU_VALIDATION` override its choice.
+
+### Graphics problems
+
+If the window cannot open because of a graphics error (virtual machines, remote desktops, Wine), start RustOra with
+`--opengl` (or set `RUSTORA_RENDERER=glow`). On Windows the error is shown in a message box.
+
+## Building from source
+
+Requires Rust 1.95 or newer (`rustup update stable`) and Oracle Instant Client to run.
+
+### Desktop
+
+```sh
+cargo run -p ui --release
+```
+
+The desktop build links the Oracle code (`db` crate) directly: no server, no network port. It needs Oracle Instant
+Client on `LD_LIBRARY_PATH`.
+
+### AppImage
+
+```sh
+INSTANTCLIENT_DIR=/path/to/instantclient_23_x ./packaging/build-appimage.sh
+```
+
+Produces `RustOra-x86_64.AppImage` with Instant Client bundled (get "Basic" or "Basic Light" for Linux x86-64 from
+Oracle and unzip it). Build on an old distribution (e.g. Ubuntu 22.04) for glibc compatibility. Instant Client is
+redistributed under Oracle's own licence: read it before publishing an AppImage.
+
+### Windows (cross-compiled on Linux)
+
+```sh
+rustup target add x86_64-pc-windows-gnu
+sudo apt install gcc-mingw-w64-x86-64 binutils-mingw-w64-x86-64
+./packaging/build-windows.sh       # -> target/windows/rustora.exe
+```
+
+32-bit:
+
+```sh
+rustup target add i686-pc-windows-gnu
+sudo apt install gcc-mingw-w64-i686 binutils-mingw-w64-i686
+./packaging/build-windows.sh 32    # -> target/windows32/rustora.exe
+```
+
+The scripts put the licence files and the third-party notices next to the .exe.
+
+### Third-party notices
+
+`THIRD-PARTY-LICENSES.txt` is regenerated by `python3 packaging/third-party.py`; the packaging scripts run it.
+
+## Web version
+
+```sh
+rustup target add wasm32-unknown-unknown && cargo install trunk
+(cd ui && trunk build --release)   # outputs ui/dist
+cargo run -p server                # serves the UI and the API at http://127.0.0.1:8080
+```
+
+The server is an HTTP gateway for the web build only; it needs Oracle Instant Client.
+
+**Security:** the server holds database sessions in memory. Bind it to localhost, or put it behind TLS and
+authentication before exposing it.

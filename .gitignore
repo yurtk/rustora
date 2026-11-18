@@ -9,3 +9,7 @@
 *.swp
 .DS_Store
 /.claude/
+
+# release files (uploaded to GitHub Releases)
+/rustora-*.zip
+/SHA256SUMS.txt
