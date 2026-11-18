@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the RustOra icon ("SQL" on a red rounded square, with faint editor lines below) and writes
+"""Draws the RustOra icon ("Rust" over "Ora" on a red rounded square) and writes
 packaging/icon.png (256 px: desktop window + AppImage), packaging/icon.ico (16-256 px: Windows .exe) and
 ui/favicon.ico (16-64 px: web build).
 Needs Pillow and the Noto Sans Bold font.  Run: python3 packaging/make-icon.py"""
@@ -29,27 +29,29 @@ def draw():
     ImageDraw.Draw(rim).rounded_rectangle([m, m, S - m, S - m], r, outline=(255, 255, 255, 60), width=10)
     img.alpha_composite(rim)
 
-    # "SQL", as wide as ~72% of the icon, with a soft shadow
-    text = "SQL"
+    # "Rust" over "Ora", the wider word ~70% of the icon wide, with a soft shadow; "Ora" in a pale warm tint
+    words = [("Rust", (255, 255, 255, 255)), ("Ora", (255, 222, 200, 255))]
     size = 100
-    while ImageFont.truetype(FONT, size + 4).getlength(text) < S * 0.72:
+    while max(ImageFont.truetype(FONT, size + 4).getlength(w) for w, _ in words) < S * 0.70:
         size += 4
     font = ImageFont.truetype(FONT, size)
-    x0, y0, x1, y1 = font.getbbox(text)
-    tx, ty = (S - (x1 - x0)) / 2 - x0, S * 0.40 - (y1 - y0) / 2 - y0
+    asc, desc = font.getmetrics()
+    cap = font.getbbox("R")[3] - font.getbbox("R")[1]  # height of a capital
+    gap = cap * 0.42
+    block = 2 * cap + gap
+    top = (S - block) / 2 - S * 0.015
     shadow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).text((tx + 8, ty + 14), text, font=font, fill=(60, 10, 5, 140))
+    sd = ImageDraw.Draw(shadow)
+    pos = []
+    for i, (w, colour) in enumerate(words):
+        x = (S - font.getlength(w)) / 2
+        y = top + i * (cap + gap) - font.getbbox("R")[1]  # baseline-aligned on the capital's top
+        pos.append((x, y, w, colour))
+        sd.text((x + 8, y + 14), w, font=font, fill=(60, 10, 5, 140))
     img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(14)))
-    ImageDraw.Draw(img).text((tx, ty), text, font=font, fill=(255, 255, 255, 255))
-
-    # editor lines under the text: a short indented one, a long one, with a caret
-    lines = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(lines)
-    h, left = 38, 190
-    ld.rounded_rectangle([left, 690, left + 470, 690 + h], h // 2, fill=(255, 255, 255, 120))
-    ld.rounded_rectangle([left + 90, 760, left + 520, 760 + h], h // 2, fill=(255, 255, 255, 90))
-    ld.rounded_rectangle([left + 550, 745, left + 572, 760 + h + 15], 8, fill=(255, 255, 255, 230))
-    img.alpha_composite(lines)
+    d = ImageDraw.Draw(img)
+    for x, y, w, colour in pos:
+        d.text((x, y), w, font=font, fill=colour)
     return img
 
 
