@@ -438,6 +438,8 @@ pub struct App {
     /// Asking whether to commit before the window closes; then closing is allowed.
     close_prompt: bool,
     close_ok: bool,
+    /// The About window.
+    about: crate::about::About,
     /// "Save password" checkbox (desktop).
     save_password: bool,
     /// The tab whose closing waits for the user's answer.
@@ -474,7 +476,7 @@ impl App {
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: "Not connected".into(), cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
-            open_tx: false, tx_busy: false, close_prompt: false, close_ok: false, save_password, close_ask: None, file_dialog: false,
+            open_tx: false, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), save_password, close_ask: None, file_dialog: false,
             sessions, session_owner: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
@@ -961,6 +963,8 @@ impl eframe::App for App {
                 ui.label(&self.status);
                 // Theme: follow the system, light or dark.
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("About").on_hover_text("Version and licence").clicked() { self.about.open = true; }
+                    ui.separator();
                     egui::global_theme_preference_buttons(ui);
                     ui.separator();
                     egui::ComboBox::from_id_salt("tx_mode")
@@ -1034,6 +1038,7 @@ impl eframe::App for App {
             }
         }
         self.theme = ctx.options(|o| o.theme_preference);
+        self.about.show(ctx);
 
         egui::Panel::left("browser").default_size(260.).show(ui, |ui| {
             if !self.connected {

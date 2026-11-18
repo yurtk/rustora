@@ -166,6 +166,11 @@ Close a tab with the "x" on it, a middle-click or its right-click menu. A tab wi
 unapplied table changes or a debug session asks first, and so does closing the desktop window (listing those tabs, and
 offering commit or rollback for an open transaction).
 
+## About
+
+**About** at the right of the status bar shows the version, the licence (with the MIT and Apache texts), the
+project page and a link to the third-party licences.
+
 ## Running on Linux and Windows
 
 ### Linux (AppImage)

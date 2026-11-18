@@ -1,6 +1,7 @@
 // No console window behind the app in Windows release builds.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod about;
 mod app;
 mod clipboard;
 mod complete;
@@ -47,7 +48,7 @@ fn show_panics() {
     }));
 }
 
-#[cfg(not(all(windows, not(debug_assertions))))]
+#[cfg(all(not(target_arch = "wasm32"), not(all(windows, not(debug_assertions)))))]
 fn show_panics() {}
 
 /// The renderer's settings: wgpu's defaults, except in the 32-bit Windows build, where its DirectX 12 backend fails

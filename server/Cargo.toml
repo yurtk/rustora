@@ -3,6 +3,7 @@ name = "server"
 version.workspace = true
 edition = "2021"
 license.workspace = true
+repository.workspace = true
 [dependencies]
 common = { path = "../common" }
 db = { path = "../db" }

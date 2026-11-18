@@ -5,6 +5,7 @@ resolver = "2"
 [workspace.package]
 version = "0.1.0"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/yurtk/rustora"
 
 [profile.release]
 # no debug symbols in release binaries (the Windows .exe shrinks from ~35 MB)
