@@ -42,14 +42,15 @@ Get the latest version from [**Releases**](https://github.com/yurtk/rustora/rele
 
 | Platform | File | Requirements |
 |---|---|---|
-| Linux x86-64 | `RustOra-x86_64.AppImage` | `libaio` (Oracle Instant Client is included) |
+| Linux x86-64 | `rustora-<version>-linux-x86_64.AppImage` | `libaio` (Oracle Instant Client is included) |
 | Windows 10 / 11, 64-bit | `rustora-<version>-windows-x64.zip` | [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client/winx64-64-downloads.html) (64-bit) on `PATH` or next to the .exe |
+| Windows 10, 32-bit | `rustora-<version>-windows-x86.zip` | 32-bit Oracle Instant Client (19c); see the [guide](docs/GUIDE.md#windows-32-bit) |
 
 On Linux:
 
 ```sh
-chmod +x RustOra-x86_64.AppImage
-./RustOra-x86_64.AppImage
+chmod +x rustora-*-linux-x86_64.AppImage
+./rustora-*-linux-x86_64.AppImage
 ```
 
 Connect with your user, password and a connect string such as `host:1521/SERVICE`.
@@ -73,7 +74,7 @@ cargo run -p ui --release
 ```
 
 Packaging scripts build the AppImage (`packaging/build-appimage.sh`) and cross-compile the Windows .exe on Linux
-(`packaging/build-windows.sh`). See [Building from source](docs/GUIDE.md#building-from-source) and
+(`packaging/build-windows.sh`), and `packaging/release.sh` builds all release files at once. See [Building from source](docs/GUIDE.md#building-from-source) and
 [Web version](docs/GUIDE.md#web-version) in the guide.
 
 ### Project layout

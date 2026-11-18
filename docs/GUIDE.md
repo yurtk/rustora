@@ -14,6 +14,7 @@
 - [Running on Linux and Windows](#running-on-linux-and-windows)
 - [Building from source](#building-from-source)
 - [Web version](#web-version)
+- [Making a release](#making-a-release)
 
 ## Connecting
 
@@ -213,7 +214,7 @@ Client on `LD_LIBRARY_PATH`.
 INSTANTCLIENT_DIR=/path/to/instantclient_23_x ./packaging/build-appimage.sh
 ```
 
-Produces `RustOra-x86_64.AppImage` with Instant Client bundled (get "Basic" or "Basic Light" for Linux x86-64 from
+Produces `RustOra-x86_64.AppImage` in the project folder with Instant Client bundled (get "Basic" or "Basic Light" for Linux x86-64 from
 Oracle and unzip it). Build on an old distribution (e.g. Ubuntu 22.04) for glibc compatibility. Instant Client is
 redistributed under Oracle's own licence: read it before publishing an AppImage.
 
@@ -251,3 +252,32 @@ The server is an HTTP gateway for the web build only; it needs Oracle Instant Cl
 
 **Security:** the server holds database sessions in memory. Bind it to localhost, or put it behind TLS and
 authentication before exposing it.
+
+## Making a release
+
+`packaging/release.sh` builds every release file in one go: it runs the tests, then builds the Linux AppImage and the
+64- and 32-bit Windows .exe (zipped with the licence files), and writes `SHA256SUMS.txt`. The files go to
+`target/release-files/<version>/`:
+
+- `rustora-<version>-linux-x86_64.AppImage`
+- `rustora-<version>-windows-x64.zip`
+- `rustora-<version>-windows-x86.zip`
+- `SHA256SUMS.txt`
+
+The version comes from `[workspace.package] version` in the root `Cargo.toml`, shared by all crates. To make a release:
+
+1. Raise `version` in `Cargo.toml`, commit and push.
+2. Build and publish:
+
+   ```sh
+   INSTANTCLIENT_DIR=/opt/oracle/instantclient_21_9 ./packaging/release.sh --publish --notes notes.md
+   ```
+
+   `--publish` first checks that the working tree is clean, you are on `main` and the tag `v<version>` does not exist
+   yet. After the build it tags the commit, pushes `main` and the tag, and creates a **draft** GitHub release with
+   the files (it needs the GitHub CLI, `gh`, logged in). `--notes` gives the release notes as a Markdown file;
+   without it, GitHub writes them from the commits.
+3. Open the draft on GitHub, check it, and press **Publish release**.
+
+Without `--publish` the script only builds the files. `--no-32` skips the 32-bit Windows build.
+
