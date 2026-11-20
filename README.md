@@ -12,9 +12,15 @@
   <a href="https://github.com/yurtk/rustora/releases/latest"><img src="https://img.shields.io/github/v/release/yurtk/rustora?include_prereleases" alt="Release"></a>
   <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0"></a>
   <img src="https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20Web-lightgrey" alt="Platforms: Linux, Windows, Web">
+  <img src="https://img.shields.io/badge/status-alpha-orange" alt="Status: alpha">
 </p>
 
 ---
+
+> [!WARNING]
+> RustOra is in an **alpha** stage. Not all functions work properly yet, and some may change. Try it on test
+> databases first, keep backups, and check what it does before running it against important data.
+> Please [report problems](https://github.com/yurtk/rustora/issues).
 
 RustOra is a desktop IDE for Oracle: write and run SQL, browse and edit data, change tables, and edit, compile and
 debug PL/SQL. It is a single self-contained program and also runs in the browser.

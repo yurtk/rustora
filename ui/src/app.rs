@@ -37,6 +37,10 @@ enum Msg {
     TableViewDdl(u64, Result<SourceResp, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
     ViewApplied(u64, String, Result<RunOut, String>),
+    /// The edited view was created under a temporary name to check it (tab, the SQL, the temporary view, outcome).
+    ViewChecked(u64, String, String, Result<RunOut, String>),
+    /// The temporary view was dropped: now the view itself is replaced (tab, the SQL).
+    ViewCheckDropped(u64, String),
     FileOpened(Result<Option<files::OpenedFile>, String>),
     /// Tab id, the text that was written, outcome.
     FileSaved(u64, String, Result<Option<files::SavedFile>, String>),
@@ -588,6 +592,12 @@ impl App {
     }
 
     /// Opens the structure editor of a table (its dictionary name), or of a new table.
+    /// Runs a view's edited SQL (CREATE OR REPLACE VIEW …) for the tab `id`.
+    fn apply_view(&mut self, ctx: &egui::Context, id: u64, sql: String) {
+        let sent = sql.clone();
+        self.backend.run(sql, self.page_size, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::ViewApplied(id, sent, r)));
+    }
+
     fn open_table_editor(&mut self, ctx: &egui::Context, name: Option<String>) {
         let title = name.as_deref().map_or("Table: (new)".to_string(), |n| format!("Table: {n}"));
         self.add_tab(title, String::new(), false);
@@ -736,6 +746,17 @@ impl App {
             Msg::TableViewDdl(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
                 v.ddl_loaded(r.map(|s| s.text));
             },
+            Msg::ViewChecked(id, sent, name, r) => match r {
+                Ok(_) => self.backend.run(format!("DROP VIEW {name}"), 1, None, self.autocommit, Default::default(),
+                    self.cb(ctx, move |_| Msg::ViewCheckDropped(id, sent))),
+                Err(e) => {
+                    let e = if common::is_cancelled(&e) { "Cancelled".to_string() } else { format!("Not applied, the view would have errors: {e}") };
+                    if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
+                        v.apply_done(sent, Err(e));
+                    }
+                }
+            },
+            Msg::ViewCheckDropped(id, sent) => self.apply_view(ctx, id, sent),
             Msg::ViewApplied(id, sent, r) => {
                 let r = r.map_err(|e| if common::is_cancelled(&e) { "Cancelled".to_string() } else { e }).map(|o| {
                     self.open_tx = o.open_tx;
@@ -748,6 +769,11 @@ impl App {
                 if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
                     v.apply_done(sent, r);
                 }
+            }
+            // your own tables and views open in their Columns / Data / SQL tab, as from the object browser
+            Msg::Declared(Ok(d)) if d.own && (d.kind == "TABLE" || d.kind == "VIEW") => {
+                self.status = format!("Opened {} {}", d.kind, d.name);
+                self.open_table_view(d.name, d.kind == "VIEW");
             }
             Msg::Declared(Ok(d)) => {
                 let title = if d.own { format!("{}: {}", d.kind, d.name) } else { format!("{}: {}.{}", d.kind, d.owner, d.name) };
@@ -1231,8 +1257,14 @@ impl eframe::App for App {
             Some((i, table_view::Action::Edit)) => edit_table = self.tabs[i].table_view.as_ref().map(|v| Some(v.name.clone())),
             Some((i, table_view::Action::Apply(sql))) if self.connected => {
                 let id = self.tabs[i].id;
-                let sent = sql.clone();
-                self.backend.run(sql, self.page_size, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::ViewApplied(id, sent, r)));
+                // first created without FORCE under another name: a query with errors is refused there, and the view
+                // keeps working; a statement that is not CREATE VIEW is run as it is
+                let tmp = format!("RUSTORA_CHK_{:08X}", ((ctx.input(|i| i.time) * 1e6) as u64 ^ id.rotate_left(32)) & 0xFFFF_FFFF);
+                match common::sql::view_check(&sql, &tmp) {
+                    Some((check, name)) => self.backend.run(check, 1, None, self.autocommit, Default::default(),
+                        self.cb(ctx, move |r| Msg::ViewChecked(id, sql, name, r))),
+                    None => self.apply_view(ctx, id, sql),
+                }
             }
             Some((i, table_view::Action::Apply(sql))) => {
                 if let Some(v) = self.tabs[i].table_view.as_mut() { v.apply_done(sql, Err("Not connected".into())); }

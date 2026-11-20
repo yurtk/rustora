@@ -41,7 +41,10 @@ Pick an object type, then double-click an object:
 
 - **Tables and views** open a tab with **Columns**, **Data** and **SQL** sections. A view's data is read-only; its SQL
   can be edited in the SQL editor (line numbers, completion, find / replace, formatter): **Apply** or F5 runs it to
-  replace the view, **Revert** discards the edits.
+  replace the view, **Revert** discards the edits. Before replacing the view, Apply checks the edited SQL: it creates
+  the view under a temporary name without FORCE, then drops it. If the query has an error (a missing table or
+  column, a syntax error), Oracle refuses that temporary view, the error is shown, and the view stays as it was,
+  instead of being replaced by an invalid one.
 - **Other objects** open their DDL or source (via DBMS_METADATA). Edit it and press F5 to compile; compile errors come
   from USER_ERRORS.
 
@@ -57,9 +60,9 @@ the editor offers your tables and views. Column names are offered for the tables
 while typing in a column position. Ctrl+Space opens the list at any time; Up / Down, Enter / Tab to pick, Esc to close.
 
 **Open declaration.** Right-click a name in the editor (`EMP`, `HR.EMP`, `PKG.PROC`, a synonym) and choose "Open
-declaration" to open the object's DDL (a package's or type's specification) in a new tab; for a package member it
-jumps to the member. Names are resolved by Oracle (DBMS_UTILITY.NAME_RESOLVE); objects of other users open as plain
-SQL tabs.
+declaration". Your own tables and views open in their Columns / Data / SQL tab, as from the object browser; other
+objects open their DDL (a package's or type's specification) in a new tab, and for a package member it jumps to the
+member. Names are resolved by Oracle (DBMS_UTILITY.NAME_RESOLVE); objects of other users open as plain SQL tabs.
 
 **Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
 Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.
@@ -275,14 +278,28 @@ The version comes from `[workspace.package] version` in the root `Cargo.toml`, s
 2. Build and publish:
 
    ```sh
-   INSTANTCLIENT_DIR=/opt/oracle/instantclient_21_9 ./packaging/release.sh --publish --notes notes.md
+   INSTANTCLIENT_DIR=/opt/oracle/instantclient_21_9 ./packaging/release.sh --publish
    ```
 
    `--publish` first checks that the working tree is clean, you are on `main` and the tag `v<version>` does not exist
    yet. After the build it tags the commit, pushes `main` and the tag, and creates a **draft** GitHub release with
-   the files (it needs the GitHub CLI, `gh`, logged in). `--notes` gives the release notes as a Markdown file;
-   without it, GitHub writes them from the commits.
+   the files (it needs the GitHub CLI, `gh`, logged in).
+   The release notes are written from the commit messages since the previous release (see below); `--notes FILE`
+   uses your own Markdown file instead.
 3. Open the draft on GitHub, check it, and press **Publish release**.
 
 Without `--publish` the script only builds the files. `--no-32` skips the 32-bit Windows build.
+
+### Release notes
+
+`packaging/release-notes.sh` writes short notes: a "What's changed" list made of the subjects of the commits since
+the previous release tag, the download files with what each needs, and a link to the full changelog. Commits that
+only change the version ("Version 0.1.1", "Release 0.2.0") are left out, so a clear first line in each commit message
+makes good notes. `release.sh` saves them as `target/release-files/<version>-notes.md`; to preview them at any time:
+
+```sh
+./packaging/release-notes.sh
+```
+
+You can still edit the notes in the draft on GitHub before publishing it.
 

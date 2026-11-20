@@ -500,8 +500,10 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
         return Ok((RunResp::Rows { columns, rows, edit, more }, more.then_some(cur)));
     }
     let head: String = l.chars().take(60).collect();
+    // (a view whose name or columns contain one of those words is still a view)
     let is_unit = head.starts_with("declare") || head.starts_with("begin")
-        || (head.starts_with("create") && ["procedure", "function", "package", "trigger", "type"].iter().any(|k| head.contains(k)));
+        || (head.starts_with("create") && !common::sql::creates_view(t)
+            && ["procedure", "function", "package", "trigger", "type"].iter().any(|k| head.contains(k)));
     let stmt = c.execute(if is_unit { t } else { t.trim_end_matches(';') }, &[])?;
     let n = stmt.row_count().unwrap_or(0);
     if autocommit { c.commit()?; }

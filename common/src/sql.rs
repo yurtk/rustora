@@ -64,6 +64,47 @@ pub fn norm(text: &str, t: &Tok) -> String {
 }
 
 
+/// The parts of `CREATE [OR REPLACE] [[NO] FORCE] [EDITIONABLE | NONEDITIONABLE | EDITIONING] VIEW [schema.]name …`:
+/// the schema as written (with its quotes), and the byte offset where the text after the view's name starts.
+fn view_head(sql: &str) -> Option<(Option<&str>, usize)> {
+    let toks: Vec<Tok> = lex(sql).into_iter().filter(|t| t.k != K::Comment).collect();
+    let word = |t: &Tok| (t.k == K::Ident).then(|| sql[t.s..t.e].to_uppercase());
+    if word(toks.first()?)? != "CREATE" { return None; }
+    let mut i = 1;
+    loop {
+        match word(toks.get(i)?)?.as_str() {
+            "VIEW" => break,
+            "OR" | "REPLACE" | "NO" | "FORCE" | "NOFORCE" | "EDITIONABLE" | "NONEDITIONABLE" | "EDITIONING" => i += 1,
+            _ => return None,
+        }
+    }
+    let name = |t: &Tok| matches!(t.k, K::Ident | K::Quoted).then_some(());
+    let first = toks.get(i + 1)?;
+    name(first)?;
+    match toks.get(i + 2) {
+        Some(dot) if &sql[dot.s..dot.e] == "." => {
+            let second = toks.get(i + 3)?;
+            name(second)?;
+            Some((Some(&sql[first.s..first.e]), second.e))
+        }
+        _ => Some((None, first.e)),
+    }
+}
+
+/// The view `ddl` creates, to be created first under the name `tmp` (in the same schema) and without FORCE: Oracle
+/// then refuses it if the query has an error, where CREATE OR REPLACE FORCE VIEW would replace a working view with
+/// an invalid one. Returns that statement and the temporary view's name, to drop it afterwards; None when `ddl` is
+/// not a CREATE VIEW statement.
+pub fn view_check(ddl: &str, tmp: &str) -> Option<(String, String)> {
+    let ddl = ddl.trim();
+    let (schema, rest) = view_head(ddl)?;
+    let name = match schema { Some(s) => format!("{s}.{}", quote_column(tmp)), None => quote_column(tmp) };
+    Some((format!("CREATE NOFORCE VIEW {name}{}", &ddl[rest..]), name))
+}
+
+/// Whether `sql` creates or replaces a view.
+pub fn creates_view(sql: &str) -> bool { view_head(sql.trim()).is_some() }
+
 /// A query restricted by a WHERE condition on its result (its columns, under the names it shows).
 /// The line breaks keep a line comment at the end of the query from swallowing the rest.
 pub fn with_filter(sql: &str, filter: &str) -> String { shaped(sql, filter, "") }
@@ -195,6 +236,24 @@ pub fn single_table(sql: &str) -> Option<SingleTable> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn view_checks() {
+        let tmp = "RUSTORA_CHK_1";
+        let (sql, name) = view_check("CREATE OR REPLACE FORCE EDITIONABLE VIEW \"HR\".\"EMP_V\" (\"ID\", \"NAME\") AS \n  select id, name from emp", tmp).unwrap();
+        assert_eq!(sql, "CREATE NOFORCE VIEW \"HR\".\"RUSTORA_CHK_1\" (\"ID\", \"NAME\") AS \n  select id, name from emp");
+        assert_eq!(name, "\"HR\".\"RUSTORA_CHK_1\"");
+        let (sql, name) = view_check("  create or replace view v as select * from dual with read only;", tmp).unwrap();
+        assert_eq!(sql, "CREATE NOFORCE VIEW \"RUSTORA_CHK_1\" as select * from dual with read only;");
+        assert_eq!(name, "\"RUSTORA_CHK_1\"");
+        let (sql, _) = view_check("-- note\ncreate /* x */ no force view hr . v(a) as select 1 a from dual", tmp).unwrap();
+        assert_eq!(sql, "CREATE NOFORCE VIEW hr.\"RUSTORA_CHK_1\"(a) as select 1 a from dual");
+        assert!(view_check("select * from dual", tmp).is_none());
+        assert!(view_check("create table t (a number)", tmp).is_none());
+        assert!(view_check("create materialized view mv as select 1 from dual", tmp).is_none());
+        assert!(creates_view("CREATE OR REPLACE VIEW type_v AS SELECT 1 x FROM dual"));
+        assert!(!creates_view("create or replace type t as object (a number)"));
+    }
+
     use super::*;
 
     #[test]
