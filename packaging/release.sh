@@ -6,7 +6,8 @@
 # Usage: INSTANTCLIENT_DIR=/opt/oracle/instantclient_21_9 ./packaging/release.sh [--publish] [--notes FILE]
 #   --publish     also tags v<version>, pushes main and the tag, and creates a *draft* GitHub release with the
 #                 files (needs gh, logged in); review it on GitHub and press "Publish release"
-#   --notes FILE  release notes for the draft (Markdown); without it GitHub writes them from the commits
+#   --notes FILE  release notes for the draft (Markdown); without it they are written by release-notes.sh from
+#                 the commit messages since the previous release (see target/release-files/<version>-notes.md)
 #   --no-32       skip the 32-bit Windows build
 # Needs what the build scripts need: see build-appimage.sh and build-windows.sh.
 set -eu
@@ -65,8 +66,14 @@ if [ "$WIN32" = 1 ]; then
 fi
 
 ( cd "$OUT" && sha256sum -- * > SHA256SUMS.txt )
+# release notes from the commits, unless given; kept next to the files (not among them: those are uploaded)
+if [ -z "$NOTES" ]; then
+  NOTES="target/release-files/$VERSION-notes.md"
+  ./packaging/release-notes.sh "$VERSION" > "$NOTES"
+fi
 step "Release files in $OUT"
 ls -lh "$OUT"
+echo "Release notes: $NOTES"
 
 if [ "$PUBLISH" = 1 ]; then
   # the build regenerates THIRD-PARTY-LICENSES.txt: it must not have changed since the last commit
@@ -74,7 +81,6 @@ if [ "$PUBLISH" = 1 ]; then
   step "Tag $TAG, push, draft release"
   git tag -a "$TAG" -m "RustOra $VERSION"
   git push origin main "$TAG"
-  if [ -n "$NOTES" ]; then set -- --notes-file "$NOTES"; else set -- --generate-notes; fi
-  gh release create "$TAG" "$OUT"/* --draft --title "RustOra $VERSION" "$@"
+  gh release create "$TAG" "$OUT"/* --draft --title "RustOra $VERSION" --notes-file "$NOTES"
   echo "Draft created: review it on GitHub and press \"Publish release\"."
 fi
