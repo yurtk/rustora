@@ -27,8 +27,9 @@ debug PL/SQL. It is a single self-contained program and also runs in the browser
 
 ## Features
 
-- **SQL editor**: syntax highlighting, line numbers, completion of table and column names, find / replace,
-  formatter, "Open declaration", open and save files.
+- **SQL editor**: syntax highlighting, line numbers, completion of table and column names and Oracle functions, find / replace,
+  formatter, "Open declaration", an outline of package procedures and functions (jump between specification and body),
+  open and save files.
 - **Result grid**: keyboard navigation, sorting and filtering from the column header, paging, copy as TSV / CSV, and a
   record view that shows one row at a time.
 - **Data editing**: edit cells, add and delete rows, and save everything in one transaction.
@@ -36,9 +37,12 @@ debug PL/SQL. It is a single self-contained program and also runs in the browser
   compiled in place.
 - **Table editor**: columns, constraints, indexes and storage, with a preview of the DDL.
 - **PL/SQL debugger**: breakpoints, stepping, watches, call stack and DBMS_OUTPUT.
+- **Scheduler jobs**: create, change, run, enable / disable, stop and drop DBMS_SCHEDULER jobs, and see their run log.
 - **Search in source** across packages, procedures, functions, triggers, types and views.
 - **Transactions**: auto-commit or manual commit, with Commit / Rollback.
 - **Long queries**: elapsed time, a Stop button and the total run time.
+- **Interface languages**: English, Ukrainian, German, French, Italian and Spanish, picked in Settings.
+- **Regional formats**: dates, times and numbers in the grid follow your system's locale or a format you choose.
 - **Sessions**: open tabs are saved per login and restored on the next connect.
 - **Saved passwords** in the system credential store, never in a settings file.
 
@@ -50,7 +54,7 @@ Get the latest version from [**Releases**](https://github.com/yurtk/rustora/rele
 |---|---|---|
 | Linux x86-64 | `rustora-<version>-linux-x86_64.AppImage` | `libaio` (Oracle Instant Client is included) |
 | Windows 10 / 11, 64-bit | `rustora-<version>-windows-x64.zip` | [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client/winx64-64-downloads.html) (64-bit) on `PATH` or next to the .exe |
-| Windows 10, 32-bit | `rustora-<version>-windows-x86.zip` | 32-bit Oracle Instant Client (19c); see the [guide](docs/GUIDE.md#windows-32-bit) |
+| Windows 10, 32-bit | `rustora-<version>-windows-x86.zip` | 32-bit Oracle Instant Client; see the [guide](docs/GUIDE.md#windows-32-bit) |
 
 On Linux:
 

@@ -1,4 +1,5 @@
 //! The About window: version, licence, project page and the licence texts.
+use crate::i18n::{tr, trf};
 use eframe::egui::{self, RichText};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -28,22 +29,22 @@ impl About {
                 ui.vertical(|ui| {
                     ui.add_space(6.);
                     ui.label(RichText::new("RustOra").size(24.).strong());
-                    ui.label(format!("Version {VERSION}"));
-                    ui.label("A fast, native Oracle database client for developers.");
+                    ui.label(trf!("Version {}", VERSION));
+                    ui.label(tr("A fast, native Oracle database client for developers."));
                 });
             });
             ui.add_space(6.);
             ui.horizontal(|ui| {
-                ui.label("Project page:");
+                ui.label(tr("Project page:"));
                 ui.hyperlink(REPOSITORY);
             });
             ui.separator();
-            ui.label(format!("Licensed under {LICENSE} (MIT license or Apache License 2.0, at your option)."));
-            ui.label("Copyright (c) 2026 The RustOra authors.");
+            ui.label(trf!("Licensed under {} (MIT license or Apache License 2.0, at your option).", LICENSE));
+            ui.label(tr("Copyright (c) 2026 The RustOra authors."));
             ui.horizontal(|ui| {
                 for (name, text) in [("MIT license", MIT), ("Apache License 2.0", APACHE)] {
                     let on = self.text == Some(text);
-                    if ui.selectable_label(on, name).clicked() { self.text = if on { None } else { Some(text) }; }
+                    if ui.selectable_label(on, tr(name)).clicked() { self.text = if on { None } else { Some(text) }; }
                 }
                 third_party(ui);
             });
@@ -54,11 +55,11 @@ impl About {
                 });
             }
             ui.separator();
-            ui.label(RichText::new("Oracle Instant Client is not part of RustOra and comes under Oracle's own licence. \
-                \"Oracle\" is a trademark of Oracle Corporation; RustOra is not affiliated with or endorsed by Oracle.")
+            ui.label(RichText::new(tr("Oracle Instant Client is not part of RustOra and comes under Oracle's own licence. \
+                \"Oracle\" is a trademark of Oracle Corporation; RustOra is not affiliated with or endorsed by Oracle."))
                 .weak());
             ui.add_space(4.);
-            ui.vertical_centered(|ui| { if ui.button("Close").clicked() { close = true; } });
+            ui.vertical_centered(|ui| { if ui.button(tr("Close")).clicked() { close = true; } });
         });
         if close || m.should_close() {
             self.open = false;
@@ -94,6 +95,6 @@ fn third_party(ui: &mut egui::Ui) {
     }).unwrap_or_else(|| format!("{REPOSITORY}/blob/main/{NOTICES}"));
     #[cfg(target_arch = "wasm32")]
     let url = NOTICES.to_string();
-    ui.hyperlink_to("Third-party licences", url)
-        .on_hover_text("The licences of the libraries RustOra is built from");
+    ui.hyperlink_to(tr("Third-party licences"), url)
+        .on_hover_text(tr("The licences of the libraries RustOra is built from"));
 }

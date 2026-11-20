@@ -31,7 +31,7 @@ cat <<EOF
 |---|---|---|
 | \`rustora-$VERSION-linux-x86_64.AppImage\` | Linux x86-64 | \`libaio\` (Oracle Instant Client is included) |
 | \`rustora-$VERSION-windows-x64.zip\` | Windows 10 / 11, 64-bit | 64-bit Oracle Instant Client on \`PATH\` or next to the .exe |
-| \`rustora-$VERSION-windows-x86.zip\` | Windows 10, 32-bit | 32-bit Oracle Instant Client (19c) |
+| \`rustora-$VERSION-windows-x86.zip\` | Windows 10, 32-bit | 32-bit Oracle Instant Client |
 
 Check the files with \`sha256sum -c SHA256SUMS.txt\`. See the [user guide]($REPO/blob/$TAG/docs/GUIDE.md) for details.
 

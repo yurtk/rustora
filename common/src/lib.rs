@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+pub mod regional;
+pub mod scheduler;
+pub mod outline;
 pub mod debug;
 pub mod sql;
 pub mod table;
@@ -56,7 +59,9 @@ pub struct FetchResp { pub rows: Vec<Vec<Option<String>>>, pub more: bool }
 pub enum RunResp {
     /// Cell values as text, None for NULL. `edit` is set when the rows can be edited and saved back. `more`: the
     /// query has more rows than were returned (fetch them with `FetchReq`).
-    Rows { columns: Vec<String>, rows: Vec<Vec<Option<String>>>, edit: Option<EditInfo>, #[serde(default)] more: bool },
+    /// `types`: what each column holds, to show dates and numbers in the user's regional format.
+    Rows { columns: Vec<String>, rows: Vec<Vec<Option<String>>>, edit: Option<EditInfo>, #[serde(default)] more: bool,
+        #[serde(default)] types: Vec<regional::ColKind> },
     Message(String),
 }
 

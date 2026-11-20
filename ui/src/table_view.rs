@@ -2,6 +2,7 @@
 //! sections, each loaded when first shown. The Data section is the result grid of the tab itself, drawn by the app.
 //! A view's SQL can be edited and applied (CREATE OR REPLACE VIEW); a table's is read-only.
 
+use crate::i18n::tr;
 use common::table::TableDef;
 use eframe::egui::{self, RichText};
 use egui_extras::{Column, TableBuilder};
@@ -90,25 +91,25 @@ impl TableView {
 pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
     let mut action = Action::None;
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut v.section, Section::Columns, "Columns");
-        ui.selectable_value(&mut v.section, Section::Data, "Data");
+        ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
+        ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
         ui.selectable_value(&mut v.section, Section::Sql, "SQL");
         ui.separator();
-        if ui.button("Refresh").on_hover_text("Load this section again (F5)").clicked() { action = Action::Load; }
-        if !v.view && ui.button("Edit table…").on_hover_text("Open the table structure editor").clicked() { action = Action::Edit; }
+        if ui.button(tr("Refresh")).on_hover_text(tr("Load this section again (F5)")).clicked() { action = Action::Load; }
+        if !v.view && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
         if v.view && v.section == Section::Sql {
             let edited = v.edited();
-            if ui.add_enabled(edited && !v.applying, egui::Button::new("Apply"))
-                .on_hover_text("Run this SQL: it replaces the view (F5)").clicked() {
+            if ui.add_enabled(edited && !v.applying, egui::Button::new(tr("Apply")))
+                .on_hover_text(tr("Run this SQL: it replaces the view (F5)")).clicked() {
                 if let Some(sql) = v.apply() { action = Action::Apply(sql); }
             }
-            if ui.add_enabled(edited && !v.applying, egui::Button::new("Revert")).on_hover_text("Discard the edits").clicked() {
+            if ui.add_enabled(edited && !v.applying, egui::Button::new(tr("Revert"))).on_hover_text(tr("Discard the edits")).clicked() {
                 v.ddl = Some(Ok(v.ddl_saved.clone()));
                 v.applied = None;
             }
         }
         if v.loading || v.applying { ui.spinner(); }
-        if v.applying && ui.button("Stop").on_hover_text("Interrupt the running statement").clicked() { action = Action::Stop; }
+        if v.applying && ui.button(tr("Stop")).on_hover_text(tr("Interrupt the running statement")).clicked() { action = Action::Stop; }
     });
     ui.separator();
     if matches!(action, Action::None) && v.needs_load() { action = Action::Load; }
@@ -121,7 +122,7 @@ pub fn body(ui: &mut egui::Ui, v: &mut TableView, edit_view: impl FnOnce(&mut eg
         Section::Columns => match &v.columns {
             Some(Ok(def)) => columns(ui, def),
             Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, e); }
-            None => { ui.weak("Loading…"); }
+            None => { ui.weak(tr("Loading…")); }
         },
         Section::Sql => {
             match &v.applied {
@@ -134,7 +135,7 @@ pub fn body(ui: &mut egui::Ui, v: &mut TableView, edit_view: impl FnOnce(&mut eg
                 Some(Ok(text)) if view => { ui.add_enabled_ui(!busy, |ui| edit_view(ui, text)); }
                 Some(Ok(text)) => ddl(ui, text),
                 Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, e); }
-                None => { ui.weak("Loading…"); }
+                None => { ui.weak(tr("Loading…")); }
             }
         }
         Section::Data => {}
@@ -148,7 +149,7 @@ fn columns(ui: &mut egui::Ui, def: &TableDef) {
         for w in [34., 190., 150., 60., 170.] { tb = tb.column(Column::initial(w).clip(true)); }
         tb = tb.column(Column::remainder().at_least(200.).clip(true));
         tb.header(20., |mut h| {
-            for name in ["PK", "Column", "Type", "Null?", "Default", "Comment"] {
+            for name in ["PK", "Column", "Type", "Null?", "Default", "Comment"].map(tr) {
                 h.col(|ui| { ui.strong(name); });
             }
         })
@@ -157,7 +158,7 @@ fn columns(ui: &mut egui::Ui, def: &TableDef) {
             row.col(|ui| { if c.pk { ui.label("PK"); } });
             row.col(|ui| { ui.label(&c.name); });
             row.col(|ui| { ui.label(&c.data_type); });
-            row.col(|ui| { ui.label(if c.nullable { "Yes" } else { "No" }); });
+            row.col(|ui| { ui.label(tr(if c.nullable { "Yes" } else { "No" })); });
             row.col(|ui| { ui.label(RichText::new(&c.default).monospace()); });
             row.col(|ui| { ui.label(&c.comment); });
         }));

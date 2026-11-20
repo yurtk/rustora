@@ -2,6 +2,7 @@
 //! marked, breakpoints toggled in the gutter), stepping buttons and keys, watches, call stack and output.
 //! The session itself runs in the backend (`db::debug`).
 
+use crate::i18n::{tr, trf};
 use common::debug::*;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Key, Modifiers, RichText, Sense};
 use std::collections::{HashMap, HashSet};
@@ -101,7 +102,7 @@ impl DebugTab {
         if matches!(self.phase, Phase::Paused | Phase::Running) {
             self.phase = Phase::Ready;
             self.state = DebugState::default();
-            self.error = "Debugging was started in another tab; this session ended.".into();
+            self.error = tr("Debugging was started in another tab; this session ended.").into();
         }
     }
 
@@ -137,16 +138,16 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
     }
 
     ui.horizontal(|ui| {
-        start |= ui.add_enabled(ready, egui::Button::new("▶ Start")).on_hover_text("Run the test script under the debugger (F9)").clicked();
-        let b = |ui: &mut egui::Ui, label: &str, tip: &str| ui.add_enabled(paused, egui::Button::new(label)).on_hover_text(tip).clicked();
+        start |= ui.add_enabled(ready, egui::Button::new(tr("▶ Start"))).on_hover_text(tr("Run the test script under the debugger (F9)")).clicked();
+        let b = |ui: &mut egui::Ui, label: &str, tip: &str| ui.add_enabled(paused, egui::Button::new(tr(label))).on_hover_text(tr(tip)).clicked();
         if b(ui, "Step into", "F7") { step = Some(StepKind::Into); }
         if b(ui, "Step over", "F8") { step = Some(StepKind::Over); }
         if b(ui, "Step out", "Shift+F8") { step = Some(StepKind::Out); }
         if b(ui, "Run", "To the next breakpoint or the end (F9)") { step = Some(StepKind::Run); }
         if b(ui, "Stop", "Abort the program") { step = Some(StepKind::Abort); }
         ui.separator();
-        ui.add_enabled(d.phase == Phase::Ready, egui::Checkbox::new(&mut d.compile, "Compile with debug information"))
-            .on_hover_text("ALTER ... COMPILE DEBUG before starting; without debug information the debugger cannot stop in the unit");
+        ui.add_enabled(d.phase == Phase::Ready, egui::Checkbox::new(&mut d.compile, tr("Compile with debug information")))
+            .on_hover_text(tr("ALTER ... COMPILE DEBUG before starting; without debug information the debugger cannot stop in the unit"));
         if matches!(d.phase, Phase::Running | Phase::Loading) { ui.spinner(); }
     });
     if start {
@@ -164,23 +165,23 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
     }
 
     let status = match d.phase {
-        Phase::Loading => "Loading…".to_string(),
-        Phase::Running => "Running…".to_string(),
-        Phase::Ready => "Not running. Set breakpoints by clicking left of the line numbers, fill in the test script, then Start.".into(),
+        Phase::Loading => tr("Loading…").to_string(),
+        Phase::Running => tr("Running…").to_string(),
+        Phase::Ready => tr("Not running. Set breakpoints by clicking left of the line numbers, fill in the test script, then Start.").into(),
         Phase::Paused => {
-            let at = d.state.unit.as_ref().map_or("test script".to_string(), |u| format!("{} {}.{}", u.kind, u.owner, u.name));
+            let at = d.state.unit.as_ref().map_or(tr("test script").to_string(), |u| format!("{} {}.{}", u.kind, u.owner, u.name));
             let why = if d.state.reason.is_empty() { String::new() } else { format!(" ({})", d.state.reason) };
-            format!("Paused in {at}, line {}{why}", d.state.line)
+            trf!("Paused in {}, line {}", at, d.state.line) + &why
         }
     };
     ui.label(status);
-    if !d.error.is_empty() { ui.colored_label(ui.visuals().error_fg_color, &d.error); }
+    if !d.error.is_empty() { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(&d.error)); }
     ui.separator();
 
     // right: watches, call stack, output
     egui::Panel::right("debug_side").resizable(true).default_size(320.).show(ui, |ui| {
         egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.strong("Watches");
+            ui.strong(tr("Watches"));
             let mut remove = None;
             egui::Grid::new("watches").num_columns(3).striped(true).show(ui, |ui| {
                 for (i, w) in d.watches.iter().enumerate() {
@@ -192,24 +193,24 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
                 }
             });
             if let Some(i) = remove { d.watches.remove(i); }
-            let r = ui.add(egui::TextEdit::singleline(&mut d.new_watch).hint_text("variable or parameter, Enter to add").desired_width(f32::INFINITY));
+            let r = ui.add(egui::TextEdit::singleline(&mut d.new_watch).hint_text(tr("variable or parameter, Enter to add")).desired_width(f32::INFINITY));
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) && !d.new_watch.trim().is_empty() {
                 d.watches.push(std::mem::take(&mut d.new_watch).trim().to_string());
                 if paused { action = Action::Values(d.watches.clone()); }
             }
             ui.add_space(8.);
-            ui.strong("Call stack");
+            ui.strong(tr("Call stack"));
             if d.state.stack.is_empty() { ui.weak("—"); }
             for f in &d.state.stack { ui.monospace(f); }
             ui.add_space(8.);
-            ui.strong("Output");
-            if d.output.is_empty() { ui.weak("DBMS_OUTPUT and the result appear when the program ends."); }
+            ui.strong(tr("Output"));
+            if d.output.is_empty() { ui.weak(tr("DBMS_OUTPUT and the result appear when the program ends.")); }
             ui.add(egui::Label::new(RichText::new(&d.output).monospace()));
         });
     });
 
     // left: test script (editable when not running), then the source being debugged
-    egui::CollapsingHeader::new("Test script").default_open(true).show(ui, |ui| {
+    egui::CollapsingHeader::new(tr("Test script")).default_open(true).show(ui, |ui| {
         let font = egui::TextStyle::Monospace.resolve(ui.style());
         let dark = ui.visuals().dark_mode;
         let mut layouter = |ui: &egui::Ui, t: &dyn egui::TextBuffer, _w: f32| {
@@ -221,7 +222,7 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
         });
     });
     ui.separator();
-    let title = d.shown.as_ref().map_or("Test script".to_string(), |u| format!("{} {}.{}", u.kind, u.owner, u.name));
+    let title = d.shown.as_ref().map_or(tr("Test script").to_string(), |u| format!("{} {}.{}", u.kind, u.owner, u.name));
     ui.strong(title);
     let lines: Vec<String> = match &d.shown {
         Some(u) => d.sources.get(u).cloned().unwrap_or_default(),

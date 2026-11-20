@@ -10,7 +10,9 @@
 - [Table editor](#table-editor)
 - [Search in source](#search-in-source)
 - [PL/SQL debugger](#plsql-debugger)
+- [Scheduler jobs](#scheduler-jobs)
 - [Tabs and closing](#tabs-and-closing)
+- [Settings](#settings)
 - [Running on Linux and Windows](#running-on-linux-and-windows)
 - [Building from source](#building-from-source)
 - [Web version](#web-version)
@@ -45,6 +47,9 @@ Pick an object type, then double-click an object:
   the view under a temporary name without FORCE, then drops it. If the query has an error (a missing table or
   column, a syntax error), Oracle refuses that temporary view, the error is shown, and the view stays as it was,
   instead of being replaced by an invalid one.
+- **Scheduler jobs** (JOB) open a tab with **Details**, **Run log** and **SQL** sections; see
+  [Scheduler jobs](#scheduler-jobs). Programs (PROGRAM) and schedules (SCHEDULE) open the DBMS_SCHEDULER calls that
+  create them.
 - **Other objects** open their DDL or source (via DBMS_METADATA). Edit it and press F5 to compile; compile errors come
   from USER_ERRORS.
 
@@ -57,12 +62,28 @@ In a SQL tab, **F5** runs the statement: a SELECT shows a grid; DDL, DML and PL/
 
 **Completion.** After two letters of a table name (after FROM, JOIN, INTO, UPDATE, USING or a comma in the FROM list)
 the editor offers your tables and views. Column names are offered for the tables of the statement, after `alias.` or
-while typing in a column position. Ctrl+Space opens the list at any time; Up / Down, Enter / Tab to pick, Esc to close.
+while typing in a column position. Oracle's built-in SQL functions (`NVL`, `TO_CHAR`, `TRUNC`, `LISTAGG`, `ROW_NUMBER`…)
+follow the columns, with their arguments shown in the list: picking one writes `nvl()` with the cursor between the
+brackets (functions without arguments, such as `SYSDATE`, are written without them). Functions come up by themselves
+from the second letter, but not for a finished keyword such as `OR` or `FROM`. Ctrl+Space opens the list at any time
+(with all the functions); Up / Down, Enter / Tab to pick, Esc to close.
 
-**Open declaration.** Right-click a name in the editor (`EMP`, `HR.EMP`, `PKG.PROC`, a synonym) and choose "Open
-declaration". Your own tables and views open in their Columns / Data / SQL tab, as from the object browser; other
-objects open their DDL (a package's or type's specification) in a new tab, and for a package member it jumps to the
-member. Names are resolved by Oracle (DBMS_UTILITY.NAME_RESOLVE); objects of other users open as plain SQL tabs.
+**Open declaration.** Right-click a name in the editor (`EMP`, `HR.EMP`, `PKG.PROC`, a synonym, a cursor or variable)
+and choose "Open declaration". A name declared in the text itself (a cursor, variable, constant, exception, parameter,
+loop record, type, or a procedure or function of the package) is selected where it is declared: the declaration in
+scope, so a procedure's own variable before a package-level one with the same name, and the specification's globals
+from the body; `r.sal` goes to `r`. **Back** (Alt+Left, the "◀ Back" button above the editor, or the right-click menu)
+returns to where you were, also from a tab that "Open declaration" or the outline went to; it goes back step by step.
+Other names are looked up in the database: your own tables and views open in their Columns / Data / SQL tab, as from
+the object browser; other objects open their DDL (a package's or type's specification) in a new tab, and for a package
+member it jumps to the member. Names are resolved by Oracle (DBMS_UTILITY.NAME_RESOLVE); objects of other users open as plain SQL tabs.
+
+**Outline.** For PL/SQL (packages, package and type bodies, procedures, functions, or code typed in a SQL tab) the
+**Outline** button shows a panel with its procedures and functions, grouped by specification and body, procedures
+declared inside others indented under them. It opens by itself for a database object with several members. Click a
+member to go to it; the member the cursor is in is highlighted. **⇄** (or Ctrl+Shift+B in the editor) goes from a
+member's declaration in the specification to its body and back, overloads matched by their order. Ctrl+Shift+O puts
+the cursor in the outline's filter: type part of a name and press Enter to go to the first match.
 
 **Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
 Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.
@@ -73,7 +94,7 @@ Open uses the browser's file picker and Save downloads the file.
 
 ## Query results
 
-**Paging.** A query returns its first "Page size" rows (500 by default, set at the right of the result bar). "Fetch
+**Paging.** A query returns its first "Page size" rows (500 by default, set at the right of the result bar or as "Rows to fetch" in **Settings**). "Fetch
 next" reads the next page from the still-open cursor and "Fetch all" reads the rest, up to 100,000 rows in the grid.
 
 **Timing and Stop.** While a statement runs, the status line counts the seconds and a **Stop** button interrupts it
@@ -101,7 +122,7 @@ A new query starts unsorted and unfiltered.
 | Ctrl+Home / Ctrl+End | first / last cell |
 | PageUp / PageDown | one screenful up / down |
 | Enter or F2 | edit the cell |
-| Ctrl+C | copy as tab-separated text (pastes as a block into spreadsheets) |
+| Ctrl+C | copy as tab-separated text, in the [regional formats](#settings) (pastes as a block into spreadsheets) |
 
 The right-click menu also copies the cells with column names or as CSV, and copies a row or the whole result as CSV.
 
@@ -163,11 +184,85 @@ Watches, the call stack and DBMS_OUTPUT are shown on the right. It needs the DEB
 "Compile with debug information" recompiles the unit with `ALTER ... COMPILE DEBUG` first. The debugger opens two extra
 sessions with your login; changes made by the debugged code are rolled back.
 
+## Scheduler jobs
+
+Choose **JOB** in the object browser to list your Scheduler (DBMS_SCHEDULER) jobs. Double-click one to open its tab, or
+click **New job…** to create one.
+
+**Details** is a form with the job's settings:
+
+| Field | Meaning |
+|---|---|
+| Runs | An action (job type and action: a PL/SQL block, a stored procedure, an executable, a chain, a script), or a program |
+| When | Start date, repeat interval and end date, or a named schedule. Dates are `YYYY-MM-DD HH24:MI:SS`, optionally followed by a time zone (`Europe/Kiev`, `+02:00`). An empty start date means "as soon as the job is enabled"; an empty interval runs the job once |
+| Repeat interval | Calendar syntax (`FREQ=DAILY; BYHOUR=2`) or a date expression; the ▾ menu has common examples |
+| Job class, Enabled, Drop when done, Comments | As in DBMS_SCHEDULER |
+
+Under the form is the PL/SQL that **Create** or **Apply** (or F5) will run: a DBMS_SCHEDULER.CREATE_JOB call for a new
+job, and SET_ATTRIBUTE calls for changes. An enabled job is disabled while it changes and enabled again afterwards.
+**Revert** discards the changes. Below that are the job's state, run and failure counts, last start and run time,
+and next run.
+
+The buttons above the sections:
+
+- **Run now** starts the job at once, in the background (as the scheduler would), whatever its schedule.
+- **Enable** / **Disable** turns its schedule on or off.
+- **Stop** stops a running job.
+- **Drop…** deletes the job after asking.
+
+**Run log** lists the job's runs from USER_SCHEDULER_JOB_RUN_DETAILS, newest first, in the result grid (filter, sort,
+copy), with their errors and output on Oracle 12.2 and later. Its times are shown in the session's time zone: they are
+converted on the server, because Oracle Instant Client cannot read time zone names from a database whose time zone
+file is newer than its own (ORA-01805). **SQL** shows the DBMS_SCHEDULER calls that create the job, from DBMS_METADATA.
+
+Every DBMS_SCHEDULER call commits the session's transaction. While a transaction is open (uncommitted changes in
+manual commit mode), these buttons are disabled: commit or roll back first.
+
+Not covered yet: job arguments, chains' steps, credentials, job classes and windows.
+
 ## Tabs and closing
 
 Close a tab with the "x" on it, a middle-click or its right-click menu. A tab with typed SQL, unsaved grid edits,
-unapplied table changes or a debug session asks first, and so does closing the desktop window (listing those tabs, and
-offering commit or rollback for an open transaction).
+unapplied table or job changes or a debug session asks first, and so does closing the desktop window (listing those
+tabs, and offering commit or rollback for an open transaction).
+
+## Settings
+
+**Settings** in the status bar sets the interface language: English (the default), Ukrainian, German, French,
+Italian or Spanish. It changes at once and is remembered. Oracle's own messages stay in the language of the database
+session (see "Oracle session language and territory" below), and SQL keywords, object types and names are not
+translated.
+
+It also sets how many rows a query fetches at first and per "Fetch next" ("Rows to fetch",
+500 by default, 10 to 100,000; the same value as "Page size" on the result bar), and how the data grid shows dates,
+times and numbers:
+
+| Format | Example |
+|---|---|
+| From the system (default) | chosen from the system's language and region (the browser's in the web version) |
+| ISO 8601 | 2026-11-20 14:05:09, 1234.5 |
+| Day.Month.Year | 20.11.2026 14:05:09, 1234,5 |
+| Day/Month/Year | 20/11/2026 14:05:09, 1234,5 |
+| Month/Day/Year | 11/20/2026 2:05:09 PM, 1234.5 |
+| Custom | the fields as you edit them |
+
+The **Date** pattern uses `YYYY`, `YY`, `MM` and `DD`; the **Time** pattern uses `HH24` (0-23), `HH` (1-12), `MI`, `SS` and
+`AM` (empty: no time). Fractional seconds of TIMESTAMP values follow the seconds, and a time zone is shown after the
+time. You can also set the decimal separator, digit grouping (thousands) and whether DATE values at 00:00:00 are shown
+without the time. A sample in the window shows the result, and the grid changes at once.
+
+The formats only change what is shown. Values are edited and saved in the database's own form (`2026-11-20 14:05:09`,
+`1234.5`), and so is CSV. Ctrl+C (tab-separated text, for spreadsheets) copies the values as shown.
+
+**Oracle session language and territory.** The same window sets the session's `NLS_LANGUAGE` and `NLS_TERRITORY`, like
+the `NLS_LANG` setting does (for example UKRAINIAN / UKRAINE). They decide how Oracle
+itself turns dates and numbers into text: with territory UKRAINE, `TRIM(hire_date)` or `TO_CHAR(hire_date)` give
+`01.12.2026` instead of `01-DEC-26`. They also set how text sorts and the language of Oracle's messages. Type a name
+or pick one from the list (▾); **From the system** fills in the ones matching your locale, and **Database default**
+(empty fields) leaves the database's own. They are applied when you connect and when the Settings window closes.
+
+These settings do not change how the grid saves values or filters by a cell's value: edited dates, timestamps and
+numbers are always read in the grid's form (`2026-11-20 14:05:09`, `1234.5`), whatever the language and territory.
 
 ## About
 
@@ -190,8 +285,7 @@ requires.
 ### Windows (32-bit)
 
 The 32-bit build is meant for 32-bit Windows 10 PCs; on 64-bit Windows (Windows 11 is 64-bit only) use the 64-bit
-build. It needs the 32-bit Oracle Instant Client (a 32-bit program cannot load the 64-bit one; Oracle's last 32-bit
-Windows Instant Client is 19c, which still connects to current databases).
+build. It needs the 32-bit Oracle Instant Client (a 32-bit program cannot load the 64-bit one).
 
 It draws with Vulkan (wgpu's DirectX 12 backend fails to build egui's shaders in 32-bit programs), so it needs a GPU
 driver with 32-bit Vulkan; `rustora.exe --opengl` needs 32-bit OpenGL 2.0+ instead. In virtual machines (VirtualBox

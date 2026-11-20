@@ -1,4 +1,6 @@
+use crate::i18n::{tr, trf};
 use common::*;
+use common::regional::{ColKind, Regional};
 use eframe::egui::{
     self, pos2, text::{CCursor, LayoutJob, TextFormat}, text_edit::TextEditState, text_selection::CCursorRange, vec2,
     Align, Align2, Color32, FontId, Key, Layout, Modifiers, Order, RichText, Sense,
@@ -10,6 +12,8 @@ use crate::debugger::{self, DebugTab};
 use crate::source_search::{self, SourceSearch};
 use crate::table_editor::{self, TableEditor};
 use crate::table_view::{self, TableView};
+use crate::job_view::{self, JobView};
+use crate::outline_panel;
 use common::table::{dict_name, TableDef};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -17,10 +21,16 @@ use std::sync::{Arc, Mutex};
 /// Object kinds the browser offers "Debug…" for.
 const DEBUGGABLE: &[&str] = &["PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "TYPE"];
 
-const KINDS: &[&str] = &["TABLE", "VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "INDEX", "TYPE"];
+/// Object kinds of the browser. JOB, PROGRAM and SCHEDULE are Scheduler objects.
+const KINDS: &[&str] = &["TABLE", "VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "INDEX", "TYPE",
+    "JOB", "PROGRAM", "SCHEDULE"];
 
 enum Msg {
     Connected(Result<(), String>),
+    /// The session's language and territory right after connecting (the database's default).
+    NlsDefault(Result<RunOut, String>),
+    /// ALTER SESSION SET NLS_LANGUAGE / NLS_TERRITORY ran: the values sent, the outcome.
+    NlsApplied((String, String), Result<RunOut, String>),
     Objects(Result<Vec<String>, String>),
     Source(String, String, Result<SourceResp, String>),
     Run(u64, Result<RunOut, String>),
@@ -33,6 +43,11 @@ enum Msg {
     TableLoaded(u64, Result<TableDef, String>),
     Searched(u64, Result<SearchResp, String>),
     Declared(Result<Declaration, String>),
+    /// A job's details query ran (tab, outcome); its SQL (DDL) was read.
+    JobDetails(u64, Result<RunOut, String>),
+    JobDdl(u64, Result<SourceResp, String>),
+    /// A job was created or changed, or a command ran on it: tab, what was done, outcome.
+    JobDone(u64, String, Result<RunOut, String>),
     TableViewColumns(u64, Result<TableDef, String>),
     TableViewDdl(u64, Result<SourceResp, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
@@ -74,6 +89,9 @@ struct Saved {
     /// Keep the password in the system credential store (see `secrets`); the password itself is never saved here.
     #[serde(default)]
     save_password: bool,
+    /// The interface language ("en", "uk", …; see `i18n`).
+    #[serde(default)]
+    lang: String,
 }
 
 fn default_autocommit() -> bool { true }
@@ -88,6 +106,8 @@ enum SavedTab {
     /// The structure editor of an existing table, opened again with the table's current structure.
     TableEditor { name: String },
     Search,
+    /// A Scheduler job's tab.
+    Job { name: String, section: job_view::Section },
 }
 
 /// The tabs open when a login's session ended, opened again on its next login (user and connect string). Results,
@@ -98,29 +118,40 @@ struct Session { tabs: Vec<SavedTab>, active: usize }
 /// The login a session is remembered for.
 fn session_key(l: &ConnectReq) -> String { format!("{}@{}", l.user.trim().to_uppercase(), l.connect_string.trim()) }
 
-fn default_page_size() -> usize { 500 }
+/// Rows a query returns at first, and per "Fetch next", unless changed in Settings.
+pub(crate) const DEFAULT_PAGE_SIZE: usize = 500;
+fn default_page_size() -> usize { DEFAULT_PAGE_SIZE }
 
 /// Set (in egui's temporary data) when a result's Stop button is clicked; the app then interrupts the statement.
 const STOP_REQUEST: &str = "stop_request";
 
 /// "Fetch all" stops at this many rows in the grid.
-const FETCH_ALL_CAP: usize = 100_000;
+pub(crate) const FETCH_ALL_CAP: usize = 100_000;
 
 /// Status line of a query result.
+/// Where the frame's regional formats are kept for the grid's cells.
+fn regional_id() -> egui::Id { egui::Id::unique("rustora_regional") }
+
+/// The regional formats the grid shows values in.
+fn regional(ctx: &egui::Context) -> std::sync::Arc<Regional> {
+    ctx.data(|d| d.get_temp::<std::sync::Arc<Regional>>(regional_id())).unwrap_or_default()
+}
+
 fn rows_status(rows: usize, more: bool, edit: Option<&EditInfo>) -> String {
-    let mut s = format!("{rows} row(s){}", if more { ", more available" } else { "" });
+    let mut s = trf!("{} row(s)", rows);
+    if more { s += tr(", more available"); }
     if let Some(e) = edit {
         let key: Vec<&str> = e.key.iter().map(|k| k.1.as_str()).collect();
-        s += &format!(" · editable, rows identified by {}", key.join(", "));
+        s += &trf!(" · editable, rows identified by {}", key.join(", "));
     }
     s
 }
 
 /// A query's run time: "0.42 s", "12.3 s", "2 min 05 s".
 fn duration(secs: f64) -> String {
-    if secs < 10. { format!("{secs:.2} s") }
-    else if secs < 60. { format!("{secs:.1} s") }
-    else { let s = secs.round() as u64; format!("{} min {:02} s", s / 60, s % 60) }
+    if secs < 10. { trf!("{} s", format!("{secs:.2}")) }
+    else if secs < 60. { trf!("{} s", format!("{secs:.1}")) }
+    else { let s = secs.round() as u64; trf!("{} min {} s", s / 60, format!("{:02}", s % 60)) }
 }
 
 struct Tab {
@@ -168,9 +199,18 @@ struct Tab {
     search: Option<SourceSearch>,
     /// Set for a table's Columns / Data / SQL tab; `sql` holds its Data query.
     table_view: Option<TableView>,
+    /// Set for a Scheduler job's tab; `sql` holds its Run log query.
+    job: Option<JobView>,
     /// Set for a debug tab.
     debug: Option<DebugTab>,
     find: Find,
+    /// The Outline panel: shown or hidden by the user (None: shown for database objects with several procedures), its
+    /// filter, and the outline of the text.
+    outline_shown: Option<bool>,
+    outline_filter: String,
+    outline: outline_panel::OutlineCache,
+    /// Put the cursor in the outline's filter on the next frame.
+    outline_focus: bool,
 }
 
 impl Tab {
@@ -178,12 +218,24 @@ impl Tab {
         Self {
             id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), sql, is_object, result: None, status: String::new(), ac: Completion::default(),
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
-            filter: String::new(), order: None, focus_filter: false, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, debug: None, find: Find::default(),
+            filter: String::new(), order: None, focus_filter: false, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, job: None, debug: None, find: Find::default(),
+            outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
         }
     }
 
     /// This tab is a SQL (or object source) editor, not a special tab.
-    fn is_sql_editor(&self) -> bool { self.table.is_none() && self.search.is_none() && self.debug.is_none() && self.table_view.is_none() }
+    fn is_sql_editor(&self) -> bool {
+        self.table.is_none() && self.search.is_none() && self.debug.is_none() && self.table_view.is_none() && self.job.is_none()
+    }
+
+    /// The tab shows its result grid in a section of its own (a table's Data, a job's Run log), not in the results panel.
+    fn grid_in_section(&self) -> bool { self.table_view.is_some() || self.job.is_some() }
+
+    /// The tab's grid is on screen: in the results panel, or in the section being shown.
+    fn grid_visible(&self) -> bool {
+        self.table_view.as_ref().is_none_or(|v| v.section == table_view::Section::Data)
+            && self.job.as_ref().is_none_or(|j| j.section == job_view::Section::Log)
+    }
 
     /// The editor's text differs from what it opened with or was last saved as. Emptying a tab with no file loses nothing.
     fn sql_changed(&self) -> bool {
@@ -195,21 +247,29 @@ impl Tab {
     fn unsaved(&self) -> Vec<String> {
         let mut v = vec![];
         if let Some(ed) = &self.table {
-            if ed.unsaved() { v.push("unapplied table changes".to_string()); }
+            if ed.unsaved() { v.push(tr("unapplied table changes").to_string()); }
         } else if let Some(d) = &self.debug {
-            if d.script_edited() { v.push("an edited test script".to_string()); }
-            if d.active() { v.push("a running debug session".to_string()); }
+            if d.script_edited() { v.push(tr("an edited test script").to_string()); }
+            if d.active() { v.push(tr("a running debug session").to_string()); }
+        } else if let Some(j) = &self.job {
+            if j.edited() { v.push(tr(if j.is_new() { "a job not created yet" } else { "unapplied job changes" }).to_string()); }
         } else if let Some(tv) = &self.table_view {
-            if tv.edited() { v.push("an edited view definition".to_string()); }
+            if tv.edited() { v.push(tr("an edited view definition").to_string()); }
             let n = change_count(&self.edits, &self.new_rows, &self.deleted_rows);
-            if n > 0 { v.push(format!("{n} unsaved grid change(s)")); }
+            if n > 0 { v.push(trf!("{} unsaved grid change(s)", n)); }
         } else if self.search.is_none() {
-            if self.sql_changed() { v.push("typed SQL".to_string()); }
+            if self.sql_changed() { v.push(tr("typed SQL").to_string()); }
             let n = change_count(&self.edits, &self.new_rows, &self.deleted_rows);
-            if n > 0 { v.push(format!("{n} unsaved grid change(s)")); }
+            if n > 0 { v.push(trf!("{} unsaved grid change(s)", n)); }
         }
         v
     }
+}
+
+/// Remembers a place to come back to (at most 100).
+fn push_back(back: &mut Vec<(u64, (usize, usize))>, place: (u64, (usize, usize))) {
+    if back.last() != Some(&place) { back.push(place); }
+    if back.len() > 100 { back.remove(0); }
 }
 
 /// Find / replace bar of a SQL editor (Ctrl+F find, Ctrl+H replace).
@@ -230,6 +290,10 @@ struct Find {
     reselect: Option<(usize, usize)>,
     /// Select the match nearest to this 1-based line (opening a "Search in source" hit).
     goto_line: Option<usize>,
+    /// Select this char range and scroll to it, without opening the bar (the outline's jumps).
+    select: Option<(usize, usize)>,
+    /// The editor scrolls the selection to near its top (set with `select`).
+    scroll_top: bool,
 }
 
 impl Find {
@@ -293,6 +357,13 @@ fn find_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, f: &mut Find) ->
             if !t.contains('\n') { f.query = t; }
         }
     }
+    if let Some((a, b)) = f.select.take() {
+        st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
+        st.store(&ctx, id);
+        ctx.memory_mut(|m| m.request_focus(id));
+        f.scroll_top = true;
+        return Some(a);
+    }
     if !f.open { return None; }
 
     let (qid, rid) = (id.with("find_query"), id.with("find_replace"));
@@ -301,7 +372,7 @@ fn find_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, f: &mut Find) ->
     let current = f.current.and_then(|c| matches.iter().position(|m| *m == c));
     if current.is_none() { f.current = None; }
     ui.horizontal(|ui| {
-        let q = ui.add(egui::TextEdit::singleline(&mut f.query).id(qid).hint_text("Find").desired_width(220.));
+        let q = ui.add(egui::TextEdit::singleline(&mut f.query).id(qid).hint_text(tr("Find")).desired_width(220.));
         if std::mem::take(&mut f.focus) {
             q.request_focus();
             let mut qs = TextEditState::load(&ctx, qid).unwrap_or_default();
@@ -319,25 +390,25 @@ fn find_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, f: &mut Find) ->
         if f.query.is_empty() {
             ui.weak("");
         } else if matches.is_empty() {
-            ui.colored_label(ui.visuals().error_fg_color, "No results");
+            ui.colored_label(ui.visuals().error_fg_color, tr("No results"));
         } else {
-            ui.label(match current { Some(k) => format!("{} of {}", k + 1, matches.len()), None => format!("{} found", matches.len()) });
+            ui.label(match current { Some(k) => trf!("{} of {}", k + 1, matches.len()), None => trf!("{} found", matches.len()) });
         }
-        if ui.small_button("⬆").on_hover_text("Previous (Shift+Enter, Shift+F3)").clicked() { go = -1; }
-        if ui.small_button("⬇").on_hover_text("Next (Enter, F3)").clicked() { go = 1; }
-        if ui.selectable_label(f.match_case, "Aa").on_hover_text("Match case").clicked() { f.match_case = !f.match_case; go = 2; }
-        if ui.selectable_label(f.replace_open, "Replace…").on_hover_text("Ctrl+H").clicked() { f.replace_open = !f.replace_open; }
-        if ui.small_button("✖").on_hover_text("Close (Esc)").clicked() { close = true; }
+        if ui.small_button("⬆").on_hover_text(tr("Previous (Shift+Enter, Shift+F3)")).clicked() { go = -1; }
+        if ui.small_button("⬇").on_hover_text(tr("Next (Enter, F3)")).clicked() { go = 1; }
+        if ui.selectable_label(f.match_case, "Aa").on_hover_text(tr("Match case")).clicked() { f.match_case = !f.match_case; go = 2; }
+        if ui.selectable_label(f.replace_open, tr("Replace…")).on_hover_text("Ctrl+H").clicked() { f.replace_open = !f.replace_open; }
+        if ui.small_button("✖").on_hover_text(tr("Close (Esc)")).clicked() { close = true; }
     });
     if f.replace_open {
         ui.horizontal(|ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut f.replacement).id(rid).hint_text("Replace with").desired_width(220.));
+            let r = ui.add(egui::TextEdit::singleline(&mut f.replacement).id(rid).hint_text(tr("Replace with")).desired_width(220.));
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) { replace_one = true; r.request_focus(); }
             if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) { close = true; }
-            if ui.add_enabled(!matches.is_empty(), egui::Button::new("Replace")).on_hover_text("Replace this match and find the next").clicked() {
+            if ui.add_enabled(!matches.is_empty(), egui::Button::new(tr("Replace"))).on_hover_text(tr("Replace this match and find the next")).clicked() {
                 replace_one = true;
             }
-            if ui.add_enabled(!matches.is_empty(), egui::Button::new("Replace all")).clicked() { replace_all = true; }
+            if ui.add_enabled(!matches.is_empty(), egui::Button::new(tr("Replace all"))).clicked() { replace_all = true; }
             ui.weak(&f.note);
         });
     }
@@ -351,7 +422,7 @@ fn find_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, f: &mut Find) ->
     let mut cursor = f.current.or(sel);
     if replace_all {
         for &(a, b) in matches.iter().rev() { text.replace_range(byte_at(text, a)..byte_at(text, b), &f.replacement); }
-        f.note = format!("{} replaced", matches.len());
+        f.note = trf!("{} replaced", matches.len());
         cursor = None;
         f.current = None;
         st.cursor.set_char_range(None);
@@ -407,6 +478,8 @@ struct Completion {
     scroll: bool,
     /// Item clicked with the mouse, applied on the next frame.
     pick: Option<usize>,
+    /// Opened with Ctrl+Space (not by typing): functions are offered for any word.
+    manual: bool,
 }
 
 pub struct App {
@@ -437,6 +510,10 @@ pub struct App {
     autocommit: bool,
     /// The session has uncommitted changes or locks.
     open_tx: bool,
+    /// Places left by "Open declaration" and the outline's jumps (tab, selected char range), newest last, for Back.
+    back: Vec<(u64, (usize, usize))>,
+    /// Where an "Open declaration" being looked up in the database was asked from.
+    decl_from: Option<(u64, (usize, usize))>,
     /// A commit / rollback is running.
     tx_busy: bool,
     /// Asking whether to commit before the window closes; then closing is allowed.
@@ -444,6 +521,13 @@ pub struct App {
     close_ok: bool,
     /// The About window.
     about: crate::about::About,
+    /// The Settings window, the regional formats of the data grid and the system's locale they may follow.
+    settings: crate::settings::Settings,
+    regional: Regional,
+    locale: Option<String>,
+    /// The session's own language and territory, and the ones it has now (None until known).
+    nls_default: Option<(String, String)>,
+    nls_applied: Option<(String, String)>,
     /// "Save password" checkbox (desktop).
     save_password: bool,
     /// The tab whose closing waits for the user's answer.
@@ -470,6 +554,7 @@ impl App {
             theme = s.theme;
             page_size = s.page_size;
             autocommit = s.autocommit;
+            crate::i18n::set(crate::i18n::Lang::from_code(&s.lang));
             save_password = s.save_password && secrets::AVAILABLE;
             if save_password {
                 if let Some(pw) = secrets::load(&login.user, &login.connect_string) { login.password = pw; }
@@ -477,10 +562,14 @@ impl App {
         }
         cc.egui_ctx.set_theme(theme);
         let sessions = cc.storage.and_then(|st| eframe::get_value::<HashMap<String, Session>>(st, "sessions")).unwrap_or_default();
+        // "From the system" formats follow the system's current locale
+        let locale = crate::settings::system_locale();
+        let regional = cc.storage.and_then(|st| eframe::get_value::<Regional>(st, "regional")).unwrap_or_default()
+            .resolved(locale.as_deref());
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
-            objects: vec![], active: 0, next_id: 1, status: "Not connected".into(), cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
-            open_tx: false, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), save_password, close_ask: None, file_dialog: false,
+            objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
+            open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false,
             sessions, session_owner: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
@@ -520,6 +609,8 @@ impl App {
                 name.map(|name| SavedTab::TableEditor { name })
             } else if t.search.is_some() {
                 Some(SavedTab::Search)
+            } else if let Some(j) = &t.job {
+                j.name.clone().map(|name| SavedTab::Job { name, section: j.section })
             } else if t.debug.is_some() {
                 None
             } else {
@@ -549,7 +640,7 @@ impl App {
             return;
         };
         // the tabs that go: their cursors and debug sessions end
-        let keep: Vec<bool> = self.tabs.iter().map(|t| first && t.search.is_none() && t.unsaved().iter().any(|u| u == "typed SQL")).collect();
+        let keep: Vec<bool> = self.tabs.iter().map(|t| first && t.search.is_none() && t.unsaved().iter().any(|u| u == tr("typed SQL"))).collect();
         let mut i = 0;
         self.tabs.retain(|t| {
             let k = keep[i];
@@ -584,14 +675,35 @@ impl App {
                 }
                 SavedTab::TableEditor { name } => self.open_table_editor(ctx, Some(name)),
                 SavedTab::Search => {
-                    self.add_tab("Search in source".into(), String::new(), false);
+                    self.add_tab(tr("Search in source").into(), String::new(), false);
                     self.tabs.last_mut().unwrap().search = Some(SourceSearch::new());
+                }
+                SavedTab::Job { name, section } => {
+                    self.open_job(Some(name));
+                    if let Some(j) = &mut self.tabs[self.active].job { j.section = section; }
                 }
             }
         }
     }
 
     /// Opens the structure editor of a table (its dictionary name), or of a new table.
+    /// Sets the session's language and territory to the ones in the settings (the database's own where empty), when
+    /// they differ from what it has.
+    fn apply_nls(&mut self, ctx: &egui::Context) {
+        let (Some(default), true) = (self.nls_default.clone(), self.connected) else { return };
+        let pick = |v: &str, d: String| { let v = v.trim().to_uppercase(); if v.is_empty() { d } else { v } };
+        let target = (pick(&self.regional.nls_language, default.0), pick(&self.regional.nls_territory, default.1));
+        if self.nls_applied.as_ref() == Some(&target) { return; }
+        if ![&target.0, &target.1].iter().all(|n| common::regional::valid_nls_name(n)) {
+            self.status = trf!("Language and territory not set: \"{}\" / \"{}\" are not valid names", target.0, target.1);
+            self.nls_applied = Some(target);
+            return;
+        }
+        let sql = format!("ALTER SESSION SET NLS_LANGUAGE = {} NLS_TERRITORY = {}",
+            common::sql::literal(&target.0), common::sql::literal(&target.1));
+        self.backend.run(sql, 1, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::NlsApplied(target, r)));
+    }
+
     /// Runs a view's edited SQL (CREATE OR REPLACE VIEW …) for the tab `id`.
     fn apply_view(&mut self, ctx: &egui::Context, id: u64, sql: String) {
         let sent = sql.clone();
@@ -612,7 +724,7 @@ impl App {
     /// Runs tab `i`'s statement.
     fn run_tab(&mut self, ctx: &egui::Context, i: usize) {
         let t = &mut self.tabs[i];
-        t.status = "Running…".into();
+        t.status = tr("Running…").into();
         t.fetching = false;
         t.run_started = Some(ctx.input(|i| i.time));
         // the sort column by its position in the wrapping query (SELECT * keeps the result's columns)
@@ -635,6 +747,44 @@ impl App {
         let t = self.tabs.last_mut().unwrap();
         t.hidden_cols = if view { 0 } else { 1 };
         t.table_view = Some(TableView::new(name, view));
+    }
+
+    /// Opens a Scheduler job's tab (its dictionary name), or shows it if it is open already; None: a new job.
+    fn open_job(&mut self, name: Option<String>) {
+        if let Some(i) = name.as_ref().and_then(|n| self.tabs.iter().position(|t| t.job.as_ref().is_some_and(|j| j.name.as_ref() == Some(n)))) {
+            self.active = i;
+            return;
+        }
+        let v = JobView::new(name.clone());
+        let sql = name.as_deref().map_or(String::new(), |n| common::scheduler::log_sql(n, true));
+        self.add_tab(v.title(), sql, false);
+        self.tabs.last_mut().unwrap().job = Some(v);
+    }
+
+    /// Loads the section a job's tab is showing.
+    fn load_job(&mut self, ctx: &egui::Context, i: usize) {
+        if !self.connected { return; }
+        let id = self.tabs[i].id;
+        let Some(v) = self.tabs[i].job.as_mut() else { return };
+        let Some(name) = v.name.clone() else { return };
+        v.loading();
+        match v.section {
+            job_view::Section::Details => self.backend.run(common::scheduler::details_sql(&name), 1, None, self.autocommit,
+                Default::default(), self.cb(ctx, move |r| Msg::JobDetails(id, r))),
+            job_view::Section::Sql => self.backend.source(ObjReq { kind: "JOB".into(), name }, self.cb(ctx, move |r| Msg::JobDdl(id, r))),
+            job_view::Section::Log => {
+                // the query without ERRORS / OUTPUT stays once the database has refused them
+                let t = &mut self.tabs[i];
+                if t.sql != common::scheduler::log_sql(&name, false) { t.sql = common::scheduler::log_sql(&name, true); }
+                self.run_tab(ctx, i);
+            }
+        }
+    }
+
+    /// Runs a job's PL/SQL (create, change, command) for the tab `id`.
+    fn job_call(&mut self, ctx: &egui::Context, id: u64, what: &str, sql: String) {
+        let what = what.to_string();
+        self.backend.run(sql, 1, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::JobDone(id, what, r)));
     }
 
     /// Loads the section a table's tab is showing.
@@ -674,17 +824,22 @@ impl App {
             Msg::Connected(Ok(())) => {
                 self.connected = true;
                 self.open_tx = false;
-                self.status = "Connected".into();
+                self.status = tr("Connected").into();
                 // a working password is saved (or a saved one forgotten) only once it has been accepted
                 let l = &self.login;
                 if self.save_password {
                     if let Err(e) = secrets::store(&l.user, &l.connect_string, &l.password) {
-                        self.status = format!("Connected; the password could not be saved: {e}");
+                        self.status = trf!("Connected; the password could not be saved: {}", e);
                     }
                 } else if secrets::AVAILABLE {
                     secrets::forget(&l.user, &l.connect_string);
                 }
                 self.cols.clear();
+                // the language and territory from the settings, once the database's own are known
+                (self.nls_default, self.nls_applied) = (None, None);
+                self.backend.run("SELECT (SELECT value FROM nls_session_parameters WHERE parameter = 'NLS_LANGUAGE'), \
+                    (SELECT value FROM nls_session_parameters WHERE parameter = 'NLS_TERRITORY') FROM dual".into(),
+                    1, None, self.autocommit, Default::default(), self.cb(ctx, Msg::NlsDefault));
                 self.switch_session(ctx);
                 self.refresh(ctx);
                 self.backend.run("SELECT tablespace_name FROM user_tablespaces ORDER BY 1".into(), 10_000, None, true, Default::default(), self.cb(ctx, Msg::Tablespaces));
@@ -717,10 +872,10 @@ impl App {
                                 t.crlf = f.crlf;
                             }
                         }
-                        self.status = format!("Opened {}", f.name);
+                        self.status = trf!("Opened {}", f.name);
                     }
                     Ok(None) => {}
-                    Err(e) => self.status = e,
+                    Err(e) => self.status = crate::i18n::tr_msg(&e),
                 }
             }
             Msg::FileSaved(id, text, r) => {
@@ -731,14 +886,43 @@ impl App {
                             t.saved_sql = text; // text typed while saving still counts as unsaved
                             // an object's tab keeps its title: it still is that object, and compiles as one
                             if !t.is_object { t.title = f.name.clone(); }
-                            t.status = format!("Saved {}", f.path.as_deref().unwrap_or(&f.name));
+                            t.status = trf!("Saved {}", f.path.as_deref().unwrap_or(&f.name));
                             t.file_name = Some(f.name);
                             t.file_path = f.path;
                         }
                         Ok(None) => {}
-                        Err(e) => t.status = e,
+                        Err(e) => t.status = crate::i18n::tr_msg(&e),
                     }
                 }
+            }
+            Msg::JobDetails(id, r) => {
+                let r = r.map(|o| { self.open_tx = o.open_tx; match o.resp { RunResp::Rows { rows, .. } => rows.into_iter().next(), _ => None } });
+                if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.job.as_mut()) { v.details_loaded(r); }
+            }
+            Msg::JobDdl(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.job.as_mut()) {
+                v.ddl_loaded(r.map(|s| s.text));
+            },
+            Msg::JobDone(id, what, r) => {
+                let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e }).map(|o| {
+                    self.open_tx = o.open_tx;
+                    match o.resp { RunResp::Message(m) => m, RunResp::Rows { .. } => "Done".to_string() }
+                });
+                let ok = r.is_ok();
+                let i = self.tabs.iter().position(|t| t.id == id);
+                if let (Some(i), true) = (i, ok && what == common::scheduler::Command::Drop.label()) {
+                    // a dropped job's tab goes
+                    self.status = trf!("Job {} dropped", self.tabs[i].job.as_ref().and_then(|j| j.name.clone()).unwrap_or_default());
+                    self.close_tab(i);
+                } else if let Some((i, v)) = i.and_then(|i| Some((i, self.tabs[i].job.as_mut()?))) {
+                    v.done(&what, r);
+                    if ok {
+                        let (title, name) = (v.title(), v.name.clone());
+                        let t = &mut self.tabs[i];
+                        t.title = title;
+                        if let Some(n) = name { t.sql = common::scheduler::log_sql(&n, true); t.saved_sql = t.sql.clone(); }
+                    }
+                }
+                if ok && KINDS[self.kind] == "JOB" { self.refresh(ctx); }
             }
             Msg::TableViewColumns(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
                 v.columns_loaded(r);
@@ -750,7 +934,7 @@ impl App {
                 Ok(_) => self.backend.run(format!("DROP VIEW {name}"), 1, None, self.autocommit, Default::default(),
                     self.cb(ctx, move |_| Msg::ViewCheckDropped(id, sent))),
                 Err(e) => {
-                    let e = if common::is_cancelled(&e) { "Cancelled".to_string() } else { format!("Not applied, the view would have errors: {e}") };
+                    let e = if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { trf!("Not applied, the view would have errors: {}", e) };
                     if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
                         v.apply_done(sent, Err(e));
                     }
@@ -758,7 +942,7 @@ impl App {
             },
             Msg::ViewCheckDropped(id, sent) => self.apply_view(ctx, id, sent),
             Msg::ViewApplied(id, sent, r) => {
-                let r = r.map_err(|e| if common::is_cancelled(&e) { "Cancelled".to_string() } else { e }).map(|o| {
+                let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e }).map(|o| {
                     self.open_tx = o.open_tx;
                     match o.resp { RunResp::Message(m) => m, RunResp::Rows { .. } => "Done".to_string() }
                 });
@@ -772,12 +956,14 @@ impl App {
             }
             // your own tables and views open in their Columns / Data / SQL tab, as from the object browser
             Msg::Declared(Ok(d)) if d.own && (d.kind == "TABLE" || d.kind == "VIEW") => {
-                self.status = format!("Opened {} {}", d.kind, d.name);
+                if let Some(b) = self.decl_from.take() { push_back(&mut self.back, b); }
+                self.status = trf!("Opened {} {}", d.kind, d.name);
                 self.open_table_view(d.name, d.kind == "VIEW");
             }
             Msg::Declared(Ok(d)) => {
+                if let Some(b) = self.decl_from.take() { push_back(&mut self.back, b); }
                 let title = if d.own { format!("{}: {}", d.kind, d.name) } else { format!("{}: {}.{}", d.kind, d.owner, d.name) };
-                self.status = format!("Opened {} {}.{}", d.kind, d.owner, d.name);
+                self.status = trf!("Opened {} {}", d.kind, format!("{}.{}", d.owner, d.name));
                 match self.tabs.iter().position(|t| t.title == title && t.is_sql_editor()) {
                     Some(i) => self.active = i,
                     // other users' objects open as plain SQL tabs: F5 must not try to compile them as the current user's
@@ -785,7 +971,7 @@ impl App {
                 }
                 if let Some(m) = d.member { self.tabs[self.active].find.jump(m, false, 1); }
             }
-            Msg::Declared(Err(e)) => self.status = e,
+            Msg::Declared(Err(e)) => self.status = crate::i18n::tr_msg(&e),
             Msg::Searched(id, r) => if let Some(s) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.search.as_mut()) {
                 s.done(r);
             },
@@ -796,8 +982,20 @@ impl App {
                 let refused = matches!(&r, Err(e) if e.contains("ORA-") && !common::is_cancelled(e));
                 let no_rowid = self.tabs.iter().position(|t| t.id == id)
                     .filter(|&i| { let t = &self.tabs[i]; refused && t.hidden_cols > 0 && t.filter.trim().is_empty() && t.order.is_none() });
+                // a job's run log on a database without its ERRORS / OUTPUT columns: read again without them
+                let log_retry = self.tabs.iter().position(|t| t.id == id).and_then(|i| {
+                    let (t, e) = (&self.tabs[i], r.as_ref().err()?);
+                    let name = t.job.as_ref()?.name.as_ref()?;
+                    Some((i, common::scheduler::log_fallback(&t.sql, name, e)?))
+                });
                 let (now, mut ddl) = (ctx.input(|i| i.time), false);
-                if let Some(i) = no_rowid {
+                if let Some((i, sql)) = log_retry {
+                    let started = self.tabs[i].run_started;
+                    let t = &mut self.tabs[i];
+                    (t.sql, t.saved_sql) = (sql.clone(), sql);
+                    self.run_tab(ctx, i);
+                    self.tabs[i].run_started = started;
+                } else if let Some(i) = no_rowid {
                     let started = self.tabs[i].run_started; // the time shown counts both runs
                     let t = &mut self.tabs[i];
                     t.hidden_cols = 0;
@@ -808,7 +1006,7 @@ impl App {
                 } else if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
                     let took = t.run_started.take().map(|s| now - s);
                     t.stop = false;
-                    let r = r.map_err(|e| if common::is_cancelled(&e) { "Cancelled".to_string() } else { e });
+                    let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e });
                     t.edits.clear();
                     t.new_rows.clear();
                     t.deleted_rows.clear();
@@ -828,9 +1026,9 @@ impl App {
                             t.result = Some(rows);
                             t.grid_shown = true;
                         }
-                        Err(e) => { t.status = e; t.result = None; }
+                        Err(e) => { t.status = crate::i18n::tr_msg(&e); t.result = None; }
                     }
-                    if let Some(s) = took { t.status += &format!(" · took {}", duration(s)); }
+                    if let Some(s) = took { t.status += &trf!(" · took {}", duration(s)); }
                 }
                 if ddl {
                     self.cols.clear(); // DDL may have changed table columns, or tables
@@ -841,18 +1039,18 @@ impl App {
                 t.fetching = false;
                 let took = t.run_started.take().map(|s| ctx.input(|i| i.time) - s);
                 t.stop = false;
-                let r = r.map_err(|e| if common::is_cancelled(&e) { "Fetch cancelled".to_string() } else { e });
+                let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Fetch cancelled").to_string() } else { e });
                 match (r, &mut t.result) {
                     (Ok(f), Some(RunResp::Rows { rows, more, edit, .. })) => {
                         rows.extend(f.rows);
                         *more = f.more;
                         t.status = rows_status(rows.len(), *more, edit.as_ref());
-                        if *more && rows.len() >= FETCH_ALL_CAP { t.status += &format!(" (Fetch all stops at {FETCH_ALL_CAP})"); }
+                        if *more && rows.len() >= FETCH_ALL_CAP { t.status += &trf!(" (Fetch all stops at {})", FETCH_ALL_CAP); }
                     }
-                    (Err(e), Some(RunResp::Rows { more, .. })) => { *more = false; t.status = e; }
+                    (Err(e), Some(RunResp::Rows { more, .. })) => { *more = false; t.status = crate::i18n::tr_msg(&e); }
                     _ => {}
                 }
-                if let Some(s) = took { t.status += &format!(" · fetch took {}", duration(s)); }
+                if let Some(s) = took { t.status += &trf!(" · fetch took {}", duration(s)); }
             },
             Msg::Saved(id, sent, structural, r) => if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
                 let t = &mut self.tabs[i];
@@ -875,7 +1073,7 @@ impl App {
                             t.status = m;
                         }
                     }
-                    Err(e) => t.status = e,
+                    Err(e) => t.status = crate::i18n::tr_msg(&e),
                 }
             },
             Msg::TxEnded(commit, r, close) => {
@@ -883,13 +1081,13 @@ impl App {
                 match r {
                     Ok(open) => {
                         self.open_tx = open;
-                        self.status = if commit { "Committed".into() } else { "Rolled back".into() };
+                        self.status = tr(if commit { "Committed" } else { "Rolled back" }).into();
                         if close {
                             self.close_ok = true;
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                     }
-                    Err(e) => self.status = e,
+                    Err(e) => self.status = crate::i18n::tr_msg(&e),
                 }
             }
             Msg::Names(r) => if let Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) = r {
@@ -905,12 +1103,12 @@ impl App {
                 if let Some(ed) = &mut t.table {
                     match r {
                         Ok(def) => { t.title = format!("Table: {}", def.name); ed.loaded(def); t.status.clear(); }
-                        Err(e) => { ed.busy = false; t.status = e; }
+                        Err(e) => { ed.busy = false; t.status = crate::i18n::tr_msg(&e); }
                     }
                 }
             },
             Msg::Applied(id, name, r) => {
-                let r = r.map_err(|e| if common::is_cancelled(&e) { "Cancelled".to_string() } else { e });
+                let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e });
                 self.cols.clear(); // column names may have changed
                 self.load_names(ctx);
                 self.open_tx = false; // DDL commits
@@ -923,7 +1121,7 @@ impl App {
                         Err(e) => {
                             if let Some(ed) = &mut t.table { ed.busy = false; }
                             t.status = if e.starts_with("statement ") && !e.starts_with("statement 1 ") {
-                                format!("{e}\nThe statements before it were applied (DDL commits at once); Reload shows the current structure.")
+                                format!("{e}\n{}", tr("The statements before it were applied (DDL commits at once); Reload shows the current structure."))
                             } else {
                                 e
                             };
@@ -932,7 +1130,26 @@ impl App {
                 }
                 if KINDS[self.kind] == "TABLE" { self.refresh(ctx); }
             }
-            Msg::Connected(Err(e)) | Msg::Objects(Err(e)) | Msg::Source(_, _, Err(e)) => self.status = e,
+            Msg::NlsDefault(r) => match r {
+                Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) => {
+                    let v = |i: usize| rows.first().and_then(|r| r.get(i).cloned().flatten()).unwrap_or_default();
+                    let d = (v(0), v(1));
+                    self.nls_applied = Some(d.clone());
+                    self.nls_default = Some(d);
+                    self.apply_nls(ctx);
+                }
+                Ok(_) => {}
+                Err(e) => self.status = trf!("Language and territory not read: {}", e),
+            },
+            Msg::NlsApplied(target, r) => {
+                self.status = match r {
+                    Ok(_) => trf!("Session language {} / territory {}", target.0, target.1),
+                    Err(e) => trf!("Language and territory not set: {}", e),
+                };
+                // not tried again until the settings change
+                self.nls_applied = Some(target);
+            }
+            Msg::Connected(Err(e)) | Msg::Objects(Err(e)) | Msg::Source(_, _, Err(e)) => self.status = crate::i18n::tr_msg(&e),
         }
     }
 }
@@ -944,10 +1161,12 @@ impl eframe::App for App {
             theme: self.theme, page_size: self.page_size,
             autocommit: self.autocommit,
             save_password: self.save_password,
+            lang: crate::i18n::current().code().to_string(),
         };
         eframe::set_value(storage, "login", &s);
         if let Some(owner) = &self.session_owner { self.sessions.insert(owner.clone(), self.session()); }
         eframe::set_value(storage, "sessions", &self.sessions);
+        eframe::set_value(storage, "regional", &self.regional);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
@@ -958,7 +1177,7 @@ impl eframe::App for App {
         // has the focus. It is taken here, before any widget: egui would move the focus to the next one.
         if let Some(t) = self.tabs.get_mut(self.active)
             .filter(|t| t.sel.is_some() && t.cell.is_none() && matches!(t.result, Some(RunResp::Rows { .. })))
-            .filter(|t| t.table_view.as_ref().is_none_or(|v| v.section == table_view::Section::Data)) {
+            .filter(|t| t.grid_visible()) {
             if ctx.memory(|m| m.focused().is_none()) && !ctx.input(|i| i.modifiers.shift)
                 && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab)) {
                 ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
@@ -970,7 +1189,8 @@ impl eframe::App for App {
 
         let (mut do_connect, mut do_refresh, mut open) = (false, false, None::<String>);
         let mut query = None::<String>; // a table or view to SELECT * FROM in a new tab
-        let mut open_table = None::<(String, bool)>; // a table or view (true) to open its Columns / Data / SQL tab
+        let mut open_table = None::<(String, bool)>;
+        let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
         let mut table_action = table_editor::Action::None;
@@ -986,27 +1206,28 @@ impl eframe::App for App {
         }
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(&self.status);
+                ui.label(crate::i18n::tr_msg(&self.status)); // also a message from before the language was changed
                 // Theme: follow the system, light or dark.
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button("About").on_hover_text("Version and licence").clicked() { self.about.open = true; }
+                    if ui.button(tr("About")).on_hover_text(tr("Version and licence")).clicked() { self.about.open = true; }
+                    if ui.button(tr("Settings")).on_hover_text(tr("Interface language, rows to fetch and regional formats of the data grid")).clicked() { self.settings.open = true; }
                     ui.separator();
                     egui::global_theme_preference_buttons(ui);
                     ui.separator();
                     egui::ComboBox::from_id_salt("tx_mode")
-                        .selected_text(if self.autocommit { "Auto-commit" } else { "Manual commit" })
+                        .selected_text(tr(if self.autocommit { "Auto-commit" } else { "Manual commit" }))
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.autocommit, true, "Auto-commit")
-                                .on_hover_text("Commit after every statement and grid save");
-                            ui.selectable_value(&mut self.autocommit, false, "Manual commit")
-                                .on_hover_text("Changes stay uncommitted until Commit (F10) or Rollback (Shift+F10)");
+                            ui.selectable_value(&mut self.autocommit, true, tr("Auto-commit"))
+                                .on_hover_text(tr("Commit after every statement and grid save"));
+                            ui.selectable_value(&mut self.autocommit, false, tr("Manual commit"))
+                                .on_hover_text(tr("Changes stay uncommitted until Commit (F10) or Rollback (Shift+F10)"));
                         });
                     if self.open_tx {
                         let on = self.connected && !self.tx_busy;
-                        if ui.add_enabled(on, egui::Button::new("Rollback")).on_hover_text("Shift+F10").clicked() { end_tx = Some(false); }
-                        if ui.add_enabled(on, egui::Button::new("Commit")).on_hover_text("F10").clicked() { end_tx = Some(true); }
-                        ui.colored_label(ui.visuals().warn_fg_color, "● Transaction open")
-                            .on_hover_text("Uncommitted changes or row locks in this session");
+                        if ui.add_enabled(on, egui::Button::new(tr("Rollback"))).on_hover_text("Shift+F10").clicked() { end_tx = Some(false); }
+                        if ui.add_enabled(on, egui::Button::new(tr("Commit"))).on_hover_text("F10").clicked() { end_tx = Some(true); }
+                        ui.colored_label(ui.visuals().warn_fg_color, tr("● Transaction open"))
+                            .on_hover_text(tr("Uncommitted changes or row locks in this session"));
                     }
                 });
             });
@@ -1027,24 +1248,24 @@ impl eframe::App for App {
             let mut answer = None;
             let tabs = unsaved_summary(&self.tabs);
             let m = egui::Modal::new(egui::Id::unique("close_window")).show(ctx, |ui| {
-                ui.heading("Close RustOra?");
+                ui.heading(tr("Close RustOra?"));
                 if !tabs.is_empty() {
-                    ui.label("Closing will lose the unsaved work in these tabs:");
+                    ui.label(tr("Closing will lose the unsaved work in these tabs:"));
                     for line in &tabs { ui.label(format!("  •  {line}")); }
                 }
                 if tx_open {
                     if !tabs.is_empty() { ui.add_space(4.); }
-                    ui.label("The session has uncommitted changes. Commit them before closing?");
+                    ui.label(tr("The session has uncommitted changes. Commit them before closing?"));
                 }
                 ui.add_space(4.);
                 ui.horizontal(|ui| {
                     if tx_open {
-                        if ui.button("Commit and close").clicked() { answer = Some(Answer::EndTx(true)); }
-                        if ui.button("Roll back and close").clicked() { answer = Some(Answer::EndTx(false)); }
-                    } else if ui.button("Close").clicked() {
+                        if ui.button(tr("Commit and close")).clicked() { answer = Some(Answer::EndTx(true)); }
+                        if ui.button(tr("Roll back and close")).clicked() { answer = Some(Answer::EndTx(false)); }
+                    } else if ui.button(tr("Close")).clicked() {
                         answer = Some(Answer::Close);
                     }
-                    if ui.button("Cancel").clicked() { answer = Some(Answer::Cancel); }
+                    if ui.button(tr("Cancel")).clicked() { answer = Some(Answer::Cancel); }
                 });
             });
             if m.should_close() && answer.is_none() { answer = Some(Answer::Cancel); } // Esc or a click outside
@@ -1065,35 +1286,40 @@ impl eframe::App for App {
         }
         self.theme = ctx.options(|o| o.theme_preference);
         self.about.show(ctx);
+        let was_open = self.settings.open;
+        self.settings.show(ctx, &mut self.regional, &mut self.page_size, self.locale.as_deref());
+        if was_open && !self.settings.open { self.apply_nls(ctx); }
+        // the grid's cells read the formats from here
+        ctx.data_mut(|d| d.insert_temp(regional_id(), std::sync::Arc::new(self.regional.clone())));
 
         egui::Panel::left("browser").default_size(260.).show(ui, |ui| {
             if !self.connected {
-                ui.label(RichText::new("Connect").strong());
-                ui.label("User"); ui.text_edit_singleline(&mut self.login.user);
+                ui.label(RichText::new(tr("Connect")).strong());
+                ui.label(tr("User")); ui.text_edit_singleline(&mut self.login.user);
                 // Enter in the password or connect string field connects, like the button.
                 let enter = |r: egui::Response| r.lost_focus() && r.ctx.input(|i| i.key_pressed(Key::Enter));
-                ui.label("Password");
+                ui.label(tr("Password"));
                 let pw = ui.add(egui::TextEdit::singleline(&mut self.login.password).password(true));
                 if std::mem::take(&mut self.focus_password) { pw.request_focus(); }
                 let pw = enter(pw);
-                ui.label("Connect string (host:port/service)");
+                ui.label(tr("Connect string (host:port/service)"));
                 let cs = enter(ui.text_edit_singleline(&mut self.login.connect_string));
-                ui.label("Connect as");
+                ui.label(tr("Connect as"));
                 let p = &mut self.login.privilege;
-                egui::ComboBox::from_id_salt("privilege").selected_text(if p.is_empty() { "Normal" } else { p.as_str() }).show_ui(ui, |ui| {
-                    ui.selectable_value(p, String::new(), "Normal");
+                egui::ComboBox::from_id_salt("privilege").selected_text(if p.is_empty() { tr("Normal") } else { p.as_str() }).show_ui(ui, |ui| {
+                    ui.selectable_value(p, String::new(), tr("Normal"));
                     ui.selectable_value(p, "SYSDBA".to_string(), "SYSDBA");
                     ui.selectable_value(p, "SYSOPER".to_string(), "SYSOPER");
                 });
                 if secrets::AVAILABLE {
-                    ui.checkbox(&mut self.save_password, "Save password")
-                        .on_hover_text("Keep the password in the system credential store (not in the settings file)");
+                    ui.checkbox(&mut self.save_password, tr("Save password"))
+                        .on_hover_text(tr("Keep the password in the system credential store (not in the settings file)"));
                 }
                 ui.add_space(4.);
-                do_connect = ui.button("Connect").clicked() || pw || cs;
+                do_connect = ui.button(tr("Connect")).clicked() || pw || cs;
             } else {
-                ui.label(RichText::new("Object browser").strong());
-                egui::ComboBox::from_id_salt("kind").selected_text(KINDS[self.kind]).show_ui(ui, |ui| {
+                ui.label(RichText::new(tr("Object browser")).strong());
+                egui::ComboBox::from_id_salt("kind").height(400.).selected_text(KINDS[self.kind]).show_ui(ui, |ui| {
                     for (i, k) in KINDS.iter().enumerate() {
                         if ui.selectable_value(&mut self.kind, i, *k).clicked() { do_refresh = true; }
                     }
@@ -1101,9 +1327,9 @@ impl eframe::App for App {
                 // the ✖ clears the filter (shown only when there is text); the field takes the rest of the row
                 let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
                 ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-                    let clear = !self.filter.is_empty() && ui.small_button("✖").on_hover_text("Clear the filter").clicked();
+                    let clear = !self.filter.is_empty() && ui.small_button("✖").on_hover_text(tr("Clear the filter")).clicked();
                     // a fixed id: the ✖ appearing before it must not change its id (that would drop the focus)
-                    let r = ui.add(egui::TextEdit::singleline(&mut self.filter).id_salt("browser_filter").hint_text("Filter")
+                    let r = ui.add(egui::TextEdit::singleline(&mut self.filter).id_salt("browser_filter").hint_text(tr("Filter"))
                         .desired_width(ui.available_width()));
                     if clear {
                         self.filter.clear();
@@ -1116,28 +1342,37 @@ impl eframe::App for App {
                 // tables and views open in a Columns / Data / SQL tab on double-click
                 let views = KINDS[self.kind] == "VIEW";
                 let queryable = tables || views;
+                // jobs open in their Details / Run log / SQL tab
+                let jobs = KINDS[self.kind] == "JOB";
                 ui.horizontal(|ui| {
-                    if ui.button("Search in source…").on_hover_text("Find text in views, packages, procedures, functions…").clicked() {
+                    if ui.button(tr("Search in source…")).on_hover_text(tr("Find text in views, packages, procedures, functions…")).clicked() {
                         open_search = true;
                     }
-                    if tables && ui.button("New table…").clicked() { edit_table = Some(None); }
+                    if tables && ui.button(tr("New table…")).clicked() { edit_table = Some(None); }
+                    if jobs && ui.button(tr("New job…")).clicked() { open_job = Some(None); }
                 });
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for n in self.objects.iter().filter(|n| n.contains(&f)) {
-                        let hint = if queryable { "Double-click to open: columns, data, SQL" } else { "Double-click to open" };
+                        let hint = tr(if queryable { "Double-click to open: columns, data, SQL" }
+                            else if jobs { "Double-click to open: details, run log, SQL" } else { "Double-click to open" });
                         let r = ui.selectable_label(false, n).on_hover_text(hint);
                         if r.double_clicked() {
-                            if queryable { open_table = Some((n.clone(), views)) } else { open = Some(n.clone()) }
+                            if queryable { open_table = Some((n.clone(), views)) }
+                            else if jobs { open_job = Some(Some(n.clone())) } else { open = Some(n.clone()) }
                         }
                         r.context_menu(|ui| {
-                            if queryable && ui.button("Open").clicked() { open_table = Some((n.clone(), views)); ui.close(); }
-                            if queryable && ui.button("Query data").clicked() { query = Some(n.clone()); ui.close(); }
-                            if tables {
-                                if ui.button("Edit table…").clicked() { edit_table = Some(Some(n.clone())); ui.close(); }
-                                if ui.button("New table…").clicked() { edit_table = Some(None); ui.close(); }
+                            if queryable && ui.button(tr("Open")).clicked() { open_table = Some((n.clone(), views)); ui.close(); }
+                            if jobs {
+                                if ui.button(tr("Open")).clicked() { open_job = Some(Some(n.clone())); ui.close(); }
+                                if ui.button(tr("New job…")).clicked() { open_job = Some(None); ui.close(); }
                             }
-                            if ui.button("View DDL").clicked() { open = Some(n.clone()); ui.close(); }
-                            if DEBUGGABLE.contains(&KINDS[self.kind]) && ui.button("Debug…").clicked() { debug = Some(n.clone()); ui.close(); }
+                            if queryable && ui.button(tr("Query data")).clicked() { query = Some(n.clone()); ui.close(); }
+                            if tables {
+                                if ui.button(tr("Edit table…")).clicked() { edit_table = Some(Some(n.clone())); ui.close(); }
+                                if ui.button(tr("New table…")).clicked() { edit_table = Some(None); ui.close(); }
+                            }
+                            if ui.button(tr("View DDL")).clicked() { open = Some(n.clone()); ui.close(); }
+                            if DEBUGGABLE.contains(&KINDS[self.kind]) && ui.button(tr("Debug…")).clicked() { debug = Some(n.clone()); ui.close(); }
                         });
                     }
                 });
@@ -1147,13 +1382,18 @@ impl eframe::App for App {
         let mut close = None::<usize>;
         let (mut run, mut sel, mut new_tab) = (ctx.input(|i| i.key_pressed(egui::Key::F5)), None, false);
         let mut want_cols = vec![];
-        let mut declaration = None::<String>; // a name to open the definition of
+        // a name to open the definition of, and the place to come back to
+        let mut declaration = None::<(String, Option<(u64, (usize, usize))>)>;
+        let mut go_back = false; // Alt+Left, Back
         // Ctrl+O, Ctrl+S, Ctrl+Shift+S (the more specific shortcut first: extra Shift is ignored otherwise)
         let mut file_cmd = None::<FileCmd>;
+        let mut outline_key = false; // Ctrl+Shift+O: the outline's filter
         if !self.close_prompt && self.close_ask.is_none() {
             ctx.input_mut(|i| {
                 if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) { file_cmd = Some(FileCmd::SaveAs); }
                 else if i.consume_key(Modifiers::COMMAND, Key::S) { file_cmd = Some(FileCmd::Save); }
+                else if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::O) { outline_key = true; }
+                else if i.consume_key(Modifiers::ALT, Key::ArrowLeft) { go_back = true; }
                 else if i.consume_key(Modifiers::COMMAND, Key::O) { file_cmd = Some(FileCmd::Open); }
             });
         }
@@ -1163,7 +1403,8 @@ impl eframe::App for App {
         let mut rerun_tab = None::<u64>; // the filter bar applied or cleared a filter
         // (a table's tab shows its grid as its Data section instead)
         let mut view_action = None::<(usize, table_view::Action)>;
-        if self.tabs.get(self.active).is_none_or(|t| t.table_view.is_none()) {
+        let mut job_action = None::<(usize, job_view::Action)>;
+        if self.tabs.get(self.active).is_none_or(|t| !t.grid_in_section()) {
             // until a query returns rows in a tab, its results panel is a small shared one; then the tab gets its own,
             // half the window high, which keeps the height it is dragged to
             let half = ui.ctx().content_rect().height() / 2.;
@@ -1184,12 +1425,13 @@ impl eframe::App for App {
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (i, t) in self.tabs.iter().enumerate() {
-                    let title = if t.sql_changed() { format!("{} *", t.title) } else { t.title.clone() };
+                    let changed = t.sql_changed() || t.job.as_ref().is_some_and(|j| j.edited());
+                    let title = if changed { format!("{} *", t.title) } else { t.title.clone() };
                     let (r, close_clicked) = tab_label(ui, &title, i == self.active);
                     if close_clicked { close = Some(i); } else if r.clicked() { sel = Some(i); }
                     if r.middle_clicked() { close = Some(i); }
                     r.context_menu(|ui| {
-                        if ui.button("Close").clicked() { close = Some(i); ui.close(); }
+                        if ui.button(tr("Close")).clicked() { close = Some(i); ui.close(); }
                     });
                 }
                 new_tab = ui.button("+").clicked();
@@ -1210,9 +1452,27 @@ impl eframe::App for App {
                         // a view's SQL in the SQL editor: line numbers, completion, find / replace, formatter, ...
                         let (ac, find, cols, names) = (&mut t.ac, &mut t.find, &self.cols, &self.names);
                         table_view::body(ui, v, |ui, text| {
-                            (want_cols, declaration) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find);
+                            let d;
+                            (want_cols, d, _) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find, false);
+                            declaration = d.map(|(n, _)| (n, None));
                         });
                     }
+                });
+            } else if let Some(t) = self.tabs.get_mut(active).filter(|t| t.job.is_some()) {
+                let id = t.id;
+                let tx_open = self.connected && self.open_tx;
+                ui.push_id(("job", id), |ui| {
+                    let v = t.job.as_mut().unwrap();
+                    let mut a = job_view::header(ui, v, tx_open);
+                    if v.section == job_view::Section::Log {
+                        let rerun;
+                        (save, fetch, rerun) = result_grid(ui, t, &mut self.page_size);
+                        if fetch.is_some() { fetch_tab = Some(id); }
+                        if rerun { rerun_tab = Some(id); }
+                    } else if let b @ job_view::Action::Apply(_) = job_view::body(ui, v) {
+                        a = b;
+                    }
+                    job_action = Some((active, a));
                 });
             } else if let Some((id, d)) = self.tabs.get_mut(self.active).and_then(|t| Some((t.id, t.debug.as_mut()?))) {
                 debug_action = ui.push_id(("debug", id), |ui| debugger::show(ui, d)).inner;
@@ -1222,18 +1482,71 @@ impl eframe::App for App {
                 table_action = ui.push_id(("table", id), |ui| table_editor::show(ui, ed, &self.tablespaces)).inner;
             } else if let Some(t) = self.tabs.get_mut(self.active) {
                 ui.horizontal(|ui| {
-                    if ui.button(if t.is_object { "Compile (F5)" } else { "Run (F5)" }).clicked() { run = true; }
+                    if ui.button(tr(if t.is_object { "Compile (F5)" } else { "Run (F5)" })).clicked() { run = true; }
                     ui.separator();
-                    if ui.button("Open…").on_hover_text("Open a SQL file in a new tab (Ctrl+O)").clicked() { file_cmd = Some(FileCmd::Open); }
+                    if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL file in a new tab (Ctrl+O)")).clicked() { file_cmd = Some(FileCmd::Open); }
                     let save_tip = match &t.file_path {
-                        Some(p) => format!("Save to {p} (Ctrl+S)"),
-                        None => "Save to a file (Ctrl+S)".to_string(),
+                        Some(p) => trf!("Save to {} (Ctrl+S)", p),
+                        None => tr("Save to a file (Ctrl+S)").to_string(),
                     };
-                    if ui.button("Save").on_hover_text(save_tip).clicked() { file_cmd = Some(FileCmd::Save); }
-                    if ui.button("Save as…").on_hover_text("Save to another file (Ctrl+Shift+S)").clicked() { file_cmd = Some(FileCmd::SaveAs); }
+                    if ui.button(tr("Save")).on_hover_text(save_tip).clicked() { file_cmd = Some(FileCmd::Save); }
+                    if ui.button(tr("Save as…")).on_hover_text(tr("Save to another file (Ctrl+Shift+S)")).clicked() { file_cmd = Some(FileCmd::SaveAs); }
                     if let Some(name) = t.file_path.as_ref().or(t.file_name.as_ref()) { ui.weak(name); }
+                    let o = t.outline.update(&t.sql);
+                    if !self.back.is_empty() {
+                        ui.separator();
+                        if ui.button(tr("◀ Back")).on_hover_text(tr("Return to where you were before the last \"Open declaration\" or outline jump (Alt+Left)"))
+                            .clicked() { go_back = true; }
+                    }
+                    if !o.members.is_empty() {
+                        ui.separator();
+                        let mut on = t.outline_shown.unwrap_or(t.is_object && o.members.len() > 1);
+                        if ui.toggle_value(&mut on, tr("Outline")).on_hover_text(tr("Procedures and functions, to jump to (Ctrl+Shift+O)")).changed() {
+                            t.outline_shown = Some(on);
+                        }
+                    }
                 });
-                (want_cols, declaration) = editor(ui, &mut t.sql, egui::Id::unique(("editor", t.id)), &mut t.ac, &self.cols, &self.names, &mut t.find);
+                let eid = egui::Id::unique(("editor", t.id));
+                // the outline of the procedures and functions, and the one the cursor is in
+                let o = t.outline.update(&t.sql);
+                let cursor = TextEditState::load(ui.ctx(), eid).and_then(|s| s.cursor.char_range()).map(|r| r.primary.index.0);
+                let current = cursor.and_then(|c| o.at(c));
+                let has_members = !o.members.is_empty();
+                let shown = has_members && t.outline_shown.unwrap_or(t.is_object && o.members.len() > 1);
+                // Ctrl+Shift+O: the outline's filter; Ctrl+Shift+B: the member's declaration / body
+                let (focus, mut swap) = (std::mem::take(&mut t.outline_focus) || (outline_key && has_members), false);
+                if has_members {
+                    ctx.input_mut(|i| if i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::B) { swap = true; });
+                }
+                if focus && !shown { t.outline_shown = Some(true); t.outline_focus = true; }
+                let mut goto = swap.then(|| current.and_then(|k| o.counterpart(k))).flatten();
+                if shown {
+                    let o = &t.outline.outline;
+                    let g = egui::Panel::right(egui::Id::unique(("outline", t.id))).resizable(true).default_size(230.).min_size(120.)
+                        .show(ui, |ui| outline_panel::show(ui, o, current, &mut t.outline_filter, focus)).inner;
+                    goto = goto.or(g);
+                }
+                if let Some(m) = goto.and_then(|k| t.outline.outline.members.get(k)) {
+                    // the place left, for Back
+                    if let Some(c) = cursor { push_back(&mut self.back, (t.id, (c, c))); }
+                    t.find.select = Some(m.at);
+                }
+                let (d, back);
+                (want_cols, d, back) = editor(ui, &mut t.sql, eid, &mut t.ac, &self.cols, &self.names, &mut t.find, !self.back.is_empty());
+                go_back |= back;
+                // a name declared in this text (a cursor, variable, local procedure…) is gone to here; others are looked
+                // up in the database
+                if let Some((name, at)) = d {
+                    let first = name.split('.').next().unwrap_or(&name).to_string();
+                    match common::outline::local_declaration(&t.sql, at, &first) {
+                        Some(range) => {
+                            push_back(&mut self.back, (t.id, (at, at)));
+                            t.find.select = Some(range);
+                            self.status = trf!("{}: declared on line {}", first, t.sql.chars().take(range.0).filter(|&c| c == '\n').count() + 1);
+                        }
+                        None => declaration = Some((name, Some((t.id, (at, at))))),
+                    }
+                }
             }
         });
 
@@ -1252,6 +1565,39 @@ impl eframe::App for App {
             };
             view_action = Some((self.active, action));
         }
+        // in a job's tab F5 creates or changes the job when its form has changes, and reloads the section otherwise
+        if run && self.tabs.get(self.active).is_some_and(|t| t.job.is_some()) {
+            run = false;
+            let v = self.tabs[self.active].job.as_mut().unwrap();
+            let action = if v.section == job_view::Section::Details && (v.edited() || v.is_new()) {
+                v.apply().map_or(job_view::Action::None, job_view::Action::Apply)
+            } else {
+                job_view::Action::Load
+            };
+            job_action = Some((self.active, action));
+        }
+        match job_action {
+            Some((i, job_view::Action::Load)) => self.load_job(ctx, i),
+            Some((i, job_view::Action::Apply(sql))) => {
+                let id = self.tabs[i].id;
+                let what = if self.tabs[i].job.as_ref().is_some_and(|j| j.is_new()) { "Create" } else { "Apply" };
+                if self.connected {
+                    self.job_call(ctx, id, what, sql);
+                } else if let Some(v) = self.tabs[i].job.as_mut() {
+                    v.done(what, Err(tr("Not connected").into()));
+                }
+            }
+            Some((i, job_view::Action::Command(c))) if self.connected => {
+                let id = self.tabs[i].id;
+                if let Some(v) = self.tabs[i].job.as_mut() {
+                    let name = v.name.clone().unwrap_or_default();
+                    v.command_started();
+                    self.job_call(ctx, id, c.label(), common::scheduler::command_sql(c, &name));
+                }
+            }
+            Some((_, job_view::Action::Stop)) => self.backend.cancel(),
+            _ => {}
+        }
         match view_action {
             Some((i, table_view::Action::Load)) => self.load_table_view(ctx, i),
             Some((i, table_view::Action::Edit)) => edit_table = self.tabs[i].table_view.as_ref().map(|v| Some(v.name.clone())),
@@ -1267,12 +1613,22 @@ impl eframe::App for App {
                 }
             }
             Some((i, table_view::Action::Apply(sql))) => {
-                if let Some(v) = self.tabs[i].table_view.as_mut() { v.apply_done(sql, Err("Not connected".into())); }
+                if let Some(v) = self.tabs[i].table_view.as_mut() { v.apply_done(sql, Err(tr("Not connected").into())); }
             }
             Some((_, table_view::Action::Stop)) => self.backend.cancel(),
             _ => {}
         }
         if let Some(i) = sel { self.active = i; }
+        // Back: the last place left that is still open (closed tabs are skipped)
+        if go_back {
+            while let Some((id, range)) = self.back.pop() {
+                let Some(i) = self.tabs.iter().position(|t| t.id == id && t.is_sql_editor()) else { continue };
+                self.active = i;
+                let len = self.tabs[i].sql.chars().count();
+                self.tabs[i].find.select = Some((range.0.min(len), range.1.min(len)));
+                break;
+            }
+        }
         if new_tab {
             self.add_tab(format!("SQL {}", self.next_id + 1), String::new(), false);
         }
@@ -1281,15 +1637,15 @@ impl eframe::App for App {
             if self.tabs[i].unsaved().is_empty() { self.close_tab(i); } else { self.close_ask = Some(self.tabs[i].id); }
         }
         if let Some(i) = self.close_ask.and_then(|id| self.tabs.iter().position(|t| t.id == id)) {
-            let (title, what) = (self.tabs[i].title.clone(), self.tabs[i].unsaved().join(" and "));
+            let (title, what) = (self.tabs[i].title.clone(), self.tabs[i].unsaved().join(tr(" and ")));
             let mut answer = None::<bool>;
             let m = egui::Modal::new(egui::Id::unique("close_tab")).show(ctx, |ui| {
-                ui.heading(format!("Close \"{title}\"?"));
-                ui.label(format!("Closing this tab will lose {what}."));
+                ui.heading(trf!("Close \"{}\"?", title));
+                ui.label(trf!("Closing this tab will lose {}.", what));
                 ui.add_space(4.);
                 ui.horizontal(|ui| {
-                    if ui.button("Close tab").clicked() { answer = Some(true); }
-                    if ui.button("Cancel").clicked() { answer = Some(false); }
+                    if ui.button(tr("Close tab")).clicked() { answer = Some(true); }
+                    if ui.button(tr("Cancel")).clicked() { answer = Some(false); }
                 });
             });
             if m.should_close() && answer.is_none() { answer = Some(false); } // Esc or a click outside
@@ -1331,11 +1687,13 @@ impl eframe::App for App {
                 _ => {} // nothing to save in a table editor, search or debug tab
             }
         }
-        if let Some(name) = declaration.filter(|_| self.connected) {
-            self.status = format!("Looking up {name}…");
+        if let Some((name, from)) = declaration.filter(|_| self.connected) {
+            self.decl_from = from;
+            self.status = trf!("Looking up {}…", name);
             self.backend.declaration(name, self.cb(ctx, Msg::Declared));
         }
         if let Some((name, view)) = open_table { self.open_table_view(name, view); }
+        if let Some(name) = open_job { self.open_job(name); }
         if let Some(name) = query {
             self.add_tab(name.clone(), format!("select * from {}", common::table::display_name(&name)), false);
             run = true;
@@ -1351,7 +1709,7 @@ impl eframe::App for App {
                 let structural = !req.inserts.is_empty() || !req.deletes.is_empty();
                 let id = t.id;
                 t.saving = true;
-                t.status = "Saving…".into();
+                t.status = tr("Saving…").into();
                 self.backend.save(req, self.cb(ctx, move |r| Msg::Saved(id, sent, structural, r)));
             }
         }
@@ -1381,7 +1739,7 @@ impl eframe::App for App {
             match self.tabs.iter().position(|t| t.search.is_some()) {
                 Some(i) => self.active = i,
                 None => {
-                    self.add_tab("Search in source".into(), String::new(), false);
+                    self.add_tab(tr("Search in source").into(), String::new(), false);
                     self.tabs.last_mut().unwrap().search = Some(SourceSearch::new());
                 }
             }
@@ -1414,7 +1772,7 @@ impl eframe::App for App {
                 match std::mem::replace(&mut table_action, table_editor::Action::None) {
                     table_editor::Action::Apply(stmts) => {
                         ed.busy = true;
-                        t.status = "Applying…".into();
+                        t.status = tr("Applying…").into();
                         let name = dict_name(&ed.def.name);
                         self.backend.exec(stmts, self.cb(ctx, move |r| Msg::Applied(id, name, r)));
                     }
@@ -1545,7 +1903,7 @@ fn unsaved_summary(tabs: &[Tab]) -> Vec<String> {
     if all.len() <= MAX { return all; }
     let rest = all.len() - MAX;
     let mut v: Vec<String> = all.into_iter().take(MAX).collect();
-    v.push(format!("and {rest} more"));
+    v.push(trf!("and {} more", rest));
     v
 }
 
@@ -1578,7 +1936,7 @@ fn tab_label(ui: &mut egui::Ui, title: &str, selected: bool) -> (egui::Response,
         p.line_segment([c + vec2(-d, -d), c + vec2(d, d)], stroke);
         p.line_segment([c + vec2(-d, d), c + vec2(d, -d)], stroke);
     }
-    let resp = if over_x { resp.on_hover_text("Close tab") } else { resp };
+    let resp = if over_x { resp.on_hover_text(tr("Close tab")) } else { resp };
     (resp, close_clicked)
 }
 
@@ -1651,11 +2009,11 @@ fn selection_text<'a>(columns: &[String], s: CellRange, headers: bool, as_csv: b
 
 /// The right-click menu items that copy the selection.
 fn copy_selection_items(ui: &mut egui::Ui, count: usize, copy: &mut Option<CopyWhat>) {
-    let label = if count == 1 { "Copy value".to_string() } else { format!("Copy {count} cells") };
+    let label = if count == 1 { tr("Copy value").to_string() } else { trf!("Copy {} cells", count) };
     let key = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::C));
     if ui.add(egui::Button::new(label).shortcut_text(key)).clicked() { *copy = Some(CopyWhat::Selection { headers: false, csv: false }); ui.close(); }
-    if ui.button("Copy with column names").clicked() { *copy = Some(CopyWhat::Selection { headers: true, csv: false }); ui.close(); }
-    if ui.button("Copy selection as CSV").clicked() { *copy = Some(CopyWhat::Selection { headers: true, csv: true }); ui.close(); }
+    if ui.button(tr("Copy with column names")).clicked() { *copy = Some(CopyWhat::Selection { headers: true, csv: false }); ui.close(); }
+    if ui.button(tr("Copy selection as CSV")).clicked() { *copy = Some(CopyWhat::Selection { headers: true, csv: true }); ui.close(); }
 }
 
 /// A CSV field: quoted when it holds a comma, quote, line break or edge spaces (quotes doubled); NULL is empty.
@@ -1684,7 +2042,8 @@ fn csv<'a>(columns: &[String], rows: impl IntoIterator<Item = Vec<Option<&'a str
 /// whether it is being edited.
 #[allow(clippy::too_many_arguments)]
 fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut HashMap<(usize, usize), Option<String>>,
-    rows: &[Vec<Option<String>>], (r, c): (usize, usize), new_row: bool, deleted: bool, (value_color, changed): (Color32, Color32)) -> bool {
+    rows: &[Vec<Option<String>>], (r, c): (usize, usize), kind: ColKind, new_row: bool, deleted: bool,
+    (value_color, changed): (Color32, Color32)) -> bool {
     if let Some(ce) = cell.as_mut().filter(|ce| (ce.row, ce.col) == (r, c)) {
         let resp = ui.add(egui::TextEdit::singleline(&mut ce.text).text_color(value_color).desired_width(f32::INFINITY).margin(vec2(2., 0.)));
         if std::mem::take(&mut ce.focus) { resp.request_focus(); }
@@ -1698,7 +2057,10 @@ fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut Hash
         return true;
     }
     let v = edits.get(&(r, c)).unwrap_or(&rows[r][c]);
-    let mut txt = match v { Some(s) => RichText::new(s).color(value_color), None => RichText::new("NULL").italics().weak() };
+    let mut txt = match v {
+        Some(s) => RichText::new(regional(ui.ctx()).show(s, kind)).color(value_color),
+        None => RichText::new("NULL").italics().weak(),
+    };
     if edits.contains_key(&(r, c)) || new_row { txt = txt.color(changed); }
     if deleted { txt = txt.strikethrough().color(ui.visuals().error_fg_color); }
     ui.add(egui::Label::new(txt).truncate().selectable(false));
@@ -1711,13 +2073,13 @@ fn cell_menu(resp: &egui::Response, cell: &mut Option<CellEdit>, edits: &mut Has
     rows: &[Vec<Option<String>>], (r, c): (usize, usize), can_edit: bool, count: usize, copy: &mut Option<CopyWhat>) {
     resp.context_menu(|ui| {
         if can_edit {
-            if ui.button("Edit").clicked() {
+            if ui.button(tr("Edit")).clicked() {
                 let text = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone().unwrap_or_default();
                 *cell = Some(CellEdit { row: r, col: c, text, focus: true });
                 ui.close();
             }
-            if ui.button("Set NULL").clicked() { set_cell(edits, rows, r, c, None); ui.close(); }
-            if ui.add_enabled(edits.contains_key(&(r, c)), egui::Button::new("Revert")).clicked() {
+            if ui.button(tr("Set NULL")).clicked() { set_cell(edits, rows, r, c, None); ui.close(); }
+            if ui.add_enabled(edits.contains_key(&(r, c)), egui::Button::new(tr("Revert"))).clicked() {
                 edits.remove(&(r, c));
                 ui.close();
             }
@@ -1725,14 +2087,15 @@ fn cell_menu(resp: &egui::Response, cell: &mut Option<CellEdit>, edits: &mut Has
         }
         copy_selection_items(ui, count, copy);
         ui.separator();
-        if ui.button("Copy row as CSV").clicked() { *copy = Some(CopyWhat::Row(r)); ui.close(); }
-        if ui.button("Copy all as CSV").clicked() { *copy = Some(CopyWhat::All); ui.close(); }
+        if ui.button(tr("Copy row as CSV")).clicked() { *copy = Some(CopyWhat::Row(r)); ui.close(); }
+        if ui.button(tr("Copy all as CSV")).clicked() { *copy = Some(CopyWhat::All); ui.close(); }
     });
 }
 
 /// The parts of a result the record view shows and changes.
 struct RecordGrid<'a> {
     columns: &'a [String],
+    types: &'a [ColKind],
     rows: &'a [Vec<Option<String>>],
     edit: &'a Option<EditInfo>,
     first_col: usize,
@@ -1749,22 +2112,23 @@ struct RecordGrid<'a> {
 /// edited and copied as in the grid. `cursor`: a cell the keyboard moved to, scrolled into view.
 fn record_grid(ui: &mut egui::Ui, g: RecordGrid, cursor: Option<(usize, usize)>, (value_color, changed, header_bg): (Color32, Color32, Color32),
     copy: &mut Option<CopyWhat>) {
-    let RecordGrid { columns, rows, edit, first_col, edits, new_rows, deleted_rows, cell, sel, saving } = g;
-    if rows.is_empty() { ui.weak("No rows"); return; }
+    let RecordGrid { columns, types, rows, edit, first_col, edits, new_rows, deleted_rows, cell, sel, saving } = g;
+    let kind = |c: usize| types.get(c).copied().unwrap_or_default();
+    if rows.is_empty() { ui.weak(tr("No rows")); return; }
     let editable = |c: usize| !saving && edit.as_ref().is_some_and(|e| e.cols[c].is_some());
     let is_key = |c: usize| edit.as_ref().is_some_and(|e| e.key.iter().any(|k| k.0 == c));
     let (r, col) = sel.map_or((0, first_col), |s| (s.cursor.0.min(rows.len() - 1), s.cursor.1));
     let last = rows.len() - 1;
     let mut go = None;
     ui.horizontal(|ui| {
-        if ui.add_enabled(r > 0, egui::Button::new("«")).on_hover_text("First row (Ctrl+Home)").clicked() { go = Some(0); }
-        if ui.add_enabled(r > 0, egui::Button::new("‹")).on_hover_text("Previous row (← or PageUp)").clicked() { go = Some(r - 1); }
-        let mut label = format!("Row {} of {}", r + 1, rows.len());
-        if new_rows.contains(&r) { label += " · new"; }
-        if deleted_rows.contains(&r) { label += " · to be deleted"; }
+        if ui.add_enabled(r > 0, egui::Button::new("«")).on_hover_text(tr("First row (Ctrl+Home)")).clicked() { go = Some(0); }
+        if ui.add_enabled(r > 0, egui::Button::new("‹")).on_hover_text(tr("Previous row (← or PageUp)")).clicked() { go = Some(r - 1); }
+        let mut label = trf!("Row {} of {}", r + 1, rows.len());
+        if new_rows.contains(&r) { label += tr(" · new"); }
+        if deleted_rows.contains(&r) { label += tr(" · to be deleted"); }
         ui.label(label);
-        if ui.add_enabled(r < last, egui::Button::new("›")).on_hover_text("Next row (→ or PageDown)").clicked() { go = Some(r + 1); }
-        if ui.add_enabled(r < last, egui::Button::new("»")).on_hover_text("Last row (Ctrl+End)").clicked() { go = Some(last); }
+        if ui.add_enabled(r < last, egui::Button::new("›")).on_hover_text(tr("Next row (→ or PageDown)")).clicked() { go = Some(r + 1); }
+        if ui.add_enabled(r < last, egui::Button::new("»")).on_hover_text(tr("Last row (Ctrl+End)")).clicked() { go = Some(last); }
     });
     let r = match go {
         Some(to) => {
@@ -1788,7 +2152,7 @@ fn record_grid(ui: &mut egui::Ui, g: RecordGrid, cursor: Option<(usize, usize)>,
         for name in ["Column", "Value"] {
             h.col(|ui| {
                 ui.painter().rect_filled(ui.max_rect().expand2(vec2(4., 0.)), 0., header_bg);
-                ui.add(egui::Label::new(RichText::new(name).strong().color(value_color)).selectable(false));
+                ui.add(egui::Label::new(RichText::new(tr(name)).strong().color(value_color)).selectable(false));
             });
         }
     })
@@ -1799,11 +2163,11 @@ fn record_grid(ui: &mut egui::Ui, g: RecordGrid, cursor: Option<(usize, usize)>,
         let (_, mut name) = row.col(|ui| {
             ui.add(egui::Label::new(RichText::new(&columns[c]).strong()).truncate().selectable(false));
         });
-        if is_key(c) { name = name.on_hover_text("Identifies the row"); }
-        else if edit.is_some() && !editable(c) { name = name.on_hover_text("Not editable"); }
+        if is_key(c) { name = name.on_hover_text(tr("Identifies the row")); }
+        else if edit.is_some() && !editable(c) { name = name.on_hover_text(tr("Not editable")); }
         let mut editing = false;
         let (_, value) = row.col(|ui| {
-            editing = cell_content(ui, cell, edits, rows, (r, c), new_rows.contains(&r), deleted_rows.contains(&r), (value_color, changed));
+            editing = cell_content(ui, cell, edits, rows, (r, c), kind(c), new_rows.contains(&r), deleted_rows.contains(&r), (value_color, changed));
         });
         if editing { return; }
         for resp in [&name, &value] {
@@ -1840,30 +2204,34 @@ enum Shape {
 
 /// A column header's menu items for sorting and filtering. `value`: the selected cell of the column, if one is
 /// (its stored value; None inside for NULL): the filter items keep or leave out the rows with that value.
-fn column_menu(ui: &mut egui::Ui, name: &str, c: usize, order: Option<(usize, bool)>, value: Option<Option<&str>>, filtered: bool,
-    shape: &mut Option<Shape>) {
+#[allow(clippy::too_many_arguments)]
+fn column_menu(ui: &mut egui::Ui, name: &str, c: usize, kind: ColKind, order: Option<(usize, bool)>, value: Option<Option<&str>>,
+    filtered: bool, shape: &mut Option<Shape>) {
     let sorted = order.filter(|o| o.0 == c).map(|o| o.1);
     for (label, desc) in [("Sort ascending", false), ("Sort descending", true)] {
-        if ui.add(egui::Button::new(label).selected(sorted == Some(desc))).clicked() { *shape = Some(Shape::Sort(Some((c, desc)))); ui.close(); }
+        if ui.add(egui::Button::new(tr(label)).selected(sorted == Some(desc))).clicked() { *shape = Some(Shape::Sort(Some((c, desc)))); ui.close(); }
     }
-    if order.is_some() && ui.button("Remove sorting").clicked() { *shape = Some(Shape::Sort(None)); ui.close(); }
+    if order.is_some() && ui.button(tr("Remove sorting")).clicked() { *shape = Some(Shape::Sort(None)); ui.close(); }
     ui.separator();
     let col = common::sql::quote_column(name);
     let conds = match value {
-        Some(Some(v)) => [format!("{col} = {}", common::sql::literal(v)), format!("{col} <> {}", common::sql::literal(v))],
+        Some(Some(v)) => {
+            let v = common::sql::typed_literal(v, kind);
+            [format!("{col} = {v}"), format!("{col} <> {v}")]
+        }
         _ => [format!("{col} IS NULL"), format!("{col} IS NOT NULL")],
     };
     for cond in conds {
         // a long value is cut in the menu, not in the filter
         let shown: String = if cond.chars().count() > 60 { cond.chars().take(57).chain("…".chars()).collect() } else { cond.clone() };
-        if ui.button(format!("Filter: {shown}")).clicked() { *shape = Some(Shape::Filter(cond)); ui.close(); }
+        if ui.button(trf!("Filter: {}", shown)).clicked() { *shape = Some(Shape::Filter(cond)); ui.close(); }
     }
-    if value.is_none() { ui.weak("Select a cell of the column to filter by its value"); }
-    if ui.button("Filter by this column…").on_hover_text("Type a condition for the column in the filter bar").clicked() {
+    if value.is_none() { ui.weak(tr("Select a cell of the column to filter by its value")); }
+    if ui.button(tr("Filter by this column…")).on_hover_text(tr("Type a condition for the column in the filter bar")).clicked() {
         *shape = Some(Shape::Type(col.clone()));
         ui.close();
     }
-    if filtered && ui.button("Remove filter").clicked() { *shape = Some(Shape::NoFilter); ui.close(); }
+    if filtered && ui.button(tr("Remove filter")).clicked() { *shape = Some(Shape::NoFilter); ui.close(); }
     ui.separator();
 }
 
@@ -1880,7 +2248,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     let pending = change_count(edits, new_rows, deleted_rows);
     ui.horizontal(|ui| {
         if matches!(result, Some(RunResp::Rows { .. })) {
-            let r = ui.toggle_value(record_view, "Record").on_hover_text("Show one row at a time, as a list of columns and values (Tab)");
+            let r = ui.toggle_value(record_view, tr("Record")).on_hover_text(tr("Show one row at a time, as a list of columns and values (Tab)"));
             // back in the grid, the row of the cursor, which may have changed in the record view
             if r.clicked() && !*record_view { *scroll_row = sel.map(|s| s.cursor.0); }
             ui.separator();
@@ -1890,24 +2258,24 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
         if let Some(s) = *run_started {
             ui.weak(format!("{:.1} s", (ui.input(|i| i.time) - s).max(0.)));
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-            if ui.add_enabled(!*stop, egui::Button::new("Stop")).on_hover_text("Interrupt the running statement").clicked() {
+            if ui.add_enabled(!*stop, egui::Button::new(tr("Stop"))).on_hover_text(tr("Interrupt the running statement")).clicked() {
                 *stop = true; // shown as clicked until the statement ends
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(STOP_REQUEST), true));
             }
         }
         if let Some(RunResp::Rows { rows, more: true, .. }) = result {
             let on = !*fetching;
-            if ui.add_enabled(on, egui::Button::new(format!("Fetch next {page_size}"))).clicked() { fetch = Some(*page_size); }
+            if ui.add_enabled(on, egui::Button::new(trf!("Fetch next {}", page_size))).clicked() { fetch = Some(*page_size); }
             let rest = FETCH_ALL_CAP.saturating_sub(rows.len());
-            if ui.add_enabled(on && rest > 0, egui::Button::new("Fetch all"))
-                .on_hover_text(format!("Fetch the remaining rows, up to {FETCH_ALL_CAP} in the grid")).clicked() {
+            if ui.add_enabled(on && rest > 0, egui::Button::new(tr("Fetch all")))
+                .on_hover_text(trf!("Fetch the remaining rows, up to {} in the grid", FETCH_ALL_CAP)).clicked() {
                 fetch = Some(rest);
             }
             if *fetching { ui.spinner(); }
         }
         match result {
             Some(RunResp::Rows { columns, rows, edit: Some(e), .. }) => {
-                if ui.add_enabled(!*saving, egui::Button::new("Add row")).on_hover_text("Add a row at the end; Save inserts it").clicked() {
+                if ui.add_enabled(!*saving, egui::Button::new(tr("Add row"))).on_hover_text(tr("Add a row at the end; Save inserts it")).clicked() {
                     let r = rows.len();
                     rows.push(vec![None; columns.len()]);
                     new_rows.insert(r);
@@ -1918,11 +2286,11 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                 }
                 // the rows the selection touches: marked for deletion, or unmarked if they all were
                 let picked: Vec<usize> = sel.map_or(vec![], |s| s.rows().collect());
-                let label = if picked.is_empty() { "Delete rows".to_string() }
-                    else if picked.iter().all(|r| deleted_rows.contains(r)) { format!("Undelete ({})", picked.len()) }
-                    else { format!("Delete rows ({})", picked.len()) };
+                let label = if picked.is_empty() { tr("Delete rows").to_string() }
+                    else if picked.iter().all(|r| deleted_rows.contains(r)) { trf!("Undelete ({})", picked.len()) }
+                    else { trf!("Delete rows ({})", picked.len()) };
                 if ui.add_enabled(!*saving && !picked.is_empty(), egui::Button::new(label))
-                    .on_hover_text("Mark the selected rows for deletion; Save deletes them").clicked() {
+                    .on_hover_text(tr("Mark the selected rows for deletion; Save deletes them")).clicked() {
                     if picked.iter().all(|r| deleted_rows.contains(r)) {
                         for r in &picked { deleted_rows.remove(r); }
                     } else {
@@ -1932,11 +2300,11 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                 }
                 ui.separator();
                 let n = pending;
-                if ui.add_enabled(n > 0 && !*saving, egui::Button::new(format!("Save ({n})"))).on_hover_text("Write the changes to the table").clicked() {
+                if ui.add_enabled(n > 0 && !*saving, egui::Button::new(format!("Save ({n})"))).on_hover_text(tr("Write the changes to the table")).clicked() {
                     save = true;
                 }
                 let any = n > 0 || !new_rows.is_empty() || !edits.is_empty();
-                if ui.add_enabled(any && !*saving, egui::Button::new("Revert")).on_hover_text("Discard all changes").clicked() {
+                if ui.add_enabled(any && !*saving, egui::Button::new(tr("Revert"))).on_hover_text(tr("Discard all changes")).clicked() {
                     for r in new_rows.iter().rev() { rows.remove(*r); }
                     new_rows.clear();
                     deleted_rows.clear();
@@ -1946,17 +2314,17 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                 }
             }
             Some(RunResp::Rows { .. }) => {
-                ui.weak("read-only").on_hover_text("To edit, select the ROWID or a unique key of a single table");
+                ui.weak(tr("read-only")).on_hover_text(tr("To edit, select the ROWID or a unique key of a single table"));
             }
             _ => {}
         }
         // rows a query returns at first and per "Fetch next"
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add(egui::DragValue::new(page_size).range(10..=FETCH_ALL_CAP).speed(10))
-                .on_hover_text("Rows a query returns at first, and per \"Fetch next\"");
-            ui.weak("Page size");
+                .on_hover_text(tr("Rows a query returns at first, and per \"Fetch next\""));
+            ui.weak(tr("Page size"));
             if let Some(s) = sel.filter(|s| s.count() > 1) {
-                ui.weak(format!("{} × {} selected", s.rows().count(), s.cols().count()));
+                ui.weak(trf!("{} × {} selected", s.rows().count(), s.cols().count()));
             }
         });
     });
@@ -1964,11 +2332,11 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     if matches!(result, Some(RunResp::Rows { .. })) || !filter.trim().is_empty() {
         let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
         ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
-            let clear = !filter.is_empty() && ui.small_button("✖").on_hover_text("Remove the filter").clicked();
-            let applied = ui.button("Apply").on_hover_text("Run the query with this condition (Enter)").clicked();
+            let clear = !filter.is_empty() && ui.small_button("✖").on_hover_text(tr("Remove the filter")).clicked();
+            let applied = ui.button(tr("Apply")).on_hover_text(tr("Run the query with this condition (Enter)")).clicked();
             // a fixed id: the ✖ appearing before it must not change its id (that would drop the focus)
             let r = ui.add(egui::TextEdit::singleline(&mut *filter).id_salt("result_filter")
-                .hint_text("WHERE condition, e.g. SAL > 1000 AND ENAME LIKE 'S%'").desired_width(ui.available_width() - 40.));
+                .hint_text(tr("WHERE condition, e.g. SAL > 1000 AND ENAME LIKE 'S%'")).desired_width(ui.available_width() - 40.));
             // "Filter by this column…" put the column's name there: the condition is typed after it
             if std::mem::take(focus_filter) {
                 r.request_focus();
@@ -1976,12 +2344,12 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                 st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(filter.chars().count()))));
                 st.store(ui.ctx(), r.id);
             }
-            ui.label("Filter");
+            ui.label(tr("Filter"));
             let entered = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
             if entered { r.request_focus(); }
             if clear || applied || entered {
                 if pending > 0 {
-                    *status = "Save or revert your changes before filtering".into();
+                    *status = tr("Save or revert your changes before filtering").into();
                 } else {
                     if clear { filter.clear(); }
                     rerun = true;
@@ -1989,7 +2357,8 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             }
         });
     }
-    let Some(RunResp::Rows { columns, rows, edit, .. }) = result else { return (save, fetch, rerun) };
+    let Some(RunResp::Rows { columns, rows, edit, types, .. }) = result else { return (save, fetch, rerun) };
+    let kind = |c: usize| types.get(c).copied().unwrap_or_default();
     let first_col = *hidden_cols; // cells keep their result column numbers; the ones before this are not shown
     // the record view shows the row of the cell cursor, the first row when nothing is selected
     if *record_view && sel.is_none() && !rows.is_empty() { *sel = Some(CellRange::cell(0, first_col)); }
@@ -2059,7 +2428,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     }
     let cursor = sel.map(|s| s.cursor).filter(|_| reveal);
     if *record_view {
-        record_grid(ui, RecordGrid { columns, rows, edit, first_col, edits, new_rows, deleted_rows, cell, sel, saving: *saving },
+        record_grid(ui, RecordGrid { columns, types, rows, edit, first_col, edits, new_rows, deleted_rows, cell, sel, saving: *saving },
             cursor, (value_color, changed, header_bg), &mut copy);
     } else {
         // The cursor's cell is scrolled to by setting the offsets at once, from the last steady frame's offset, view
@@ -2110,8 +2479,8 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                         ui.add(egui::Label::new(RichText::new(format!("{name}{arrow}")).strong().color(value_color)).selectable(false));
                     });
                     edges.push((r.rect.min.x - origin, r.rect.max.x - origin));
-                    if is_key(c) { r = r.on_hover_text("Identifies the row"); }
-                    else if edit.is_some() && !editable(c) { r = r.on_hover_text("Not editable"); }
+                    if is_key(c) { r = r.on_hover_text(tr("Identifies the row")); }
+                    else if edit.is_some() && !editable(c) { r = r.on_hover_text(tr("Not editable")); }
                     // a column name selects its column (Shift: up to it from the selection's start)
                     let last = rows.len().saturating_sub(1);
                     if r.clicked() && !rows.is_empty() {
@@ -2126,9 +2495,9 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                     }
                     let count = sel.map_or(0, |s| s.count());
                     r.context_menu(|ui| {
-                        column_menu(ui, name, c, *order, one.map(|r| rows[r][c].as_deref()), !filter.trim().is_empty(), &mut shape);
+                        column_menu(ui, name, c, kind(c), *order, one.map(|r| rows[r][c].as_deref()), !filter.trim().is_empty(), &mut shape);
                         if count > 0 { copy_selection_items(ui, count, &mut copy); ui.separator(); }
-                        if ui.button("Copy all as CSV").clicked() { copy = Some(CopyWhat::All); ui.close(); }
+                        if ui.button(tr("Copy all as CSV")).clicked() { copy = Some(CopyWhat::All); ui.close(); }
                     });
                 }
             })
@@ -2139,7 +2508,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                     let in_edit = cell.as_ref().is_some_and(|ce| (ce.row, ce.col) == (r, c));
                     row.set_selected(!in_edit && sel.is_some_and(|s| s.contains(r, c)));
                     let (_, resp) = row.col(|ui| {
-                        editing = cell_content(ui, cell, edits, rows, (r, c), new_rows.contains(&r), deleted_rows.contains(&r), (value_color, changed));
+                        editing = cell_content(ui, cell, edits, rows, (r, c), kind(c), new_rows.contains(&r), deleted_rows.contains(&r), (value_color, changed));
                     });
                     // press: start a selection here (Shift: extend the current one); drag: extend it to the cell under the pointer
                     if primary_pressed && !editing && resp.is_pointer_button_down_on() {
@@ -2178,7 +2547,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     // a column menu's sorting or filter reruns the query
     if let Some(sh) = shape {
         if change_count(edits, new_rows, deleted_rows) > 0 {
-            *status = "Save or revert your changes before sorting or filtering".into();
+            *status = tr("Save or revert your changes before sorting or filtering").into();
         } else {
             let and = |f: &str, cond: &str| if f.trim().is_empty() { cond.to_string() } else { format!("({}) AND {cond}", f.trim()) };
             match sh {
@@ -2210,6 +2579,16 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     match copy {
         Some(CopyWhat::Selection { headers, csv }) => if let Some(s) = *sel {
             let value = |r: usize, c: usize| edits.get(&(r, c)).unwrap_or(&rows[r][c]).as_deref();
+            // tab-separated text (for spreadsheets) has the values as shown, in the regional formats; CSV as stored
+            let reg = regional(ui.ctx());
+            let shown: HashMap<(usize, usize), String> = if csv { HashMap::new() } else {
+                s.rows().flat_map(|r| s.cols().map(move |c| (r, c)))
+                    .filter_map(|(r, c)| match reg.show(value(r, c)?, kind(c)) {
+                        std::borrow::Cow::Owned(v) => Some(((r, c), v)),
+                        std::borrow::Cow::Borrowed(_) => None,
+                    }).collect()
+            };
+            let value = |r: usize, c: usize| shown.get(&(r, c)).map(String::as_str).or_else(|| value(r, c));
             ui.ctx().copy_text(selection_text(columns, s, headers, csv, value));
         },
         Some(CopyWhat::Row(r)) => ui.ctx().copy_text(csv(&columns[first_col..], [shown(r)])),
@@ -2257,9 +2636,13 @@ fn format_text(ctx: &egui::Context, id: egui::Id, text: &mut String) {
 /// FROM clause (pops up while typing, Ctrl+Space forces it; Up/Down, Enter/Tab, Esc), a right-click menu
 /// with the SQL / PL-SQL formatter (Ctrl+Shift+F), and a find / replace bar (Ctrl+F, Ctrl+H, F3 / Shift+F3).
 /// Returns the tables whose columns are needed but not in `cols`.
-fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completion, cols: &ColCache, names: &[(String, String)], find: &mut Find)
-    -> (Vec<String>, Option<String>) {
+/// Returns the tables whose columns completion needs, the name to open the declaration of (with the char index it
+/// was clicked at), and whether "Back" was chosen in the menu (`can_back`: there is somewhere to go back to).
+#[allow(clippy::too_many_arguments)]
+fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completion, cols: &ColCache, names: &[(String, String)], find: &mut Find,
+    can_back: bool) -> (Vec<String>, Option<(String, usize)>, bool) {
     let mut declaration = None;
+    let mut back = false;
     let ctx = ui.ctx().clone();
     let scroll_to = find_bar(ui, id, text, find);
     // matches to mark in the text, and the selected one
@@ -2314,12 +2697,14 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             }
         });
     }
-    // Replace the word typed so far with the chosen column, before the TextEdit lays the text out.
+    // Replace the word typed so far with the chosen column or function, before the TextEdit lays the text out.
     if let Some((ins, _)) = accept.and_then(|k| ac.items.get(k)).cloned() {
         if let Some(mut st) = TextEditState::load(&ctx, id) {
             if let Some(cur) = st.cursor.char_range().map(|r| r.primary.index.0).filter(|&c| c >= ac.start) {
                 text.replace_range(byte_at(text, ac.start)..byte_at(text, cur), &ins);
-                st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(ac.start + ins.chars().count()))));
+                // a function's brackets: the cursor goes between them
+                let back = usize::from(ins.ends_with("()"));
+                st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(ac.start + ins.chars().count() - back))));
                 st.store(&ctx, id);
             }
         }
@@ -2348,7 +2733,15 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             }
             if let Some(c) = scroll_to {
                 let r = o.galley.pos_from_cursor(CCursor::new(c)).translate(o.galley_pos.to_vec2());
-                ui.scroll_to_rect(r.expand(row_h), None);
+                if std::mem::take(&mut find.scroll_top) {
+                    // a member the outline went to: near the top, two lines below it, and the text scrolled fully
+                    // left so the lines are seen from their start
+                    let left = o.galley_pos.x;
+                    let r = egui::Rect::from_x_y_ranges(left..=left, r.min.y - 2. * row_h..=r.max.y - 2. * row_h);
+                    ui.scroll_to_rect(r, Some(Align::Min));
+                } else {
+                    ui.scroll_to_rect(r.expand(row_h), None);
+                }
             }
             if page != 0 {
                 let mut st = o.state.clone();
@@ -2393,7 +2786,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         if ctx.input(|i| i.pointer.secondary_pressed()) && out.response.hovered() {
             let name = ctx.input(|i| i.pointer.interact_pos()).and_then(|p| {
                 let c = out.galley.cursor_from_pos(p - out.galley_pos).index.0;
-                complete::name_at(text, byte_at(text, c))
+                complete::name_at(text, byte_at(text, c)).map(|n| (n, c))
             });
             ctx.data_mut(|d| d.insert_temp(word_id, name));
         }
@@ -2402,20 +2795,30 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             let range = ctx.data(|d| d.get_temp::<CCursorRange>(msel));
             let selected = range.is_some_and(|r| !r.is_empty());
             let key = |k| ctx.format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND, k));
-            if ui.add_enabled(selected, egui::Button::new("Cut").shortcut_text(key(Key::X))).clicked() { clip = Some("cut"); ui.close(); }
-            if ui.add_enabled(selected, egui::Button::new("Copy").shortcut_text(key(Key::C))).clicked() { clip = Some("copy"); ui.close(); }
-            if ui.add(egui::Button::new("Paste").shortcut_text(key(Key::V))).clicked() { clip = Some("paste"); ui.close(); }
+            if ui.add_enabled(selected, egui::Button::new(tr("Cut")).shortcut_text(key(Key::X))).clicked() { clip = Some("cut"); ui.close(); }
+            if ui.add_enabled(selected, egui::Button::new(tr("Copy")).shortcut_text(key(Key::C))).clicked() { clip = Some("copy"); ui.close(); }
+            if ui.add(egui::Button::new(tr("Paste")).shortcut_text(key(Key::V))).clicked() { clip = Some("paste"); ui.close(); }
             ui.separator();
             let sel = TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range()).is_some_and(|r| !r.is_empty());
             let shortcut = ctx.format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::F));
-            if ui.add(egui::Button::new(if sel { "Format selection" } else { "Format" }).shortcut_text(shortcut)).clicked() {
+            if ui.add(egui::Button::new(tr(if sel { "Format selection" } else { "Format" })).shortcut_text(shortcut)).clicked() {
                 fmt = true;
                 ui.close();
             }
-            if let Some(name) = ctx.data(|d| d.get_temp::<Option<String>>(word_id)).flatten() {
+            if let Some((name, at)) = ctx.data(|d| d.get_temp::<Option<(String, usize)>>(word_id)).flatten() {
                 ui.separator();
-                if ui.button(format!("Open declaration of {name}")).on_hover_text("Open the object's definition in a new tab").clicked() {
-                    declaration = Some(name);
+                let hint = tr("Go to where it is declared: in this text (a cursor, variable, parameter, local procedure…), \
+                    otherwise the database object's definition in a new tab");
+                if ui.button(trf!("Open declaration of {}", name)).on_hover_text(hint).clicked() {
+                    declaration = Some((name, at));
+                    ui.close();
+                }
+            }
+            if can_back {
+                let alt_left = ctx.format_shortcut(&egui::KeyboardShortcut::new(Modifiers::ALT, Key::ArrowLeft));
+                if ui.add(egui::Button::new(tr("Back")).shortcut_text(alt_left)).on_hover_text(tr("Return to where you were before the last jump"))
+                    .clicked() {
+                    back = true;
                     ui.close();
                 }
             }
@@ -2461,7 +2864,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                 let fresh = opens(&c);
                 if ac.active && start != ac.start { ac.active = false; } // the cursor left the word
                 if ac.active || fresh {
-                    if !ac.active { *ac = Completion { active: true, start, ..Default::default() }; }
+                    if !ac.active { *ac = Completion { active: true, start, manual: trigger, ..Default::default() }; }
                     let refs = complete::tables(text, pos);
                     let scope = match &c.qual { Some(q) => complete::resolve(&refs, q), None => refs.iter().collect() };
                     let (p, mut pending, mut items) = (c.prefix.to_uppercase(), false, vec![]);
@@ -2477,6 +2880,14 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                             },
                             Some(None) => pending = true,
                             None => { pending = true; want.push(r.table.clone()); }
+                        }
+                    }
+                    // Oracle's functions after the columns, where an expression can go (not after `alias.`)
+                    // (by typing: from two letters on, and not for a keyword such as OR or FROM)
+                    let typed = p.chars().count() >= 2 && !complete::KEYWORDS.contains(&p.as_str());
+                    if c.column_pos && !c.table_name && c.qual.is_none() && (ac.manual || typed) {
+                        for f in complete::functions(&p, c.lower) {
+                            if !items.iter().any(|i: &(String, String)| i.0.eq_ignore_ascii_case(&f.0)) { items.push(f); }
                         }
                     }
                     // Nothing more to offer once the only match is what is already typed.
@@ -2514,7 +2925,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             if y < grect.top() - row_h || y > grect.bottom() + row_h { continue; }
             p.text(pos2(grect.right() - 8., y), Align2::RIGHT_CENTER, n + 1, font.clone(), weak);
         }
-        (want, declaration)
+        (want, declaration, back)
     }).inner
 }
 

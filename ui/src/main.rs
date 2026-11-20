@@ -8,10 +8,15 @@ mod complete;
 mod debugger;
 mod files;
 mod format;
+mod i18n;
+mod i18n_table;
 mod secrets;
+mod settings;
 mod source_search;
 mod table_editor;
 mod table_view;
+mod job_view;
+mod outline_panel;
 #[cfg(not(target_arch = "wasm32"))] #[path = "backend_native.rs"] mod backend;
 #[cfg(target_arch = "wasm32")] #[path = "backend_web.rs"] mod backend;
 

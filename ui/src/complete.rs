@@ -15,6 +15,79 @@ const STOP: &[&str] = &[
 /// Keywords after which the cursor is in a table-name position (no bare column suggestions there).
 const TABLE_POS: &[&str] = &["FROM", "JOIN", "INTO", "UPDATE", "USING", "TABLE"];
 
+/// Oracle's built-in SQL functions offered by completion, with their arguments. Those without arguments
+/// (SYSDATE, USER...) are written without brackets.
+pub const FUNCTIONS: &[(&str, &str)] = &[
+    // NULL handling and comparison
+    ("NVL", "expr, if_null"), ("NVL2", "expr, if_not_null, if_null"), ("NULLIF", "expr1, expr2"),
+    ("COALESCE", "expr, expr, ..."), ("DECODE", "expr, search, result, ..., default"), ("GREATEST", "expr, expr, ..."),
+    ("LEAST", "expr, expr, ..."), ("LNNVL", "condition"),
+    // character
+    ("ASCII", "char"), ("CHR", "n"), ("CONCAT", "char1, char2"), ("INITCAP", "char"), ("INSTR", "string, substring, position, occurrence"),
+    ("LENGTH", "char"), ("LOWER", "char"), ("LPAD", "expr, n, pad"), ("LTRIM", "char, set"), ("REPLACE", "char, search, replacement"),
+    ("REVERSE", "char"), ("RPAD", "expr, n, pad"), ("RTRIM", "char, set"), ("SOUNDEX", "char"), ("SUBSTR", "char, position, length"),
+    ("TRANSLATE", "expr, from, to"), ("TRIM", "[LEADING | TRAILING | BOTH] [char FROM] source"), ("UPPER", "char"),
+    ("REGEXP_LIKE", "source, pattern, match"), ("REGEXP_REPLACE", "source, pattern, replace, position, occurrence, match"),
+    ("REGEXP_SUBSTR", "source, pattern, position, occurrence, match, subexpr"), ("REGEXP_INSTR", "source, pattern, position, occurrence"),
+    ("REGEXP_COUNT", "source, pattern, position, match"), ("NLS_UPPER", "char, nlsparam"), ("NLS_LOWER", "char, nlsparam"),
+    ("NLSSORT", "char, nlsparam"), ("UNISTR", "string"), ("ASCIISTR", "string"),
+    // numeric
+    ("ABS", "n"), ("ACOS", "n"), ("ASIN", "n"), ("ATAN", "n"), ("ATAN2", "n1, n2"), ("BITAND", "expr1, expr2"), ("CEIL", "n"),
+    ("COS", "n"), ("COSH", "n"), ("EXP", "n"), ("FLOOR", "n"), ("LN", "n"), ("LOG", "base, n"), ("MOD", "n, divisor"),
+    ("POWER", "n, exponent"), ("REMAINDER", "n, divisor"), ("ROUND", "n | date, places | format"), ("SIGN", "n"), ("SIN", "n"),
+    ("SINH", "n"), ("SQRT", "n"), ("TAN", "n"), ("TANH", "n"), ("TRUNC", "n | date, places | format"), ("WIDTH_BUCKET", "expr, min, max, buckets"),
+    // date and time
+    ("ADD_MONTHS", "date, n"), ("CURRENT_DATE", ""), ("CURRENT_TIMESTAMP", ""), ("DBTIMEZONE", ""), ("EXTRACT", "field FROM datetime"),
+    ("FROM_TZ", "timestamp, time_zone"), ("LAST_DAY", "date"), ("LOCALTIMESTAMP", ""), ("MONTHS_BETWEEN", "date1, date2"),
+    ("NEW_TIME", "date, zone1, zone2"), ("NEXT_DAY", "date, weekday"), ("NUMTODSINTERVAL", "n, unit"), ("NUMTOYMINTERVAL", "n, unit"),
+    ("SESSIONTIMEZONE", ""), ("SYS_EXTRACT_UTC", "datetime_with_tz"), ("SYSDATE", ""), ("SYSTIMESTAMP", ""),
+    ("TO_DSINTERVAL", "string"), ("TO_YMINTERVAL", "string"), ("TZ_OFFSET", "time_zone"),
+    // conversion
+    ("CAST", "expr AS type"), ("CHARTOROWID", "char"), ("CONVERT", "char, dest_charset, source_charset"), ("HEXTORAW", "char"),
+    ("RAWTOHEX", "raw"), ("ROWIDTOCHAR", "rowid"), ("TO_BINARY_DOUBLE", "expr"), ("TO_BINARY_FLOAT", "expr"), ("TO_BLOB", "raw"),
+    ("TO_CHAR", "expr, format, nlsparam"), ("TO_CLOB", "char"), ("TO_DATE", "char, format, nlsparam"), ("TO_MULTI_BYTE", "char"),
+    ("TO_NCHAR", "expr, format"), ("TO_NCLOB", "char"), ("TO_NUMBER", "expr, format, nlsparam"), ("TO_SINGLE_BYTE", "char"),
+    ("TO_TIMESTAMP", "char, format, nlsparam"), ("TO_TIMESTAMP_TZ", "char, format, nlsparam"), ("VALIDATE_CONVERSION", "expr AS type, format"),
+    // aggregate
+    ("AVG", "expr"), ("COUNT", "* | expr"), ("MAX", "expr"), ("MIN", "expr"), ("SUM", "expr"), ("MEDIAN", "expr"),
+    ("STDDEV", "expr"), ("VARIANCE", "expr"), ("LISTAGG", "expr, delimiter) WITHIN GROUP (ORDER BY ..."),
+    ("COLLECT", "expr"), ("CORR", "expr1, expr2"), ("COVAR_POP", "expr1, expr2"), ("COVAR_SAMP", "expr1, expr2"),
+    ("APPROX_COUNT_DISTINCT", "expr"), ("GROUPING", "expr"), ("GROUPING_ID", "expr, ..."),
+    ("PERCENTILE_CONT", "fraction) WITHIN GROUP (ORDER BY ..."), ("PERCENTILE_DISC", "fraction) WITHIN GROUP (ORDER BY ..."),
+    // analytic
+    ("ROW_NUMBER", ") OVER (PARTITION BY ... ORDER BY ..."), ("RANK", ") OVER (ORDER BY ..."), ("DENSE_RANK", ") OVER (ORDER BY ..."),
+    ("PERCENT_RANK", ") OVER (ORDER BY ..."), ("CUME_DIST", ") OVER (ORDER BY ..."), ("NTILE", "n) OVER (ORDER BY ..."),
+    ("LAG", "expr, offset, default) OVER (ORDER BY ..."), ("LEAD", "expr, offset, default) OVER (ORDER BY ..."),
+    ("FIRST_VALUE", "expr) OVER (ORDER BY ..."), ("LAST_VALUE", "expr) OVER (ORDER BY ..."), ("NTH_VALUE", "expr, n) OVER (ORDER BY ..."),
+    ("RATIO_TO_REPORT", "expr) OVER (..."),
+    // JSON and XML
+    ("JSON_VALUE", "json, path"), ("JSON_QUERY", "json, path"), ("JSON_OBJECT", "key VALUE value, ..."), ("JSON_ARRAY", "expr, ..."),
+    ("JSON_ARRAYAGG", "expr"), ("JSON_OBJECTAGG", "key VALUE value"), ("JSON_EXISTS", "json, path"), ("JSON_TABLE", "json, path COLUMNS (...)"),
+    ("XMLELEMENT", "NAME name, expr"), ("XMLAGG", "xml"), ("XMLTYPE", "string"), ("EXTRACTVALUE", "xml, xpath"),
+    // other
+    ("DUMP", "expr, format"), ("EMPTY_BLOB", ""), ("EMPTY_CLOB", ""), ("ORA_HASH", "expr, max_bucket, seed"),
+    ("STANDARD_HASH", "expr, method"), ("SYS_CONTEXT", "'USERENV', parameter"), ("SYS_GUID", ""), ("UID", ""), ("USER", ""),
+    ("USERENV", "parameter"), ("VSIZE", "expr"), ("ROWNUM", ""), ("LEVEL", ""), ("SYS_CONNECT_BY_PATH", "column, separator"),
+];
+
+/// SQL keywords: typing one of them does not bring up functions by itself (Enter would otherwise turn OR into ORA_HASH).
+pub const KEYWORDS: &[&str] = &[
+    "SELECT", "FROM", "WHERE", "AND", "OR", "NOT", "ORDER", "BY", "GROUP", "HAVING", "AS", "IN", "IS", "NULL", "LIKE",
+    "BETWEEN", "EXISTS", "CASE", "WHEN", "THEN", "ELSE", "END", "JOIN", "ON", "UNION", "ALL", "DISTINCT", "INTO", "VALUES",
+    "SET", "UPDATE", "DELETE", "INSERT", "ASC", "DESC", "LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "WITH", "OVER",
+    "PARTITION", "ROWS", "RANGE", "FETCH", "FIRST", "NEXT", "ONLY", "OFFSET", "MINUS", "INTERSECT", "CONNECT", "START",
+    "PRIOR", "FOR", "BEGIN", "DECLARE", "RETURN", "COMMIT", "ROLLBACK", "TRUE", "FALSE", "ANY", "SOME", "ESCAPE",
+];
+
+/// The functions whose names start with `prefix` (upper case): what to insert (with brackets, unless the function
+/// takes no arguments) and the arguments to show.
+pub fn functions(prefix: &str, lower: bool) -> Vec<(String, String)> {
+    FUNCTIONS.iter().filter(|(n, _)| n.starts_with(prefix)).map(|(n, args)| {
+        let name = if lower { n.to_lowercase() } else { n.to_string() };
+        if args.is_empty() { (name, "function".to_string()) } else { (format!("{name}()"), format!("({args})")) }
+    }).collect()
+}
+
 /// A table referenced by a statement: normalized name (`T` or `OWNER.T`) and normalized alias.
 pub struct TableRef { pub table: String, pub alias: Option<String> }
 
@@ -170,6 +243,21 @@ pub fn insert_text(col: &str, lower: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn function_items() {
+        let f = functions("NV", false);
+        assert_eq!(f[0], ("NVL()".to_string(), "(expr, if_null)".to_string()));
+        assert_eq!(f[1].0, "NVL2()");
+        assert_eq!(functions("SYSD", true), vec![("sysdate".to_string(), "function".to_string())]);
+        assert!(functions("XYZ", false).is_empty());
+        // every name once
+        let mut names: Vec<_> = FUNCTIONS.iter().map(|f| f.0).collect();
+        names.sort();
+        let n = names.len();
+        names.dedup();
+        assert_eq!(names.len(), n);
+    }
+
     use super::*;
 
     fn t(sql: &str) -> Vec<(String, Option<String>)> {

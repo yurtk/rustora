@@ -2,6 +2,7 @@
 //! not null, default, comment), constraints (unique, check, foreign key) and indexes; storage settings; and the
 //! DDL that Apply will run, worked out by `common::table::ddl` from the definition loaded from the database and the edited one.
 
+use crate::i18n::{tr, trf};
 use common::table::{ddl, dict_name, size_bytes, ColumnDef, ConKind, ConstraintDef, IndexDef, StorageDef, TableDef};
 use eframe::egui::{self, Color32, RichText};
 
@@ -66,49 +67,49 @@ pub fn show(ui: &mut egui::Ui, ed: &mut TableEditor, tablespaces: &[String]) -> 
     if ed.busy {
         ui.horizontal(|ui| {
             ui.spinner();
-            if ui.button("Stop").on_hover_text("Interrupt the running statement").clicked() { action = Action::Stop; }
+            if ui.button(tr("Stop")).on_hover_text(tr("Interrupt the running statement")).clicked() { action = Action::Stop; }
         });
     }
     ui.add_enabled_ui(!ed.busy, |ui| {
         egui::Grid::new("table_props").num_columns(2).show(ui, |ui| {
-            ui.label("Name");
+            ui.label(tr("Name"));
             ui.add(egui::TextEdit::singleline(&mut ed.def.name).desired_width(300.));
             ui.end_row();
-            ui.label("Comment");
+            ui.label(tr("Comment"));
             ui.add(egui::TextEdit::singleline(&mut ed.def.comment).desired_width(600.));
             ui.end_row();
         });
         ui.horizontal(|ui| {
             let s = &mut ed.section;
-            ui.selectable_value(s, Section::Columns, format!("Columns ({})", ed.def.columns.len()));
-            ui.selectable_value(s, Section::Constraints, format!("Constraints ({})", ed.def.constraints.len()));
-            ui.selectable_value(s, Section::Indexes, format!("Indexes ({})", ed.def.indexes.len()));
-            ui.selectable_value(s, Section::Storage, "Storage");
+            ui.selectable_value(s, Section::Columns, trf!("Columns ({})", ed.def.columns.len()));
+            ui.selectable_value(s, Section::Constraints, trf!("Constraints ({})", ed.def.constraints.len()));
+            ui.selectable_value(s, Section::Indexes, trf!("Indexes ({})", ed.def.indexes.len()));
+            ui.selectable_value(s, Section::Storage, tr("Storage"));
         });
         ui.horizontal(|ui| {
             let table = dict_name(&ed.def.name);
             match ed.section {
-                Section::Columns => if ui.button("Add column").clicked() {
+                Section::Columns => if ui.button(tr("Add column")).clicked() {
                     ed.def.columns.push(ColumnDef { nullable: true, ..Default::default() });
                 },
-                Section::Constraints => if ui.button("Add constraint").clicked() {
+                Section::Constraints => if ui.button(tr("Add constraint")).clicked() {
                     ed.def.constraints.push(ConstraintDef::default());
                 },
-                Section::Indexes => if ui.button("Add index").clicked() {
+                Section::Indexes => if ui.button(tr("Add index")).clicked() {
                     let name = format!("{table}_IX{}", ed.def.indexes.len() + 1);
                     ed.def.indexes.push(IndexDef { name, ..Default::default() });
                 },
                 Section::Storage => {}
             }
-            let label = if ed.orig.is_some() { "Apply" } else { "Create" };
-            if ui.add_enabled(pending, egui::Button::new(label)).on_hover_text("Run the SQL below").clicked() {
+            let label = tr(if ed.orig.is_some() { "Apply" } else { "Create" });
+            if ui.add_enabled(pending, egui::Button::new(label)).on_hover_text(tr("Run the SQL below")).clicked() {
                 let s = stmts.clone().unwrap_or_default();
                 if s.iter().any(|x| x.contains(" DROP COLUMN ")) { ed.confirm = Some(s); } else { action = Action::Apply(s); }
             }
-            if ui.add_enabled(pending, egui::Button::new("Revert")).on_hover_text("Discard the changes").clicked() {
+            if ui.add_enabled(pending, egui::Button::new(tr("Revert"))).on_hover_text(tr("Discard the changes")).clicked() {
                 match &ed.orig { Some(o) => ed.def = o.clone(), None => *ed = TableEditor::new_table() }
             }
-            if ed.orig.is_some() && ui.button("Reload").on_hover_text("Load the structure from the database again").clicked() {
+            if ed.orig.is_some() && ui.button(tr("Reload")).on_hover_text(tr("Load the structure from the database again")).clicked() {
                 action = Action::Reload;
             }
         });
@@ -124,9 +125,9 @@ pub fn show(ui: &mut egui::Ui, ed: &mut TableEditor, tablespaces: &[String]) -> 
         }
 
         ui.separator();
-        ui.label(RichText::new(if ed.orig.is_some() { "SQL to apply" } else { "SQL to create the table" }).strong());
+        ui.label(RichText::new(tr(if ed.orig.is_some() { "SQL to apply" } else { "SQL to create the table" })).strong());
         egui::ScrollArea::vertical().id_salt("ddl").show(ui, |ui| match &stmts {
-            Ok(s) if s.is_empty() => { ui.weak("No changes"); }
+            Ok(s) if s.is_empty() => { ui.weak(tr("No changes")); }
             Ok(s) => { ui.add(egui::Label::new(RichText::new(s.join(";\n") + ";").monospace())); }
             Err(e) => { ui.colored_label(ui.visuals().error_fg_color, e); }
         });
@@ -136,11 +137,11 @@ pub fn show(ui: &mut egui::Ui, ed: &mut TableEditor, tablespaces: &[String]) -> 
         let drops: Vec<&str> = s.iter().filter_map(|x| x.split(" DROP COLUMN ").nth(1)).collect();
         let mut close = false;
         egui::Modal::new(egui::Id::unique("confirm_drop")).show(ui.ctx(), |ui| {
-            ui.heading("Drop columns?");
-            ui.label(format!("Apply drops {} and the data in it. This cannot be undone.", drops.join(", ")));
+            ui.heading(tr("Drop columns?"));
+            ui.label(trf!("Apply drops {} and the data in it. This cannot be undone.", drops.join(", ")));
             ui.horizontal(|ui| {
-                if ui.button("Drop and apply").clicked() { action = Action::Apply(s.clone()); close = true; }
-                if ui.button("Cancel").clicked() { close = true; }
+                if ui.button(tr("Drop and apply")).clicked() { action = Action::Apply(s.clone()); close = true; }
+                if ui.button(tr("Cancel")).clicked() { close = true; }
             });
         });
         if close { ed.confirm = None; }
@@ -156,13 +157,14 @@ fn columns(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, heigh
     let is_new: Vec<bool> = def.columns.iter().map(|c| c.orig.is_none()).collect();
     egui::ScrollArea::both().id_salt("columns").max_height(height).show(ui, |ui| {
         egui::Grid::new("columns_grid").striped(true).num_columns(8).show(ui, |ui| {
-            for h in ["PK", "Name", "Type", "Not null", "Default", "Comment", "", ""] { ui.strong(h); }
+            for h in ["PK", "Name", "Type", "Not null", "Default", "Comment"] { ui.strong(tr(h)); }
+            for _ in 0..2 { ui.strong(""); }
             ui.end_row();
             for (i, c) in def.columns.iter_mut().enumerate() {
                 // fields that differ from the database are drawn in the "changed" color
                 let before = c.orig.as_deref().and_then(|n| orig?.columns.iter().find(|o| o.name == n));
                 let col = |same: bool| if new_table || (before.is_some() && same) { None } else { Some(changed) };
-                ui.checkbox(&mut c.pk, "").on_hover_text("Part of the primary key");
+                ui.checkbox(&mut c.pk, "").on_hover_text(tr("Part of the primary key"));
                 let k = col(before.is_some_and(|b| b.name == c.name));
                 ui.add_sized([130., 20.], field(&mut c.name, 130., k));
                 ui.horizontal(|ui| {
@@ -180,12 +182,12 @@ fn columns(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, heigh
                 ui.add_sized([110., 20.], field(&mut c.default, 110., k));
                 let k = col(before.is_some_and(|b| b.comment == c.comment));
                 ui.add_sized([200., 20.], field(&mut c.comment, 200., k));
-                if ui.small_button("✖").on_hover_text("Remove the column (drops it on Apply)").clicked() { remove = Some(i); }
+                if ui.small_button("✖").on_hover_text(tr("Remove the column (drops it on Apply)")).clicked() { remove = Some(i); }
                 ui.horizontal(|ui| {
                     // existing columns keep their position; only new ones can be ordered
                     let can_swap = |a: usize| new_table || (is_new[a] && is_new[a + 1]);
-                    if i > 0 && can_swap(i - 1) && ui.small_button("⬆").on_hover_text("Move up").clicked() { swap = Some(i - 1); }
-                    if i + 1 < n && can_swap(i) && ui.small_button("⬇").on_hover_text("Move down").clicked() { swap = Some(i); }
+                    if i > 0 && can_swap(i - 1) && ui.small_button("⬆").on_hover_text(tr("Move up")).clicked() { swap = Some(i - 1); }
+                    if i + 1 < n && can_swap(i) && ui.small_button("⬇").on_hover_text(tr("Move down")).clicked() { swap = Some(i); }
                 });
                 ui.end_row();
             }
@@ -201,18 +203,19 @@ fn constraints(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, h
     let mut remove = None;
     egui::ScrollArea::both().id_salt("constraints").max_height(height).show(ui, |ui| {
         egui::Grid::new("constraints_grid").striped(true).num_columns(8).show(ui, |ui| {
-            for h in ["Name", "Type", "Columns", "Condition", "References", "Ref. columns", "On delete", ""] { ui.strong(h); }
+            for h in ["Name", "Type", "Columns", "Condition", "References", "Ref. columns", "On delete"] { ui.strong(tr(h)); }
+            ui.strong("");
             ui.end_row();
             for (i, c) in def.constraints.iter_mut().enumerate() {
                 let before = c.orig.as_deref().and_then(|n| orig?.constraints.iter().find(|o| o.orig.as_deref() == Some(n)));
                 let k = (orig.is_some() && before != Some(c)).then_some(changed);
-                ui.add_sized([150., 20.], field(&mut c.name, 150., k).hint_text("(generated)"));
+                ui.add_sized([150., 20.], field(&mut c.name, 150., k).hint_text(tr("(generated)")));
                 egui::ComboBox::from_id_salt(("con_kind", i)).width(90.)
-                    .selected_text(match c.kind { ConKind::Unique => "Unique", ConKind::Check => "Check", ConKind::Foreign => "Foreign key" })
+                    .selected_text(tr(match c.kind { ConKind::Unique => "Unique", ConKind::Check => "Check", ConKind::Foreign => "Foreign key" }))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut c.kind, ConKind::Unique, "Unique");
-                        ui.selectable_value(&mut c.kind, ConKind::Check, "Check");
-                        ui.selectable_value(&mut c.kind, ConKind::Foreign, "Foreign key");
+                        ui.selectable_value(&mut c.kind, ConKind::Unique, tr("Unique"));
+                        ui.selectable_value(&mut c.kind, ConKind::Check, tr("Check"));
+                        ui.selectable_value(&mut c.kind, ConKind::Foreign, tr("Foreign key"));
                     });
                 let (check, fk) = (c.kind == ConKind::Check, c.kind == ConKind::Foreign);
                 let na = |ui: &mut egui::Ui| { ui.weak("—"); };
@@ -220,18 +223,18 @@ fn constraints(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, h
                 if check { ui.add_sized([200., 20.], field(&mut c.condition, 200., k).hint_text("SAL > 0")); } else { na(ui); }
                 if fk {
                     ui.add_sized([110., 20.], field(&mut c.ref_table, 110., k).hint_text("TABLE"));
-                    ui.add_sized([110., 20.], field(&mut c.ref_columns, 110., k).hint_text("(its key)"));
+                    ui.add_sized([110., 20.], field(&mut c.ref_columns, 110., k).hint_text(tr("(its key)")));
                     egui::ComboBox::from_id_salt(("on_delete", i)).width(90.)
-                        .selected_text(if c.on_delete.is_empty() { "No action" } else { c.on_delete.as_str() })
+                        .selected_text(if c.on_delete.is_empty() { tr("No action") } else { c.on_delete.as_str() })
                         .show_ui(ui, |ui| {
                             for (v, l) in [("", "No action"), ("CASCADE", "CASCADE"), ("SET NULL", "SET NULL")] {
-                                ui.selectable_value(&mut c.on_delete, v.to_string(), l);
+                                ui.selectable_value(&mut c.on_delete, v.to_string(), tr(l));
                             }
                         });
                 } else {
                     na(ui); na(ui); na(ui);
                 }
-                if ui.small_button("✖").on_hover_text("Remove the constraint (drops it on Apply)").clicked() { remove = Some(i); }
+                if ui.small_button("✖").on_hover_text(tr("Remove the constraint (drops it on Apply)")).clicked() { remove = Some(i); }
                 ui.end_row();
             }
         });
@@ -245,7 +248,8 @@ fn indexes(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, heigh
     let mut remove = None;
     egui::ScrollArea::both().id_salt("indexes").max_height(height).show(ui, |ui| {
         egui::Grid::new("indexes_grid").striped(true).num_columns(4).show(ui, |ui| {
-            for h in ["Name", "Unique", "Columns / expressions", ""] { ui.strong(h); }
+            for h in ["Name", "Unique", "Columns / expressions"] { ui.strong(tr(h)); }
+            ui.strong("");
             ui.end_row();
             for (i, x) in def.indexes.iter_mut().enumerate() {
                 let before = x.orig.as_deref().and_then(|n| orig?.indexes.iter().find(|o| o.orig.as_deref() == Some(n)));
@@ -253,7 +257,7 @@ fn indexes(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, heigh
                 ui.add_sized([180., 20.], field(&mut x.name, 180., k));
                 ui.checkbox(&mut x.unique, "");
                 ui.add_sized([320., 20.], field(&mut x.columns, 320., k).hint_text("A, B DESC, UPPER(C)"));
-                if ui.small_button("✖").on_hover_text("Remove the index (drops it on Apply)").clicked() { remove = Some(i); }
+                if ui.small_button("✖").on_hover_text(tr("Remove the index (drops it on Apply)")).clicked() { remove = Some(i); }
                 ui.end_row();
             }
         });
@@ -271,11 +275,11 @@ fn storage(ui: &mut egui::Ui, orig: Option<&StorageDef>, s: &mut StorageDef, tab
     let color = |a: &str, b: &str| diff(a, b).then_some(changed);
     egui::ScrollArea::both().id_salt("storage").max_height(height).show(ui, |ui| {
         egui::Grid::new("storage_grid").num_columns(4).spacing([12., 6.]).show(ui, |ui| {
-            ui.label("Table compression");
+            ui.label(tr("Table compression"));
             let ch = diff(&o.compression, &s.compression);
             choice(ui, "compression", &mut s.compression, &[("", "(default)"), ("NONE", "No compress"), ("BASIC", "Compress (basic)"),
                 ("ADVANCED", "Compress advanced (OLTP)")], ch);
-            ui.label("Parallel degree");
+            ui.label(tr("Parallel degree"));
             ui.horizontal(|ui| {
                 let numeric = !matches!(s.parallel.as_str(), "" | "NONE" | "DEFAULT");
                 let mut mode = if numeric { "DEGREE".to_string() } else { s.parallel.clone() };
@@ -291,16 +295,16 @@ fn storage(ui: &mut egui::Ui, orig: Option<&StorageDef>, s: &mut StorageDef, tab
             });
             ui.end_row();
 
-            ui.label("Tablespace");
+            ui.label(tr("Tablespace"));
             ui.horizontal(|ui| {
                 let k = color(&o.tablespace, &s.tablespace);
-                ui.add_sized([150., 20.], field(&mut s.tablespace, 150., k).hint_text("(default)"));
+                ui.add_sized([150., 20.], field(&mut s.tablespace, 150., k).hint_text(tr("(default)")));
                 ui.menu_button("▾", |ui| {
-                    if tablespaces.is_empty() { ui.weak("No tablespaces listed"); }
+                    if tablespaces.is_empty() { ui.weak(tr("No tablespaces listed")); }
                     for t in tablespaces { if ui.button(t).clicked() { s.tablespace = t.clone(); ui.close(); } }
                 });
             });
-            ui.label("Logging");
+            ui.label(tr("Logging"));
             let ch = diff(&o.logging, &s.logging);
             choice(ui, "logging", &mut s.logging, &[("", "(default)"), ("YES", "On"), ("NO", "Off")], ch);
             ui.end_row();
@@ -309,40 +313,40 @@ fn storage(ui: &mut egui::Ui, orig: Option<&StorageDef>, s: &mut StorageDef, tab
                 let k = color(ov, v);
                 ui.add_sized([80., 20.], field(v, 80., k));
             };
-            ui.label("Percent free");
+            ui.label(tr("Percent free"));
             num(ui, &mut s.pct_free, &o.pct_free);
-            ui.label("Percent used");
+            ui.label(tr("Percent used"));
             num(ui, &mut s.pct_used, &o.pct_used);
             ui.end_row();
-            ui.label("Initrans");
+            ui.label(tr("Initrans"));
             num(ui, &mut s.ini_trans, &o.ini_trans);
-            ui.label("Buffer mode");
+            ui.label(tr("Buffer mode"));
             let ch = diff(&o.buffer_pool, &s.buffer_pool);
             choice(ui, "buffer_pool", &mut s.buffer_pool, &[("", "(default)"), ("DEFAULT", "DEFAULT"), ("KEEP", "KEEP"), ("RECYCLE", "RECYCLE")], ch);
             ui.end_row();
-            ui.label("Freelists");
+            ui.label(tr("Freelists"));
             num(ui, &mut s.freelists, &o.freelists);
-            ui.label("Freelist groups");
+            ui.label(tr("Freelist groups"));
             num(ui, &mut s.freelist_groups, &o.freelist_groups);
             ui.end_row();
         });
 
         ui.add_space(6.);
         ui.separator();
-        ui.strong("Extents");
+        ui.strong(tr("Extents"));
         egui::Grid::new("extents_grid").num_columns(4).spacing([12., 6.]).show(ui, |ui| {
             let size_diff = |a: &str, b: &str| !new_table && !b.trim().is_empty() && size_bytes(a) != size_bytes(b);
-            ui.label("Initial extent");
+            ui.label(tr("Initial extent"));
             let k = size_diff(&o.initial, &s.initial).then_some(changed);
             size_field(ui, "initial", &mut s.initial, k);
-            ui.label("Next extent");
+            ui.label(tr("Next extent"));
             let k = size_diff(&o.next, &s.next).then_some(changed);
             size_field(ui, "next", &mut s.next, k);
             ui.end_row();
-            ui.label("Min extents");
+            ui.label(tr("Min extents"));
             let k = color(&o.min_extents, &s.min_extents);
             ui.add_sized([80., 20.], field(&mut s.min_extents, 80., k));
-            ui.label("Max extents");
+            ui.label(tr("Max extents"));
             ui.horizontal(|ui| {
                 let mut unlimited = s.max_extents.eq_ignore_ascii_case("UNLIMITED");
                 let k = color(&o.max_extents, &s.max_extents);
@@ -351,31 +355,31 @@ fn storage(ui: &mut egui::Ui, orig: Option<&StorageDef>, s: &mut StorageDef, tab
                 } else {
                     ui.add_sized([80., 20.], field(&mut s.max_extents, 80., k));
                 }
-                if ui.checkbox(&mut unlimited, "Unlimited").changed() {
+                if ui.checkbox(&mut unlimited, tr("Unlimited")).changed() {
                     s.max_extents = if unlimited { "UNLIMITED".into() } else { String::new() };
                 }
             });
             ui.end_row();
-            ui.label("Percent increase");
+            ui.label(tr("Percent increase"));
             let k = color(&o.pct_increase, &s.pct_increase);
             ui.add_sized([80., 20.], field(&mut s.pct_increase, 80., k));
             ui.end_row();
         });
         ui.add_space(6.);
-        ui.weak(if new_table {
+        ui.weak(tr(if new_table {
             "Empty fields use the database defaults."
         } else {
             "Empty fields are left as they are. Changing the tablespace, initial extent or min extents moves the table \
              (ALTER TABLE ... MOVE ... UPDATE INDEXES)."
-        });
+        }));
     });
 }
 
 /// A drop-down over `options` (value, label); highlighted when `changed`.
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut String, options: &[(&str, &str)], changed: bool) {
-    let label = options.iter().find(|o| o.0 == value.as_str()).map_or(value.as_str(), |o| o.1).to_string();
+    let label = options.iter().find(|o| o.0 == value.as_str()).map_or(value.as_str(), |o| tr(o.1)).to_string();
     let r = egui::ComboBox::from_id_salt(id).width(170.).selected_text(label).show_ui(ui, |ui| {
-        for (v, l) in options { ui.selectable_value(value, v.to_string(), *l); }
+        for (v, l) in options { ui.selectable_value(value, v.to_string(), tr(l)); }
     });
     if changed { r.response.highlight(); }
 }
@@ -388,9 +392,9 @@ fn size_field(ui: &mut egui::Ui, id: &str, value: &mut String, color: Option<Col
         _ => (v.clone(), if v.is_empty() { "K".to_string() } else { String::new() }),
     };
     ui.horizontal(|ui| {
-        ui.add_sized([80., 20.], field(&mut num, 80., color).hint_text("(default)"));
-        egui::ComboBox::from_id_salt(id).width(50.).selected_text(if unit.is_empty() { "bytes" } else { unit.as_str() }).show_ui(ui, |ui| {
-            for (u, l) in [("", "bytes"), ("K", "K"), ("M", "M"), ("G", "G")] { ui.selectable_value(&mut unit, u.to_string(), l); }
+        ui.add_sized([80., 20.], field(&mut num, 80., color).hint_text(tr("(default)")));
+        egui::ComboBox::from_id_salt(id).width(50.).selected_text(if unit.is_empty() { tr("bytes") } else { unit.as_str() }).show_ui(ui, |ui| {
+            for (u, l) in [("", "bytes"), ("K", "K"), ("M", "M"), ("G", "G")] { ui.selectable_value(&mut unit, u.to_string(), tr(l)); }
         });
     });
     *value = if num.trim().is_empty() { String::new() } else { format!("{}{unit}", num.trim()) };

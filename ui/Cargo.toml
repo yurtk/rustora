@@ -26,7 +26,7 @@ serde_json = "1"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Window", "Document", "HtmlCanvasElement", "Element", "Navigator", "Clipboard", "Blob", "Url", "HtmlAnchorElement"] }
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_UI_WindowsAndMessaging", "Win32_Globalization"] }
 
 [dev-dependencies]
 serde_json = "1"

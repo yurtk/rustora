@@ -127,6 +127,21 @@ pub fn quote_column(name: &str) -> String { format!("\"{}\"", name.replace('"', 
 /// shown (the session's NLS settings).
 pub fn literal(v: &str) -> String { format!("'{}'", v.replace('\'', "''")) }
 
+/// A SQL literal for a value of a result column, as the grid has it: dates and timestamps with an explicit format and
+/// numbers as numbers, so the comparison does not depend on the session's date format or decimal separator.
+pub fn typed_literal(v: &str, kind: crate::regional::ColKind) -> String {
+    use crate::regional::ColKind;
+    match kind {
+        ColKind::Number if !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit() || b".-+Ee".contains(&b))
+            && v.bytes().any(|b| b.is_ascii_digit()) => v.to_string(),
+        ColKind::Date => format!("TO_DATE({}, 'YYYY-MM-DD HH24:MI:SS')", literal(v)),
+        // with a time zone: "2026-11-20 14:05:09.250000 +02:00"
+        ColKind::Timestamp if v.matches(' ').count() >= 2 => format!("TO_TIMESTAMP_TZ({}, 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')", literal(v)),
+        ColKind::Timestamp => format!("TO_TIMESTAMP({}, 'YYYY-MM-DD HH24:MI:SS.FF')", literal(v)),
+        _ => literal(v),
+    }
+}
+
 /// One select-list item of a single-table query.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
@@ -236,6 +251,20 @@ pub fn single_table(sql: &str) -> Option<SingleTable> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn typed_literals() {
+        use crate::regional::ColKind;
+        assert_eq!(typed_literal("-1234.5", ColKind::Number), "-1234.5");
+        assert_eq!(typed_literal("1.5E+20", ColKind::Number), "1.5E+20");
+        assert_eq!(typed_literal("1; drop", ColKind::Number), "'1; drop'");
+        assert_eq!(typed_literal("2026-11-20 14:05:09", ColKind::Date), "TO_DATE('2026-11-20 14:05:09', 'YYYY-MM-DD HH24:MI:SS')");
+        assert_eq!(typed_literal("2026-11-20 14:05:09.25", ColKind::Timestamp),
+            "TO_TIMESTAMP('2026-11-20 14:05:09.25', 'YYYY-MM-DD HH24:MI:SS.FF')");
+        assert_eq!(typed_literal("2026-11-20 14:05:09.25 +02:00", ColKind::Timestamp),
+            "TO_TIMESTAMP_TZ('2026-11-20 14:05:09.25 +02:00', 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')");
+        assert_eq!(typed_literal("O'Neil", ColKind::Other), "'O''Neil'");
+    }
+
     #[test]
     fn view_checks() {
         let tmp = "RUSTORA_CHK_1";

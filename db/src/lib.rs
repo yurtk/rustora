@@ -21,7 +21,8 @@ pub fn objects(c: &Connection, r: &ObjReq) -> Result<Vec<String>> {
 }
 
 pub fn source(c: &Connection, r: &ObjReq) -> Result<SourceResp> {
-    let kind = r.kind.replace(' ', "_");
+    // scheduler objects: DBMS_SCHEDULER calls that create them
+    let kind = match r.kind.as_str() { "JOB" | "PROGRAM" | "SCHEDULE" | "CHAIN" => "PROCOBJ".to_string(), k => k.replace(' ', "_") };
     let text = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL(:1, :2) FROM dual", &[&kind, &r.name])?;
     Ok(SourceResp { text: text.trim().to_string() })
 }
@@ -155,6 +156,35 @@ fn edit_info(c: &Connection, sql: &str, columns: &[String]) -> Result<Option<Edi
     Ok(Some(EditInfo { table: q.table_sql, key, cols }))
 }
 
+/// The forms the grid's values are in (as the driver writes dates and numbers): text bound to DATE, TIMESTAMP and
+/// NUMBER columns is read in these.
+const RAW_NLS: [(&str, &str); 4] = [
+    ("NLS_DATE_FORMAT", "YYYY-MM-DD HH24:MI:SS"),
+    ("NLS_TIMESTAMP_FORMAT", "YYYY-MM-DD HH24:MI:SS.FF"),
+    ("NLS_TIMESTAMP_TZ_FORMAT", "YYYY-MM-DD HH24:MI:SS.FF TZH:TZM"),
+    ("NLS_NUMERIC_CHARACTERS", ".,"),
+];
+
+fn alter_session<'a>(params: impl IntoIterator<Item = (&'a str, &'a str)>) -> String {
+    let set: Vec<String> = params.into_iter().map(|(k, v)| format!("{k} = '{}'", v.replace('\'', "''"))).collect();
+    format!("ALTER SESSION SET {}", set.join(" "))
+}
+
+/// Runs `f` with the session reading text as dates and numbers in the grid's forms (RAW_NLS), then puts the
+/// session's own formats (from its language and territory) back.
+fn with_raw_nls<T>(c: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    let names: Vec<&str> = RAW_NLS.iter().map(|p| p.0).collect();
+    let before = c.query_as::<(String, String)>(
+        "SELECT parameter, value FROM nls_session_parameters WHERE parameter IN (:1, :2, :3, :4)",
+        &[&names[0], &names[1], &names[2], &names[3]])?.collect::<Result<Vec<_>, _>>()?;
+    c.execute(&alter_session(RAW_NLS), &[])?;
+    let r = f();
+    let restored = c.execute(&alter_session(before.iter().map(|(k, v)| (k.as_str(), v.as_str()))), &[]);
+    let r = r?;
+    restored?;
+    Ok(r)
+}
+
 /// Writes changes back: DELETEs, then one UPDATE per edited row, then INSERTs. Every DELETE and UPDATE must hit exactly
 /// one row, otherwise all of it is undone (to a savepoint, so other uncommitted work of a manual-commit session is kept).
 /// Committed in auto-commit mode.
@@ -165,7 +195,8 @@ pub fn save(c: &Connection, r: &SaveReq) -> Result<String> {
     } else {
         Ok(format!("\"{n}\""))
     };
-    let res = (|| -> Result<()> {
+    // the values come as the grid has them (2026-11-20 14:05:09, 1234.5), whatever the session's language and territory
+    let res = with_raw_nls(c, || -> Result<()> {
         for (n, key) in r.deletes.iter().enumerate() {
             let cond = r.key_cols.iter().enumerate().map(|(i, k)| Ok(format!("{} = :{}", ident(k)?, i + 1)))
                 .collect::<Result<Vec<_>>>()?;
@@ -205,7 +236,7 @@ pub fn save(c: &Connection, r: &SaveReq) -> Result<String> {
             c.execute(&sql, &params).map_err(|e| anyhow::anyhow!("new row {}: {e}", n + 1))?;
         }
         Ok(())
-    })();
+    });
     let done = save_summary(r);
     match res {
         Ok(()) if r.autocommit => { c.commit()?; Ok(done) }
@@ -437,6 +468,18 @@ fn obj_name(l: &str) -> Option<String> {
     Some(n.split('(').next()?.rsplit('.').next()?.trim_matches('"').to_uppercase())
 }
 
+/// What a column holds, for the grid's regional formats.
+fn col_kind(t: &oracle::sql_type::OracleType) -> common::regional::ColKind {
+    use common::regional::ColKind;
+    use oracle::sql_type::OracleType as T;
+    match t {
+        T::Number(..) | T::Float(_) | T::BinaryFloat | T::BinaryDouble | T::Int64 | T::UInt64 => ColKind::Number,
+        T::Date => ColKind::Date,
+        T::Timestamp(_) | T::TimestampTZ(_) | T::TimestampLTZ(_) => ColKind::Timestamp,
+        _ => ColKind::Other,
+    }
+}
+
 /// An open query whose remaining rows can be fetched page by page.
 pub struct Cursor {
     rs: oracle::ResultSet<'static, oracle::Row>,
@@ -493,11 +536,12 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
         let filtered = (!filter.trim().is_empty() || !order.trim().is_empty()).then(|| common::sql::shaped(t, filter, order));
         let rs = c.query(filtered.as_deref().unwrap_or_else(|| t.trim_end_matches(';')), &[])?;
         let columns: Vec<String> = rs.column_info().iter().map(|ci| ci.name().to_string()).collect();
+        let types = rs.column_info().iter().map(|ci| col_kind(ci.oracle_type())).collect();
         let mut cur = Cursor { rs, columns: columns.len(), next: None };
         let (rows, more) = cur.fetch(page.max(1))?;
         // A failed dictionary lookup only makes the result read-only.
         let edit = edit_info(c, t, &columns).ok().flatten();
-        return Ok((RunResp::Rows { columns, rows, edit, more }, more.then_some(cur)));
+        return Ok((RunResp::Rows { columns, rows, edit, more, types }, more.then_some(cur)));
     }
     let head: String = l.chars().take(60).collect();
     // (a view whose name or columns contain one of those words is still a view)

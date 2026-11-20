@@ -20,7 +20,7 @@ const EXTENSIONS: &[&str] = &["sql", "pks", "pkb", "prc", "fnc", "trg", "vw", "t
 /// Other encodings are refused: opening them lossily would corrupt the file when it is saved again.
 pub fn decode(bytes: &[u8]) -> Result<(String, bool), String> {
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-    let text = std::str::from_utf8(bytes).map_err(|e| format!(
+    let text = std::str::from_utf8(bytes).map_err(|e| crate::i18n::trf!(
         "The file is not UTF-8 text (invalid byte at position {}). Convert it to UTF-8 first, so that it is not corrupted when saved.",
         e.valid_up_to()))?;
     let crlf = text.contains("\r\n");
@@ -99,7 +99,7 @@ mod imp {
     }
 
     fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
-        let err = |e: JsValue| format!("The browser refused the download: {e:?}");
+        let err = |e: JsValue| crate::i18n::trf!("The browser refused the download: {}", format!("{e:?}"));
         let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
         let blob = web_sys::Blob::new_with_u8_array_sequence(&parts).map_err(err)?;
         let url = web_sys::Url::create_object_url_with_blob(&blob).map_err(err)?;
