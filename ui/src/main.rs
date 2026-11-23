@@ -10,7 +10,6 @@ mod debugger;
 mod files;
 mod format;
 mod i18n;
-mod i18n_table;
 mod secrets;
 mod settings;
 mod source_search;

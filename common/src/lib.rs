@@ -60,6 +60,25 @@ pub struct FetchResp { pub rows: Vec<Vec<Option<String>>>, pub more: bool }
 /// result tab `cursor`. The result keeps its BLOBs readable until it is run again or closed.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 pub struct LobReq { pub cursor: u64, pub row: usize, pub col: usize, pub offset: u64, pub len: usize }
+/// Write a new value to a BLOB cell of a result (its row identified by `key`: the table's key columns or ROWID, with
+/// their values as the grid has them), and keep the new value readable for the cell.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LobWriteReq {
+    pub cursor: u64,
+    pub row: usize,
+    pub col: usize,
+    pub table: String,
+    pub column: String,
+    pub key: Vec<(String, Option<String>)>,
+    #[serde(with = "base64")]
+    pub data: Vec<u8>,
+    /// Commit the change (auto-commit mode); otherwise it joins the open transaction.
+    pub autocommit: bool,
+}
+/// A BLOB written: its new size, and whether the session has a transaction open.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+pub struct LobWritten { pub size: u64, pub open_tx: bool }
+
 /// A part of a BLOB and the BLOB's whole size in bytes.
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct LobChunk { pub size: u64, #[serde(with = "base64")] pub data: Vec<u8> }

@@ -1,7 +1,7 @@
 //! The BLOB viewer: a window with one BLOB cell of a result, read from the database in parts, shown as hex, as text
 //! or as an image, and saved to a file.
 use crate::i18n::{tr, trf};
-use common::{LobChunk, LobReq};
+use common::{LobChunk, LobReq, LobWriteReq, LobWritten};
 use eframe::egui::{self, RichText};
 
 /// Bytes read per request.
@@ -33,6 +33,8 @@ pub fn kind(data: &[u8]) -> Kind {
     if starts(b"PK\x03\x04") { return k("ZIP archive (also .docx, .xlsx, .odt…)", "zip", false); }
     if starts(b"\x1f\x8b") { return k("gzip data", "gz", false); }
     if starts(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") { return k("Office document (.doc, .xls, .msg)", "bin", false); }
+    // UTF-16 with a byte order mark (its ASCII has zero bytes, so it is checked before the control characters)
+    if starts(b"\xff\xfe") || starts(b"\xfe\xff") { return Kind { name: "Text (UTF-16)", ext: "txt", image: false, text: true }; }
     if data.is_empty() { return Kind { name: "Empty", ext: "bin", image: false, text: false }; }
     let head = &data[..data.len().min(64 << 10)];
     let utf8 = match std::str::from_utf8(head) {
@@ -40,7 +42,8 @@ pub fn kind(data: &[u8]) -> Kind {
         // cut in the middle of a character by the sample's end
         Err(e) => e.error_len().is_none() && e.valid_up_to() + 4 > head.len(),
     };
-    if utf8 && !head.iter().any(|&b| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r' | 0x0c)) {
+    let control = head.iter().any(|&b| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r' | 0x0c));
+    if utf8 && !control {
         let t = String::from_utf8_lossy(head);
         let t = t.trim_start_matches('\u{feff}').trim_start();
         let (name, ext) = if t.starts_with("<?xml") { ("XML text", "xml") }
@@ -48,7 +51,102 @@ pub fn kind(data: &[u8]) -> Kind {
             else { ("Text (UTF-8)", "txt") };
         return Kind { name, ext, image: false, text: true };
     }
+    // (which 8-bit encoding: see `Encoding::guess`)
+    if !control { return Kind { name: "Text (8-bit)", ext: "txt", image: false, text: true }; }
     k("Binary data", "bin", false)
+}
+
+/// A text encoding the Text view reads and writes (an index into `ENCODINGS`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Encoding(usize);
+
+/// The encodings: name, what they are for, and the decoder. (Windows-1252 also reads ISO-8859-1, as browsers do.)
+fn encodings() -> [(&'static str, &'static str, &'static encoding_rs::Encoding); 20] {
+    use encoding_rs::*;
+    [
+        ("UTF-8", "", UTF_8),
+        ("UTF-16 LE", "", UTF_16LE),
+        ("UTF-16 BE", "", UTF_16BE),
+        ("Windows-1250", "Central European", WINDOWS_1250),
+        ("Windows-1251", "Cyrillic", WINDOWS_1251),
+        ("Windows-1252", "Western European, also ISO-8859-1", WINDOWS_1252),
+        ("Windows-1253", "Greek", WINDOWS_1253),
+        ("Windows-1254", "Turkish", WINDOWS_1254),
+        ("Windows-1257", "Baltic", WINDOWS_1257),
+        ("ISO-8859-2", "Central European", ISO_8859_2),
+        ("ISO-8859-4", "Baltic", ISO_8859_4),
+        ("ISO-8859-5", "Cyrillic", ISO_8859_5),
+        ("ISO-8859-7", "Greek", ISO_8859_7),
+        ("ISO-8859-13", "Baltic", ISO_8859_13),
+        ("ISO-8859-15", "Western European", ISO_8859_15),
+        ("ISO-8859-16", "South-Eastern European", ISO_8859_16),
+        ("KOI8-U", "Ukrainian", KOI8_U),
+        ("KOI8-R", "Cyrillic", KOI8_R),
+        ("IBM866", "Cyrillic (DOS)", IBM866),
+        ("Mac Roman", "Western European (Mac)", MACINTOSH),
+    ]
+}
+
+impl Encoding {
+    pub const UTF8: Encoding = Encoding(0);
+
+    pub fn all() -> impl Iterator<Item = Encoding> { (0..encodings().len()).map(Encoding) }
+
+    fn named(name: &str) -> Encoding { Encoding::from_name(name).unwrap_or(Encoding::UTF8) }
+
+    /// The encoding with this name ("Windows-1251"), as the settings keep it.
+    pub fn from_name(name: &str) -> Option<Encoding> { encodings().iter().position(|e| e.0 == name).map(Encoding) }
+
+    pub fn name(self) -> &'static str { encodings()[self.0].0 }
+
+    /// The name and what it is for: "Windows-1250 — Central European".
+    pub fn label(self) -> String {
+        let (name, region, _) = encodings()[self.0];
+        if region.is_empty() { name.to_string() } else { format!("{name} — {}", tr(region)) }
+    }
+
+    /// The one the content most likely is in: UTF-16 with a byte order mark, UTF-8 when it is valid UTF-8, and
+    /// otherwise `default` (the one chosen in Settings) or, without one, Windows-1251 for Cyrillic text and
+    /// Windows-1252 for the rest.
+    pub fn guess(data: &[u8], default: Option<Encoding>) -> Encoding {
+        match kind(data).name {
+            "Text (UTF-16)" if data.starts_with(b"\xfe\xff") => Encoding::named("UTF-16 BE"),
+            "Text (UTF-16)" => Encoding::named("UTF-16 LE"),
+            "Text (8-bit)" | "Binary data" => default.unwrap_or_else(|| {
+                let head = &data[..data.len().min(64 << 10)];
+                Encoding::named(if looks_1251(head) { "Windows-1251" } else { "Windows-1252" })
+            }),
+            _ => Encoding::UTF8,
+        }
+    }
+
+    pub fn decode(self, data: &[u8]) -> String {
+        // (a byte order mark stays in the text, so that writing it back keeps it)
+        encodings()[self.0].2.decode_without_bom_handling(data).0.into_owned()
+    }
+
+    /// The text's bytes in this encoding; an error names the first character it has no code for.
+    pub fn encode(self, text: &str) -> Result<Vec<u8>, String> {
+        let (name, _, enc) = encodings()[self.0];
+        // (encoding_rs writes UTF-16 as UTF-8, as the web standard has it)
+        if enc == encoding_rs::UTF_16LE { return Ok(text.encode_utf16().flat_map(u16::to_le_bytes).collect()); }
+        if enc == encoding_rs::UTF_16BE { return Ok(text.encode_utf16().flat_map(u16::to_be_bytes).collect()); }
+        let (bytes, _, unmappable) = enc.encode(text);
+        if !unmappable { return Ok(bytes.into_owned()); }
+        let bad = text.chars().find(|c| enc.encode(c.encode_utf8(&mut [0; 4])).2).unwrap_or('?');
+        Err(trf!("{} has no code for the character “{}” (U+{})", name, bad, format!("{:04X}", bad as u32)))
+    }
+}
+
+/// Whether text that is not UTF-8 reads as Windows-1251: most of its bytes above 0x7F are Cyrillic letters, and
+/// they are most of its letters (in Latin-alphabet languages, accented letters are a minority).
+fn looks_1251(head: &[u8]) -> bool {
+    if head.contains(&0x98) { return false; }
+    let high = head.iter().filter(|&&b| b >= 0x80).count();
+    let cyrillic = head.iter().filter(|&&b| b >= 0xc0
+        || matches!(b, 0xa1 | 0xa2 | 0xa5 | 0xa8 | 0xaa | 0xaf | 0xb2 | 0xb3 | 0xb4 | 0xb8 | 0xba | 0xbf)).count();
+    let latin = head.iter().filter(|b| b.is_ascii_alphabetic()).count();
+    high > 0 && cyrillic * 10 >= high * 7 && cyrillic * 10 >= (cyrillic + latin) * 6
 }
 
 /// A size in bytes as people read it: "512 bytes", "12.1 KB", "3.4 MB".
@@ -74,18 +172,65 @@ pub struct BlobView {
     error: Option<String>,
     /// None until the first part shows what the content is.
     mode: Option<Mode>,
+    /// The Text view's encoding; None until the first part shows it.
+    encoding: Option<Encoding>,
     /// Read all of it, then hand it over to be saved.
     save: bool,
     text: Option<String>,
     image: Option<Result<(egui::TextureHandle, [usize; 2]), String>>,
+    /// Where an edited text is written: the table, the column and the row's key; or why it cannot be.
+    target: Result<Target, &'static str>,
+    /// The text being edited (with \n line breaks; `crlf`: written back with \r\n).
+    edit: Option<String>,
+    crlf: bool,
+    focus_edit: bool,
+    /// The encoding for texts that are not UTF-8 (Settings), and one Make default chose, to be saved.
+    default_enc: Option<Encoding>,
+    new_default: Option<Encoding>,
+    /// The bytes to write, until they are handed over; then `writing` until written.
+    write: Option<Vec<u8>>,
+    writing: Option<Vec<u8>>,
+    /// The outcome of the last write, or an encoding error.
+    note: Option<Result<String, String>>,
     /// Set when the window is closed.
     pub closed: bool,
 }
 
+/// The table, column and key (columns and values) a BLOB cell is written to.
+pub type Target = (String, String, Vec<(String, Option<String>)>);
+
 impl BlobView {
-    pub fn new(cursor: u64, row: usize, col: usize, column: String, size: u64) -> Self {
-        Self { cursor, row, col, column, size, data: vec![], busy: false, error: None, mode: None, save: false, text: None,
-            image: None, closed: false }
+    pub fn new(cursor: u64, row: usize, col: usize, column: String, size: u64, target: Result<Target, &'static str>,
+        default_enc: Option<Encoding>) -> Self {
+        Self { cursor, row, col, column, size, data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None,
+            image: None, target, edit: None, crlf: false, focus_edit: false, default_enc, new_default: None, write: None, writing: None, note: None, closed: false }
+    }
+
+    /// The encoding Make default chose, to be kept in the settings.
+    pub fn take_default(&mut self) -> Option<Encoding> { self.new_default.take() }
+
+    /// The edited text to write, once Apply has encoded it.
+    pub fn take_write(&mut self, autocommit: bool) -> Option<LobWriteReq> {
+        let data = self.write.take()?;
+        let (table, column, key) = self.target.clone().ok()?;
+        self.writing = Some(data.clone());
+        Some(LobWriteReq { cursor: self.cursor, row: self.row, col: self.col, table, column, key, data, autocommit })
+    }
+
+    /// The edited text has been written (or not).
+    pub fn written(&mut self, r: Result<LobWritten, String>) {
+        let data = self.writing.take().unwrap_or_default();
+        match r {
+            Ok(w) => {
+                self.size = w.size;
+                self.data = data;
+                self.text = None;
+                self.image = None;
+                self.edit = None;
+                self.note = Some(Ok(tr(if w.open_tx { "Written to the table, not committed" } else { "Written to the table" }).to_string()));
+            }
+            Err(e) => self.note = Some(Err(e)),
+        }
     }
 
     /// Whether all of the BLOB has been read.
@@ -184,16 +329,95 @@ impl BlobView {
         });
     }
 
+    /// Why the text cannot be edited now, if it cannot.
+    fn edit_blocker(&self) -> Option<String> {
+        if let Err(why) = &self.target { return Some(tr(why).to_string()); }
+        if self.size > TEXT_CAP as u64 { return Some(trf!("Only values up to {} are edited here", size_text(TEXT_CAP as u64))); }
+        if !self.complete() || self.error.is_some() { return Some(tr("Reading…").to_string()); }
+        None
+    }
+
     fn text(&mut self, ui: &mut egui::Ui) {
+        let enc = *self.encoding.get_or_insert_with(|| Encoding::guess(&self.data, self.default_enc));
+        let editing = self.edit.is_some();
+        ui.horizontal(|ui| {
+            ui.label(tr("Encoding"));
+            let r = egui::ComboBox::from_id_salt("blob_encoding").selected_text(enc.label()).height(400.).show_ui(ui, |ui| {
+                for e in Encoding::all() {
+                    if ui.selectable_label(e == enc, e.label()).clicked() && e != enc {
+                        self.encoding = Some(e);
+                        self.text = None;
+                    }
+                }
+            }).response;
+            if editing { r.on_hover_text(tr("Apply writes the text in this encoding")); }
+            if self.default_enc != Some(enc) && ui.small_button(tr("Make default"))
+                .on_hover_text(tr("Open texts that are not UTF-8 in this encoding from now on (also in Settings)")).clicked() {
+                self.default_enc = Some(enc);
+                self.new_default = Some(enc);
+            }
+            ui.separator();
+            if editing {
+                let writing = self.write.is_some() || self.writing.is_some();
+                if ui.add_enabled(!writing, egui::Button::new(tr("Apply"))).on_hover_text(tr("Write the edited text to the table")).clicked() {
+                    let buf = self.edit.as_deref().unwrap_or_default();
+                    let text = if self.crlf { buf.replace('\n', "\r\n") } else { buf.to_string() };
+                    match enc.encode(&text) {
+                        Ok(b) => { self.write = Some(b); self.note = None; }
+                        Err(e) => self.note = Some(Err(e)),
+                    }
+                }
+                if ui.add_enabled(!writing, egui::Button::new(tr("Discard"))).on_hover_text(tr("Discard the changes")).clicked() {
+                    self.edit = None;
+                    self.note = None;
+                }
+                if writing { ui.spinner(); }
+            } else {
+                let why = self.edit_blocker();
+                let r = ui.add_enabled(why.is_none(), egui::Button::new(tr("Edit")));
+                let r = match &why { Some(w) => r.on_disabled_hover_text(w.as_str()), None => r.on_hover_text(tr("Change the text and write it back to the table")) };
+                if r.clicked() {
+                    let t = enc.decode(&self.data);
+                    // edited with plain line breaks; written back with the ones it had
+                    self.crlf = t.contains("\r\n");
+                    self.edit = Some(if self.crlf { t.replace("\r\n", "\n") } else { t });
+                    self.note = None;
+                    self.focus_edit = true;
+                }
+            }
+        });
+        match &self.note {
+            Some(Ok(m)) => { ui.label(m.as_str()); }
+            Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(e)); }
+            None => {}
+        }
+        // (the same field shows the text and edits it; it moves by pages with PageUp / PageDown)
+        let id = egui::Id::unique("blob_text");
+        let keys = if ui.ctx().memory(|m| m.has_focus(id)) { ui.ctx().input_mut(crate::app::page_keys) } else { (0, false) };
+        let row_h = ui.fonts_mut(|f| f.row_height(&egui::TextStyle::Monospace.resolve(ui.style())));
+        if let Some(buf) = &mut self.edit {
+            let focus = std::mem::take(&mut self.focus_edit);
+            let view_h = ui.available_height();
+            egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
+                // the whole area takes clicks, however short the text
+                let o = egui::TextEdit::multiline(buf).code_editor().id(id).min_size(ui.available_size()).show(ui);
+                if focus { o.response.request_focus(); }
+                crate::app::page_cursor(ui, id, &o, keys, view_h, row_h);
+            });
+            return;
+        }
+        let enc = self.encoding.unwrap_or(enc);
         let data = &self.data;
         let text = self.text.get_or_insert_with(|| {
-            let mut t = String::from_utf8_lossy(&data[..data.len().min(TEXT_CAP)]).into_owned();
+            let mut t = enc.decode(&data[..data.len().min(TEXT_CAP)]);
             if data.len() > TEXT_CAP { t += &format!("\n\n{}", tr("[the rest is not shown]")); }
             t
         });
         if self.data.len() > TEXT_CAP { ui.weak(trf!("The first {} as text.", size_text(TEXT_CAP as u64))); }
+        let view_h = ui.available_height();
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-            ui.add(egui::TextEdit::multiline(&mut text.as_str()).code_editor().desired_width(f32::INFINITY));
+            let o = egui::TextEdit::multiline(&mut text.as_str()).code_editor().id(id).min_size(ui.available_size()).show(ui);
+            crate::app::page_cursor(ui, id, &o, keys, view_h, row_h);
         });
     }
 
@@ -256,6 +480,52 @@ mod tests {
     }
 
     #[test]
+    fn windows_1251() {
+        // "Звіт: їжак, ґанок, Єва № 5" in Windows-1251
+        let b = b"\xc7\xe2\xb3\xf2: \xbf\xe6\xe0\xea, \xb4\xe0\xed\xee\xea, \xaa\xe2\xe0 \xb9 5";
+        let cp1251 = Encoding::named("Windows-1251");
+        assert_eq!(cp1251.decode(b), "Звіт: їжак, ґанок, Єва № 5");
+        assert_eq!(cp1251.encode("Звіт: їжак, ґанок, Єва № 5").unwrap(), b);
+        assert_eq!(kind(b).name, "Text (8-bit)");
+        assert_eq!(Encoding::guess(b, None), cp1251);
+        assert_eq!(Encoding::guess("Звіт".as_bytes(), None), Encoding::UTF8);
+        // a default encoding is used for 8-bit text, not for UTF-8 or text with a byte order mark
+        let koi8 = Encoding::named("KOI8-U");
+        assert_eq!(Encoding::guess(b, Some(koi8)), koi8);
+        assert_eq!(Encoding::guess("Звіт".as_bytes(), Some(koi8)), Encoding::UTF8);
+        assert_eq!(Encoding::guess(b"\xff\xfeO\x00", Some(koi8)), Encoding::named("UTF-16 LE"));
+        assert_eq!((Encoding::from_name("KOI8-U"), Encoding::from_name("nope")), (Some(koi8), None));
+        assert_eq!(koi8.name(), "KOI8-U");
+        // binary with high bytes is not taken for text
+        assert_eq!(kind(&[0x80, 0x85, 0x90, 0x99, 0xc0, 0x00]).name, "Binary data");
+    }
+
+    #[test]
+    fn european_encodings() {
+        let cz = "Žluťoučký kůň úpěl ďábelské ódy";
+        let cp1250 = Encoding::named("Windows-1250");
+        let bytes = cp1250.encode(cz).unwrap();
+        assert_eq!(bytes.len(), cz.chars().count());
+        assert_eq!(cp1250.decode(&bytes), cz);
+        assert_eq!(Encoding::guess(&bytes, None), Encoding::named("Windows-1252"), "8-bit text: Western European first");
+        assert_eq!(Encoding::guess(&bytes, Some(cp1250)), cp1250);
+        // Cyrillic with some Latin words is still Windows-1251
+        let mixed = Encoding::named("Windows-1251").encode("Таблиця EMP: зарплата SAL у гривнях").unwrap();
+        assert_eq!(Encoding::guess(&mixed, None), Encoding::named("Windows-1251"));
+        let de = Encoding::named("ISO-8859-15");
+        assert_eq!(de.decode(&de.encode("Grüße, 10 €").unwrap()), "Grüße, 10 €");
+        // UTF-16 with its byte order mark
+        let le = Encoding::named("UTF-16 LE");
+        let b = le.encode("\u{feff}Ok").unwrap();
+        assert_eq!(b, b"\xff\xfeO\x00k\x00");
+        assert_eq!((Encoding::guess(&b, None), le.decode(&b).as_str()), (le, "\u{feff}Ok"));
+        // a character the encoding has no code for
+        let e = Encoding::named("Windows-1252").encode("Привіт").unwrap_err();
+        assert!(e.contains("“П”") && e.contains("U+041F"), "{e}");
+        assert_eq!(Encoding::all().count(), 20);
+    }
+
+    #[test]
     fn hex_lines() {
         let d: Vec<u8> = (0x41..0x53).collect();
         assert_eq!(hex_line(&d, 0), "00000000  41 42 43 44 45 46 47 48  49 4A 4B 4C 4D 4E 4F 50  ABCDEFGHIJKLMNOP");
@@ -264,7 +534,7 @@ mod tests {
 
     #[test]
     fn reads_in_parts_up_to_the_cap() {
-        let mut v = BlobView::new(7, 2, 1, "PHOTO".into(), VIEW_CAP + 10);
+        let mut v = BlobView::new(7, 2, 1, "PHOTO".into(), VIEW_CAP + 10, Err("read-only"), None);
         let r = v.next_read().unwrap();
         assert_eq!((r.cursor, r.row, r.col, r.offset, r.len), (7, 2, 1, 0, CHUNK));
         assert!(v.next_read().is_none(), "one request at a time");

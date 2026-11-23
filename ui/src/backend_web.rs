@@ -49,6 +49,9 @@ impl Backend {
     }
     pub fn end_tx(&self, commit: bool, cb: impl FnOnce(Result<bool, String>) + Send + 'static) { self.post("/api/end_tx", &commit, cb) }
     pub fn fetch(&self, r: FetchReq, cb: impl FnOnce(Result<FetchResp, String>) + Send + 'static) { self.post("/api/fetch", &r, cb) }
+    pub fn lob_write(&self, r: LobWriteReq, cb: impl FnOnce(Result<LobWritten, String>) + Send + 'static) {
+        self.post("/api/lob_write", &r, cb)
+    }
     pub fn lob(&self, r: LobReq, cb: impl FnOnce(Result<LobChunk, String>) + Send + 'static) { self.post("/api/lob", &r, cb) }
     /// Interrupts the statement or fetch running on the session's connection.
     pub fn cancel(&self) { self.post("/api/cancel", &(), |_: Result<(), String>| {}) }

@@ -112,6 +112,17 @@ impl Backend {
             Ok(FetchResp { rows, more })
         }, cb);
     }
+    /// Writes a new value to a BLOB cell of a result's table.
+    pub fn lob_write(&self, r: LobWriteReq, cb: impl FnOnce(Result<LobWritten, String>) + Send + 'static) {
+        let me = self.clone();
+        spawn(move || {
+            let c = me.get()?;
+            let mut cursors = me.cursors.lock().unwrap();
+            let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
+            let size = cur.write_lob(&c, &r)?;
+            Ok(LobWritten { size, open_tx: db::open_tx(&c)? })
+        }, cb);
+    }
     /// Reads part of a BLOB cell of a result.
     pub fn lob(&self, r: LobReq, cb: impl FnOnce(Result<LobChunk, String>) + Send + 'static) {
         let me = self.clone();

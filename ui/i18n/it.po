@@ -1,0 +1,1933 @@
+# Italian translation of RustOra. How to translate: README.md beside this file.
+msgid ""
+msgstr ""
+"Project-Id-Version: RustOra\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: ui/src/app.rs
+msgid "{} row(s)"
+msgstr "{} riga/e"
+
+#: ui/src/app.rs
+msgid ", more available"
+msgstr ", altre disponibili"
+
+#: ui/src/app.rs
+msgid " · editable, rows identified by {}"
+msgstr " · modificabile, righe identificate da {}"
+
+#. a duration in seconds: "0.42 s"
+#: ui/src/app.rs
+msgid "{} s"
+msgstr "{} s"
+
+#. a duration in minutes and seconds: "2 min 05 s"
+#: ui/src/app.rs
+msgid "{} min {} s"
+msgstr "{} min {} s"
+
+#: ui/src/app.rs
+msgid "unapplied table changes"
+msgstr "modifiche alla tabella non applicate"
+
+#: ui/src/app.rs
+msgid "an edited test script"
+msgstr "uno script di test modificato"
+
+#: ui/src/app.rs
+msgid "a running debug session"
+msgstr "una sessione di debug in corso"
+
+#: ui/src/app.rs
+msgid "an edited view definition"
+msgstr "una definizione di vista modificata"
+
+#: ui/src/app.rs
+msgid "{} unsaved grid change(s)"
+msgstr "{} modifiche non salvate nella griglia"
+
+#: ui/src/app.rs
+msgid "typed SQL"
+msgstr "SQL digitato"
+
+#: ui/src/app.rs
+msgid "Find"
+msgstr "Trova"
+
+#: ui/src/app.rs
+msgid "No results"
+msgstr "Nessun risultato"
+
+#. position: "3 of 12" (search results)
+#: ui/src/app.rs
+msgid "{} of {}"
+msgstr "{} di {}"
+
+#: ui/src/app.rs
+msgid "{} found"
+msgstr "{} trovati"
+
+#: ui/src/app.rs
+msgid "Previous (Shift+Enter, Shift+F3)"
+msgstr "Precedente (Maiusc+Invio, Maiusc+F3)"
+
+#: ui/src/app.rs
+msgid "Next (Enter, F3)"
+msgstr "Successivo (Invio, F3)"
+
+#: ui/src/app.rs ui/src/source_search.rs
+msgid "Match case"
+msgstr "Maiuscole/minuscole"
+
+#: ui/src/app.rs
+msgid "Replace…"
+msgstr "Sostituisci…"
+
+#: ui/src/app.rs
+msgid "Close (Esc)"
+msgstr "Chiudi (Esc)"
+
+#: ui/src/app.rs
+msgid "Replace with"
+msgstr "Sostituisci con"
+
+#: ui/src/app.rs
+msgid "Replace"
+msgstr "Sostituisci"
+
+#: ui/src/app.rs
+msgid "Replace this match and find the next"
+msgstr "Sostituisci questa occorrenza e trova la successiva"
+
+#: ui/src/app.rs
+msgid "Replace all"
+msgstr "Sostituisci tutto"
+
+#: ui/src/app.rs
+msgid "{} replaced"
+msgstr "{} sostituiti"
+
+#: ui/src/app.rs
+msgid "Not connected"
+msgstr "Non connesso"
+
+#: ui/src/app.rs
+msgid "Search in source"
+msgstr "Cerca nel sorgente"
+
+#: ui/src/app.rs
+msgid "Language and territory not set: \"{}\" / \"{}\" are not valid names"
+msgstr "Lingua e territorio non impostati: «{}» / «{}» non sono nomi validi"
+
+#: ui/src/app.rs
+msgid "BLOB texts that are not UTF-8 now open as {}"
+msgstr "I testi BLOB che non sono UTF-8 ora si aprono come {}"
+
+#: ui/src/app.rs ui/src/debugger.rs
+msgid "Running…"
+msgstr "In esecuzione…"
+
+#: ui/src/app.rs
+msgid "Connected"
+msgstr "Connesso"
+
+#: ui/src/app.rs
+msgid "Connected; the password could not be saved: {}"
+msgstr "Connesso; impossibile salvare la password: {}"
+
+#: ui/src/app.rs
+msgid "Opened {}"
+msgstr "Aperto {}"
+
+#: ui/src/app.rs
+msgid "Saved {}"
+msgstr "Salvato {}"
+
+#: ui/src/app.rs
+msgid "Cancelled"
+msgstr "Annullato"
+
+#: ui/src/app.rs
+msgid "Job {} dropped"
+msgstr "Job {} eliminato"
+
+#: ui/src/app.rs
+msgid "Not applied, the view would have errors: {}"
+msgstr "Non applicato, la vista avrebbe errori: {}"
+
+#: ui/src/app.rs
+msgid "Opened {} {}"
+msgstr "Aperto {} {}"
+
+#: ui/src/app.rs
+msgid " · took {}"
+msgstr " · durata {}"
+
+#: ui/src/app.rs
+msgid "Fetch cancelled"
+msgstr "Recupero annullato"
+
+#: ui/src/app.rs
+msgid " (Fetch all stops at {})"
+msgstr " («Recupera tutto» si ferma a {})"
+
+#: ui/src/app.rs
+msgid " · fetch took {}"
+msgstr " · recupero: {}"
+
+#: ui/src/app.rs
+msgid "The statements before it were applied (DDL commits at once); Reload shows the current structure."
+msgstr "Le istruzioni precedenti sono state applicate (il DDL fa commit subito); «Ricarica» mostra la struttura attuale."
+
+#: ui/src/app.rs
+msgid "Language and territory not read: {}"
+msgstr "Lingua e territorio non letti: {}"
+
+#: ui/src/app.rs
+msgid "Session language {} / territory {}"
+msgstr "Lingua di sessione {} / territorio {}"
+
+#: ui/src/app.rs
+msgid "Language and territory not set: {}"
+msgstr "Lingua e territorio non impostati: {}"
+
+#: ui/src/app.rs
+msgid "About"
+msgstr "Informazioni"
+
+#: ui/src/app.rs
+msgid "Version and licence"
+msgstr "Versione e licenza"
+
+#: ui/src/app.rs ui/src/settings.rs
+msgid "Settings"
+msgstr "Impostazioni"
+
+#: ui/src/app.rs
+msgid "Interface language, rows to fetch and regional formats of the data grid"
+msgstr "Lingua dell'interfaccia, righe da recuperare e formati regionali della griglia"
+
+#: ui/src/app.rs
+msgid "Auto-commit"
+msgstr "Commit automatico"
+
+#: ui/src/app.rs
+msgid "Commit after every statement and grid save"
+msgstr "Commit dopo ogni istruzione e ogni salvataggio della griglia"
+
+#: ui/src/app.rs
+msgid "Manual commit"
+msgstr "Commit manuale"
+
+#: ui/src/app.rs
+msgid "Changes stay uncommitted until Commit (F10) or Rollback (Shift+F10)"
+msgstr "Le modifiche restano senza commit fino a Commit (F10) o Rollback (Maiusc+F10)"
+
+#: ui/src/app.rs
+msgid "Rollback"
+msgstr "Rollback"
+
+#: ui/src/app.rs
+msgid "Commit"
+msgstr "Commit"
+
+#: ui/src/app.rs
+msgid "● Transaction open"
+msgstr "● Transazione aperta"
+
+#: ui/src/app.rs
+msgid "Uncommitted changes or row locks in this session"
+msgstr "Modifiche senza commit o lock di riga in questa sessione"
+
+#: ui/src/app.rs
+msgid "Close RustOra?"
+msgstr "Chiudere RustOra?"
+
+#: ui/src/app.rs
+msgid "Closing will lose the unsaved work in these tabs:"
+msgstr "La chiusura farà perdere il lavoro non salvato in queste schede:"
+
+#: ui/src/app.rs
+msgid "The session has uncommitted changes. Commit them before closing?"
+msgstr "La sessione ha modifiche senza commit. Eseguire il commit prima di chiudere?"
+
+#: ui/src/app.rs
+msgid "Commit and close"
+msgstr "Commit e chiudi"
+
+#: ui/src/app.rs
+msgid "Roll back and close"
+msgstr "Rollback e chiudi"
+
+#: ui/src/app.rs ui/src/settings.rs ui/src/about.rs
+msgid "Close"
+msgstr "Chiudi"
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs
+msgid "Cancel"
+msgstr "Annulla"
+
+#: ui/src/app.rs
+msgid "Connect"
+msgstr "Connetti"
+
+#: ui/src/app.rs
+msgid "User"
+msgstr "Utente"
+
+#: ui/src/app.rs
+msgid "Password"
+msgstr "Password"
+
+#: ui/src/app.rs
+msgid "Connect string (host:port/service)"
+msgstr "Stringa di connessione (host:port/service)"
+
+#: ui/src/app.rs
+msgid "Connect as"
+msgstr "Connetti come"
+
+#: ui/src/app.rs
+msgid "Normal"
+msgstr "Normale"
+
+#: ui/src/app.rs
+msgid "Save password"
+msgstr "Salva password"
+
+#: ui/src/app.rs
+msgid "Keep the password in the system credential store (not in the settings file)"
+msgstr "Conserva la password nell'archivio credenziali di sistema (non nel file delle impostazioni)"
+
+#: ui/src/app.rs
+msgid "Object browser"
+msgstr "Browser oggetti"
+
+#: ui/src/app.rs
+msgid "Clear the filter"
+msgstr "Cancella il filtro"
+
+#: ui/src/app.rs
+msgid "Filter"
+msgstr "Filtro"
+
+#: ui/src/app.rs
+msgid "Search in source…"
+msgstr "Cerca nel sorgente…"
+
+#: ui/src/app.rs
+msgid "Find text in views, packages, procedures, functions…"
+msgstr "Trova testo in viste, package, procedure, funzioni…"
+
+#: ui/src/app.rs
+msgid "New table…"
+msgstr "Nuova tabella…"
+
+#: ui/src/app.rs
+msgid "New job…"
+msgstr "Nuovo job…"
+
+#: ui/src/app.rs
+msgid "Open"
+msgstr "Apri"
+
+#: ui/src/app.rs
+msgid "Query data"
+msgstr "Interroga i dati"
+
+#: ui/src/app.rs ui/src/table_view.rs
+msgid "Edit table…"
+msgstr "Modifica tabella…"
+
+#: ui/src/app.rs
+msgid "View DDL"
+msgstr "Mostra DDL"
+
+#: ui/src/app.rs
+msgid "Debug…"
+msgstr "Debug…"
+
+#: ui/src/app.rs
+msgid "Open…"
+msgstr "Apri…"
+
+#: ui/src/app.rs
+msgid "Open a SQL file in a new tab (Ctrl+O)"
+msgstr "Apri un file SQL in una nuova scheda (Ctrl+O)"
+
+#: ui/src/app.rs
+msgid "Save to {} (Ctrl+S)"
+msgstr "Salva in {} (Ctrl+S)"
+
+#: ui/src/app.rs
+msgid "Save to a file (Ctrl+S)"
+msgstr "Salva in un file (Ctrl+S)"
+
+#: ui/src/app.rs
+msgid "Save"
+msgstr "Salva"
+
+#: ui/src/app.rs
+msgid "Save as…"
+msgstr "Salva con nome…"
+
+#: ui/src/app.rs
+msgid "Save to another file (Ctrl+Shift+S)"
+msgstr "Salva in un altro file (Ctrl+Maiusc+S)"
+
+#: ui/src/app.rs
+msgid "◀ Back"
+msgstr "◀ Indietro"
+
+#: ui/src/app.rs
+msgid "Return to where you were before the last \"Open declaration\" or outline jump (Alt+Left)"
+msgstr "Torna dove eri prima dell'ultimo «Apri dichiarazione» o salto dalla struttura (Alt+Sinistra)"
+
+#. panel listing a package's procedures and functions
+#: ui/src/app.rs ui/src/outline_panel.rs
+msgid "Outline"
+msgstr "Struttura"
+
+#: ui/src/app.rs
+msgid "Procedures and functions, to jump to (Ctrl+Shift+O)"
+msgstr "Procedure e funzioni a cui saltare (Ctrl+Maiusc+O)"
+
+#: ui/src/app.rs
+msgid "{}: declared on line {}"
+msgstr "{}: dichiarato alla riga {}"
+
+#. joins two things that would be lost on closing a tab
+#: ui/src/app.rs
+msgid " and "
+msgstr " e "
+
+#: ui/src/app.rs
+msgid "Close \"{}\"?"
+msgstr "Chiudere «{}»?"
+
+#: ui/src/app.rs
+msgid "Closing this tab will lose {}."
+msgstr "Chiudendo questa scheda si perde: {}."
+
+#: ui/src/app.rs
+msgid "Close tab"
+msgstr "Chiudi scheda"
+
+#: ui/src/app.rs
+msgid "Looking up {}…"
+msgstr "Ricerca di {}…"
+
+#: ui/src/app.rs
+msgid "Saving…"
+msgstr "Salvataggio…"
+
+#: ui/src/app.rs
+msgid "Applying…"
+msgstr "Applicazione…"
+
+#: ui/src/app.rs
+msgid "and {} more"
+msgstr "e altri {}"
+
+#: ui/src/app.rs
+msgid "Copy value"
+msgstr "Copia valore"
+
+#: ui/src/app.rs
+msgid "Copy {} cells"
+msgstr "Copia {} celle"
+
+#: ui/src/app.rs
+msgid "Copy with column names"
+msgstr "Copia con i nomi delle colonne"
+
+#: ui/src/app.rs
+msgid "Copy selection as CSV"
+msgstr "Copia selezione come CSV"
+
+#: ui/src/app.rs
+msgid "View BLOB…"
+msgstr "Visualizza BLOB…"
+
+#: ui/src/app.rs
+msgid "Show the value as hex, text or an image, or save it to a file (double-click)"
+msgstr "Mostra il valore come esadecimale, testo o immagine, o salvalo in un file (doppio clic)"
+
+#: ui/src/app.rs ui/src/blob_view.rs
+msgid "Edit"
+msgstr "Modifica"
+
+#: ui/src/app.rs
+msgid "Set NULL"
+msgstr "Imposta NULL"
+
+#. button: discard unsaved changes
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
+msgid "Revert"
+msgstr "Ripristina"
+
+#: ui/src/app.rs
+msgid "Copy row as CSV"
+msgstr "Copia riga come CSV"
+
+#: ui/src/app.rs
+msgid "Copy all as CSV"
+msgstr "Copia tutto come CSV"
+
+#: ui/src/app.rs
+msgid "No rows"
+msgstr "Nessuna riga"
+
+#: ui/src/app.rs
+msgid "First row (Ctrl+Home)"
+msgstr "Prima riga (Ctrl+Home)"
+
+#: ui/src/app.rs
+msgid "Previous row (← or PageUp)"
+msgstr "Riga precedente (← o PagSu)"
+
+#: ui/src/app.rs
+msgid "Row {} of {}"
+msgstr "Riga {} di {}"
+
+#: ui/src/app.rs
+msgid " · new"
+msgstr " · nuova"
+
+#: ui/src/app.rs
+msgid " · to be deleted"
+msgstr " · da eliminare"
+
+#: ui/src/app.rs
+msgid "Next row (→ or PageDown)"
+msgstr "Riga successiva (→ o PagGiù)"
+
+#: ui/src/app.rs
+msgid "Last row (Ctrl+End)"
+msgstr "Ultima riga (Ctrl+Fine)"
+
+#: ui/src/app.rs
+msgid "Identifies the row"
+msgstr "Identifica la riga"
+
+#: ui/src/app.rs
+msgid "Not editable"
+msgstr "Non modificabile"
+
+#: ui/src/app.rs
+msgid "Remove sorting"
+msgstr "Rimuovi ordinamento"
+
+#: ui/src/app.rs
+msgid "Filter: {}"
+msgstr "Filtro: {}"
+
+#: ui/src/app.rs
+msgid "Select a cell of the column to filter by its value"
+msgstr "Seleziona una cella della colonna per filtrare in base al suo valore"
+
+#: ui/src/app.rs
+msgid "Filter by this column…"
+msgstr "Filtra per questa colonna…"
+
+#: ui/src/app.rs
+msgid "Type a condition for the column in the filter bar"
+msgstr "Scrivi una condizione per la colonna nella barra del filtro"
+
+#: ui/src/app.rs
+msgid "Remove filter"
+msgstr "Rimuovi filtro"
+
+#. toggle: show the result one row at a time
+#: ui/src/app.rs
+msgid "Record"
+msgstr "Record"
+
+#: ui/src/app.rs
+msgid "Show one row at a time, as a list of columns and values (Tab)"
+msgstr "Mostra una riga alla volta, come elenco di colonne e valori (Tab)"
+
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs
+msgid "Stop"
+msgstr "Ferma"
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
+msgid "Interrupt the running statement"
+msgstr "Interrompi l'istruzione in esecuzione"
+
+#: ui/src/app.rs
+msgid "Fetch next {}"
+msgstr "Recupera altri {}"
+
+#: ui/src/app.rs
+msgid "Fetch all"
+msgstr "Recupera tutto"
+
+#: ui/src/app.rs
+msgid "Fetch the remaining rows, up to {} in the grid"
+msgstr "Recupera le righe restanti, fino a {} nella griglia"
+
+#: ui/src/app.rs
+msgid "Add row"
+msgstr "Aggiungi riga"
+
+#: ui/src/app.rs
+msgid "Add a row at the end; Save inserts it"
+msgstr "Aggiungi una riga alla fine; Salva la inserisce"
+
+#: ui/src/app.rs
+msgid "Delete rows"
+msgstr "Elimina righe"
+
+#: ui/src/app.rs
+msgid "Undelete ({})"
+msgstr "Annulla eliminazione ({})"
+
+#: ui/src/app.rs
+msgid "Delete rows ({})"
+msgstr "Elimina righe ({})"
+
+#: ui/src/app.rs
+msgid "Mark the selected rows for deletion; Save deletes them"
+msgstr "Segna le righe selezionate da eliminare; Salva le elimina"
+
+#: ui/src/app.rs
+msgid "Write the changes to the table"
+msgstr "Scrivi le modifiche nella tabella"
+
+#: ui/src/app.rs
+msgid "Discard all changes"
+msgstr "Scarta tutte le modifiche"
+
+#: ui/src/app.rs
+msgid "read-only"
+msgstr "sola lettura"
+
+#: ui/src/app.rs
+msgid "To edit, select the ROWID or a unique key of a single table"
+msgstr "Per modificare, seleziona il ROWID o una chiave univoca di una sola tabella"
+
+#: ui/src/app.rs
+msgid "Rows a query returns at first, and per \"Fetch next\""
+msgstr "Righe restituite all'inizio da una query, e a ogni «Recupera altri»"
+
+#: ui/src/app.rs
+msgid "Page size"
+msgstr "Dimensione pagina"
+
+#: ui/src/app.rs
+msgid "{} × {} selected"
+msgstr "{} × {} selezionate"
+
+#: ui/src/app.rs
+msgid "Remove the filter"
+msgstr "Togli il filtro"
+
+#. button: run the changes in the database
+#: ui/src/app.rs ui/src/table_view.rs ui/src/blob_view.rs
+msgid "Apply"
+msgstr "Applica"
+
+#: ui/src/app.rs
+msgid "Run the query with this condition (Enter)"
+msgstr "Esegui la query con questa condizione (Invio)"
+
+#: ui/src/app.rs
+msgid "WHERE condition, e.g. SAL > 1000 AND ENAME LIKE 'S%'"
+msgstr "Condizione WHERE, ad es. SAL > 1000 AND ENAME LIKE 'S%'"
+
+#: ui/src/app.rs
+msgid "Save or revert your changes before filtering"
+msgstr "Salva o ripristina le modifiche prima di filtrare"
+
+#: ui/src/app.rs
+msgid "Save or revert your changes before sorting or filtering"
+msgstr "Salva o ripristina le modifiche prima di ordinare o filtrare"
+
+#: ui/src/app.rs
+msgid "Cut"
+msgstr "Taglia"
+
+#: ui/src/app.rs
+msgid "Copy"
+msgstr "Copia"
+
+#: ui/src/app.rs
+msgid "Paste"
+msgstr "Incolla"
+
+#: ui/src/app.rs
+msgid "Go to where it is declared: in this text (a cursor, variable, parameter, local procedure…), otherwise the database object's definition in a new tab"
+msgstr "Vai dove è dichiarato: in questo testo (cursore, variabile, parametro, procedura locale…), altrimenti la definizione dell'oggetto del database in una nuova scheda"
+
+#: ui/src/app.rs
+msgid "Open declaration of {}"
+msgstr "Apri la dichiarazione di {}"
+
+#. go back to where the cursor was before a jump
+#: ui/src/app.rs
+msgid "Back"
+msgstr "Indietro"
+
+#: ui/src/app.rs
+msgid "Return to where you were before the last jump"
+msgstr "Torna dove eri prima dell'ultimo salto"
+
+#: ui/src/settings.rs
+msgid "Interface language"
+msgstr "Lingua dell'interfaccia"
+
+#: ui/src/settings.rs
+msgid "Data grid"
+msgstr "Griglia dati"
+
+#: ui/src/settings.rs
+msgid "Rows to fetch"
+msgstr "Righe da recuperare"
+
+#. button or column: the default value
+#: ui/src/settings.rs
+msgid "Default"
+msgstr "Predefinito"
+
+#: ui/src/settings.rs
+msgid "{} rows"
+msgstr "{} righe"
+
+#: ui/src/settings.rs
+msgid "How many rows a query returns at first, and per \"Fetch next\". Also set as \"Page size\" on the result bar."
+msgstr "Quante righe restituisce una query all'inizio, e a ogni «Recupera altri». Si imposta anche come «Dimensione pagina» nella barra dei risultati."
+
+#: ui/src/settings.rs
+msgid "BLOB text encoding"
+msgstr "Codifica dei testi BLOB"
+
+#: ui/src/settings.rs
+msgid "Automatic"
+msgstr "Automatica"
+
+#: ui/src/settings.rs
+msgid "For BLOB texts that are not UTF-8 (UTF-8, and UTF-16 with a byte order mark, are recognised). Automatic: Windows-1251 for Cyrillic text, otherwise Windows-1252."
+msgstr "Per i testi BLOB che non sono UTF-8 (UTF-8 e UTF-16 con indicatore dell'ordine dei byte sono riconosciuti). Automatica: Windows-1251 per il testo cirillico, altrimenti Windows-1252."
+
+#: ui/src/settings.rs
+msgid "Regional formats"
+msgstr "Formati regionali"
+
+#: ui/src/settings.rs
+msgid "How dates, times and numbers are shown in the data grid. Values are edited, saved and copied as CSV in the database's form (2026-11-20 14:05:09, 1234.5)."
+msgstr "Come date, ore e numeri appaiono nella griglia. I valori si modificano, salvano e copiano come CSV nella forma del database (2026-11-20 14:05:09, 1234.5)."
+
+#. menu item: reformat the SQL text
+#: ui/src/settings.rs
+msgid "Format"
+msgstr "Formato"
+
+#: ui/src/settings.rs
+msgid "Date"
+msgstr "Data"
+
+#: ui/src/settings.rs
+msgid "YYYY year, YY two-digit year, MM month, DD day"
+msgstr "YYYY anno, YY anno a due cifre, MM mese, DD giorno"
+
+#: ui/src/settings.rs
+msgid "Time"
+msgstr "Ora"
+
+#: ui/src/settings.rs
+msgid "HH24 hour (0-23), HH hour (1-12), MI minutes, SS seconds, AM / PM; empty: no time"
+msgstr "HH24 ora (0-23), HH ora (1-12), MI minuti, SS secondi, AM / PM; vuoto: senza ora"
+
+#: ui/src/settings.rs
+msgid "Decimal separator"
+msgstr "Separatore decimale"
+
+#: ui/src/settings.rs
+msgid "Between the whole and fractional part of numbers"
+msgstr "Tra la parte intera e quella decimale dei numeri"
+
+#: ui/src/settings.rs
+msgid "Digit grouping"
+msgstr "Raggruppamento cifre"
+
+#: ui/src/settings.rs
+msgid "Show DATE values at 00:00:00 without the time"
+msgstr "Mostra i valori DATE alle 00:00:00 senza l'ora"
+
+#: ui/src/settings.rs
+msgid "Sample"
+msgstr "Esempio"
+
+#: ui/src/settings.rs
+msgid "Oracle session language and territory"
+msgstr "Lingua e territorio della sessione Oracle"
+
+#: ui/src/settings.rs
+msgid "Like the NLS_LANG setting: how Oracle itself turns dates and numbers into text (TO_CHAR, TRIM(date), date || ''), how text sorts, and the language of its messages. Empty: the database's default. Applied when you connect and when this window closes."
+msgstr "Come l'impostazione NLS_LANG: come Oracle stesso converte date e numeri in testo (TO_CHAR, TRIM(date), date || ''), come ordina il testo e la lingua dei suoi messaggi. Vuoto: il valore predefinito del database. Applicato alla connessione e alla chiusura di questa finestra."
+
+#: ui/src/settings.rs
+msgid "Language"
+msgstr "Lingua"
+
+#: ui/src/settings.rs
+msgid "Territory"
+msgstr "Territorio"
+
+#: ui/src/settings.rs
+msgid "From the system"
+msgstr "Dal sistema"
+
+#: ui/src/settings.rs
+msgid "Database default"
+msgstr "Predefiniti del database"
+
+#: ui/src/settings.rs
+msgid "Reset"
+msgstr "Reimposta"
+
+#: ui/src/settings.rs
+msgid "Formats from the system"
+msgstr "Formati dal sistema"
+
+#: ui/src/settings.rs
+msgid "database default"
+msgstr "predefinito del database"
+
+#: ui/src/settings.rs
+msgid "letters and spaces only"
+msgstr "solo lettere e spazi"
+
+#: ui/src/settings.rs
+msgid "From the system ({})"
+msgstr "Dal sistema ({})"
+
+#: ui/src/job_view.rs
+msgid "There is no job {} (dropped?)"
+msgstr "Il job {} non esiste (eliminato?)"
+
+#: ui/src/job_view.rs
+msgid "{}: done"
+msgstr "{}: fatto"
+
+#: ui/src/job_view.rs
+msgid "Details"
+msgstr "Dettagli"
+
+#: ui/src/job_view.rs
+msgid "Run log"
+msgstr "Log delle esecuzioni"
+
+#: ui/src/job_view.rs ui/src/table_view.rs
+msgid "Refresh"
+msgstr "Aggiorna"
+
+#: ui/src/job_view.rs ui/src/table_view.rs
+msgid "Load this section again (F5)"
+msgstr "Ricarica questa sezione (F5)"
+
+#. button: deletes a scheduler job, after asking
+#: ui/src/job_view.rs
+msgid "Drop…"
+msgstr "Elimina…"
+
+#: ui/src/job_view.rs
+msgid "Delete the job"
+msgstr "Elimina il job"
+
+#: ui/src/job_view.rs
+msgid "Drop job {}?"
+msgstr "Eliminare il job {}?"
+
+#: ui/src/job_view.rs
+msgid "The job is deleted; its run log stays until the scheduler purges it. This cannot be undone."
+msgstr "Il job viene eliminato; il suo log resta finché lo scheduler non lo ripulisce. Non si può annullare."
+
+#. button: deletes a scheduler job (DBMS_SCHEDULER.DROP_JOB)
+#: ui/src/job_view.rs
+msgid "Drop"
+msgstr "Elimina"
+
+#: ui/src/job_view.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Loading…"
+msgstr "Caricamento…"
+
+#: ui/src/job_view.rs ui/src/table_editor.rs
+msgid "Name"
+msgstr "Nome"
+
+#. a scheduler job's number of runs so far
+#: ui/src/job_view.rs
+msgid "Runs"
+msgstr "Esecuzioni"
+
+#: ui/src/job_view.rs
+msgid "An action"
+msgstr "Un'azione"
+
+#: ui/src/job_view.rs
+msgid "A program"
+msgstr "Un programma"
+
+#: ui/src/job_view.rs
+msgid "Program"
+msgstr "Programma"
+
+#: ui/src/job_view.rs
+msgid "program name"
+msgstr "nome del programma"
+
+#: ui/src/job_view.rs
+msgid "Job type"
+msgstr "Tipo di job"
+
+#: ui/src/job_view.rs
+msgid "Action"
+msgstr "Azione"
+
+#: ui/src/job_view.rs
+msgid "An anonymous block: BEGIN … END;"
+msgstr "Un blocco anonimo: BEGIN … END;"
+
+#: ui/src/job_view.rs
+msgid "A procedure name, such as PKG.PROC; arguments are not set here"
+msgstr "Un nome di procedura, come PKG.PROC; gli argomenti non si impostano qui"
+
+#: ui/src/job_view.rs
+msgid "An operating system program on the database server; needs a credential"
+msgstr "Un programma del sistema operativo sul server del database; richiede una credenziale"
+
+#: ui/src/job_view.rs
+msgid "The name of a chain"
+msgstr "Il nome di una catena"
+
+#: ui/src/job_view.rs
+msgid "The script to run"
+msgstr "Lo script da eseguire"
+
+#: ui/src/job_view.rs
+msgid "When"
+msgstr "Quando"
+
+#: ui/src/job_view.rs
+msgid "Dates and interval"
+msgstr "Date e intervallo"
+
+#: ui/src/job_view.rs
+msgid "A named schedule"
+msgstr "Una pianificazione con nome"
+
+#: ui/src/job_view.rs
+msgid "Schedule"
+msgstr "Pianificazione"
+
+#: ui/src/job_view.rs
+msgid "schedule name"
+msgstr "nome della pianificazione"
+
+#: ui/src/job_view.rs
+msgid "YYYY-MM-DD HH24:MI:SS, then optionally a time zone (Europe/Kiev, +02:00)"
+msgstr "YYYY-MM-DD HH24:MI:SS, poi eventualmente un fuso orario (Europe/Kiev, +02:00)"
+
+#: ui/src/job_view.rs
+msgid "Start"
+msgstr "Inizio"
+
+#: ui/src/job_view.rs
+msgid "empty: as soon as enabled"
+msgstr "vuoto: appena abilitato"
+
+#: ui/src/job_view.rs
+msgid "Repeat interval"
+msgstr "Intervallo di ripetizione"
+
+#: ui/src/job_view.rs
+msgid "empty: runs once"
+msgstr "vuoto: eseguito una volta"
+
+#: ui/src/job_view.rs
+msgid "Calendar syntax: FREQ=DAILY; BYHOUR=2; … or a PL/SQL date expression such as SYSTIMESTAMP + 1"
+msgstr "Sintassi di calendario: FREQ=DAILY; BYHOUR=2; … o un'espressione di data PL/SQL come SYSTIMESTAMP + 1"
+
+#: ui/src/job_view.rs
+msgid "End"
+msgstr "Fine"
+
+#: ui/src/job_view.rs
+msgid "empty: never"
+msgstr "vuoto: mai"
+
+#: ui/src/job_view.rs
+msgid "Job class"
+msgstr "Classe del job"
+
+#: ui/src/job_view.rs
+msgid "Enabled"
+msgstr "Abilitato"
+
+#: ui/src/job_view.rs
+msgid "Scheduled to run; a disabled job runs only with Run now"
+msgstr "Pianificato; un job disabilitato viene eseguito solo con «Esegui ora»"
+
+#: ui/src/job_view.rs
+msgid "Drop the job when it has run for the last time"
+msgstr "Elimina il job dopo l'ultima esecuzione"
+
+#: ui/src/job_view.rs
+msgid "Comments"
+msgstr "Commenti"
+
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/blob_view.rs
+msgid "Discard the changes"
+msgstr "Scarta le modifiche"
+
+#. a scheduler job's state (SCHEDULED, RUNNING, DISABLED…)
+#: ui/src/job_view.rs
+msgid "State"
+msgstr "Stato"
+
+#: ui/src/table_editor.rs
+msgid "Comment"
+msgstr "Commento"
+
+#: ui/src/table_editor.rs
+msgid "Columns ({})"
+msgstr "Colonne ({})"
+
+#: ui/src/table_editor.rs
+msgid "Constraints ({})"
+msgstr "Vincoli ({})"
+
+#: ui/src/table_editor.rs
+msgid "Indexes ({})"
+msgstr "Indici ({})"
+
+#: ui/src/table_editor.rs
+msgid "Storage"
+msgstr "Archiviazione"
+
+#: ui/src/table_editor.rs
+msgid "Add column"
+msgstr "Aggiungi colonna"
+
+#: ui/src/table_editor.rs
+msgid "Add constraint"
+msgstr "Aggiungi vincolo"
+
+#: ui/src/table_editor.rs
+msgid "Add index"
+msgstr "Aggiungi indice"
+
+#: ui/src/table_editor.rs
+msgid "Run the SQL below"
+msgstr "Esegui l'SQL qui sotto"
+
+#: ui/src/table_editor.rs
+msgid "Reload"
+msgstr "Ricarica"
+
+#: ui/src/table_editor.rs
+msgid "Load the structure from the database again"
+msgstr "Ricarica la struttura dal database"
+
+#: ui/src/table_editor.rs
+msgid "No changes"
+msgstr "Nessuna modifica"
+
+#: ui/src/table_editor.rs
+msgid "Drop columns?"
+msgstr "Eliminare colonne?"
+
+#: ui/src/table_editor.rs
+msgid "Apply drops {} and the data in it. This cannot be undone."
+msgstr "Applica elimina {} e i suoi dati. Non si può annullare."
+
+#: ui/src/table_editor.rs
+msgid "Drop and apply"
+msgstr "Elimina e applica"
+
+#: ui/src/table_editor.rs
+msgid "Part of the primary key"
+msgstr "Parte della chiave primaria"
+
+#: ui/src/table_editor.rs
+msgid "Remove the column (drops it on Apply)"
+msgstr "Rimuovi la colonna (eliminata con Applica)"
+
+#: ui/src/table_editor.rs
+msgid "Move up"
+msgstr "Sposta su"
+
+#: ui/src/table_editor.rs
+msgid "Move down"
+msgstr "Sposta giù"
+
+#: ui/src/table_editor.rs
+msgid "(generated)"
+msgstr "(generato)"
+
+#. kind of table constraint or index (UNIQUE)
+#: ui/src/table_editor.rs
+msgid "Unique"
+msgstr "Univoco"
+
+#. kind of table constraint (CHECK)
+#: ui/src/table_editor.rs
+msgid "Check"
+msgstr "Controllo"
+
+#: ui/src/table_editor.rs
+msgid "Foreign key"
+msgstr "Chiave esterna"
+
+#: ui/src/table_editor.rs
+msgid "(its key)"
+msgstr "(la sua chiave)"
+
+#: ui/src/table_editor.rs
+msgid "No action"
+msgstr "Nessuna azione"
+
+#: ui/src/table_editor.rs
+msgid "Remove the constraint (drops it on Apply)"
+msgstr "Rimuovi il vincolo (eliminato con Applica)"
+
+#: ui/src/table_editor.rs
+msgid "Remove the index (drops it on Apply)"
+msgstr "Rimuovi l'indice (eliminato con Applica)"
+
+#: ui/src/table_editor.rs
+msgid "Table compression"
+msgstr "Compressione tabella"
+
+#: ui/src/table_editor.rs
+msgid "Parallel degree"
+msgstr "Grado di parallelismo"
+
+#: ui/src/table_editor.rs
+msgid "Tablespace"
+msgstr "Tablespace"
+
+#: ui/src/table_editor.rs
+msgid "(default)"
+msgstr "(predefinito)"
+
+#: ui/src/table_editor.rs
+msgid "No tablespaces listed"
+msgstr "Nessun tablespace elencato"
+
+#: ui/src/table_editor.rs
+msgid "Logging"
+msgstr "Logging"
+
+#: ui/src/table_editor.rs
+msgid "Percent free"
+msgstr "Percentuale libera"
+
+#: ui/src/table_editor.rs
+msgid "Percent used"
+msgstr "Percentuale usata"
+
+#: ui/src/table_editor.rs
+msgid "Initrans"
+msgstr "Initrans"
+
+#: ui/src/table_editor.rs
+msgid "Buffer mode"
+msgstr "Modalità buffer"
+
+#: ui/src/table_editor.rs
+msgid "Freelists"
+msgstr "Freelists"
+
+#: ui/src/table_editor.rs
+msgid "Freelist groups"
+msgstr "Gruppi di freelist"
+
+#: ui/src/table_editor.rs
+msgid "Extents"
+msgstr "Extent"
+
+#: ui/src/table_editor.rs
+msgid "Initial extent"
+msgstr "Extent iniziale"
+
+#: ui/src/table_editor.rs
+msgid "Next extent"
+msgstr "Extent successivo"
+
+#: ui/src/table_editor.rs
+msgid "Min extents"
+msgstr "Extent min."
+
+#: ui/src/table_editor.rs
+msgid "Max extents"
+msgstr "Extent max."
+
+#: ui/src/table_editor.rs
+msgid "Unlimited"
+msgstr "Illimitato"
+
+#: ui/src/table_editor.rs
+msgid "Percent increase"
+msgstr "Percentuale di incremento"
+
+#: ui/src/table_editor.rs
+msgid "bytes"
+msgstr "byte"
+
+#: ui/src/table_view.rs
+msgid "Columns"
+msgstr "Colonne"
+
+#: ui/src/table_view.rs
+msgid "Data"
+msgstr "Dati"
+
+#: ui/src/table_view.rs
+msgid "Open the table structure editor"
+msgstr "Apri l'editor della struttura della tabella"
+
+#: ui/src/table_view.rs
+msgid "Run this SQL: it replaces the view (F5)"
+msgstr "Esegui questo SQL: sostituisce la vista (F5)"
+
+#: ui/src/table_view.rs
+msgid "Discard the edits"
+msgstr "Scarta le modifiche"
+
+#: ui/src/debugger.rs
+msgid "Debugging was started in another tab; this session ended."
+msgstr "Il debug è stato avviato in un'altra scheda; questa sessione è terminata."
+
+#: ui/src/debugger.rs
+msgid "▶ Start"
+msgstr "▶ Avvia"
+
+#: ui/src/debugger.rs
+msgid "Run the test script under the debugger (F9)"
+msgstr "Esegui lo script di test nel debugger (F9)"
+
+#: ui/src/debugger.rs
+msgid "Compile with debug information"
+msgstr "Compila con informazioni di debug"
+
+#: ui/src/debugger.rs
+msgid "ALTER ... COMPILE DEBUG before starting; without debug information the debugger cannot stop in the unit"
+msgstr "ALTER ... COMPILE DEBUG prima di avviare; senza informazioni di debug il debugger non può fermarsi nell'unità"
+
+#: ui/src/debugger.rs
+msgid "Not running. Set breakpoints by clicking left of the line numbers, fill in the test script, then Start."
+msgstr "Non in esecuzione. Imposta i breakpoint facendo clic a sinistra dei numeri di riga, compila lo script di test, poi Avvia."
+
+#: ui/src/debugger.rs
+msgid "test script"
+msgstr "script di test"
+
+#: ui/src/debugger.rs
+msgid "Paused in {}, line {}"
+msgstr "In pausa in {}, riga {}"
+
+#: ui/src/debugger.rs
+msgid "Watches"
+msgstr "Espressioni di controllo"
+
+#: ui/src/debugger.rs
+msgid "variable or parameter, Enter to add"
+msgstr "variabile o parametro, Invio per aggiungere"
+
+#: ui/src/debugger.rs
+msgid "Call stack"
+msgstr "Stack delle chiamate"
+
+#: ui/src/debugger.rs
+msgid "Output"
+msgstr "Output"
+
+#: ui/src/debugger.rs
+msgid "DBMS_OUTPUT and the result appear when the program ends."
+msgstr "DBMS_OUTPUT e il risultato compaiono al termine del programma."
+
+#: ui/src/debugger.rs
+msgid "Test script"
+msgstr "Script di test"
+
+#: ui/src/about.rs
+msgid "Version {}"
+msgstr "Versione {}"
+
+#: ui/src/about.rs
+msgid "A fast, native Oracle database client for developers."
+msgstr "Un client per database Oracle veloce e nativo, per sviluppatori."
+
+#: ui/src/about.rs
+msgid "Project page:"
+msgstr "Pagina del progetto:"
+
+#: ui/src/about.rs
+msgid "Licensed under {} (MIT license or Apache License 2.0, at your option)."
+msgstr "Concesso in licenza {} (licenza MIT o Apache License 2.0, a scelta)."
+
+#: ui/src/about.rs
+msgid "Copyright (c) 2026 The RustOra authors."
+msgstr "Copyright (c) 2026 Gli autori di RustOra."
+
+#: ui/src/about.rs
+msgid "Oracle Instant Client is not part of RustOra and comes under Oracle's own licence. \"Oracle\" is a trademark of Oracle Corporation; RustOra is not affiliated with or endorsed by Oracle."
+msgstr "Oracle Instant Client non fa parte di RustOra ed è soggetto alla licenza di Oracle. «Oracle» è un marchio di Oracle Corporation; RustOra non è affiliato né approvato da Oracle."
+
+#: ui/src/about.rs
+msgid "Third-party licences"
+msgstr "Licenze di terze parti"
+
+#: ui/src/about.rs
+msgid "The licences of the libraries RustOra is built from"
+msgstr "Le licenze delle librerie con cui è costruito RustOra"
+
+#: ui/src/blob_view.rs
+msgid "{} has no code for the character “{}” (U+{})"
+msgstr "{} non ha un codice per il carattere «{}» (U+{})"
+
+#: ui/src/blob_view.rs
+msgid "{} bytes"
+msgstr "{} byte"
+
+#: ui/src/blob_view.rs
+msgid "{} KB"
+msgstr "{} KB"
+
+#: ui/src/blob_view.rs
+msgid "{} MB"
+msgstr "{} MB"
+
+#: ui/src/blob_view.rs
+msgid "{} GB"
+msgstr "{} GB"
+
+#. window title: the column, then the row number
+#: ui/src/blob_view.rs
+msgid "{} · row {}"
+msgstr "{} · riga {}"
+
+#: ui/src/blob_view.rs
+msgid "Reading…"
+msgstr "Lettura…"
+
+#: ui/src/blob_view.rs
+msgid "{} read"
+msgstr "{} letti"
+
+#. view of binary data as hexadecimal bytes
+#: ui/src/blob_view.rs
+msgid "Hex"
+msgstr "Hex"
+
+#: ui/src/blob_view.rs
+msgid "Text"
+msgstr "Testo"
+
+#: ui/src/blob_view.rs
+msgid "Image"
+msgstr "Immagine"
+
+#: ui/src/blob_view.rs
+msgid "Save to file…"
+msgstr "Salva in un file…"
+
+#: ui/src/blob_view.rs
+msgid "Write the whole value to a file"
+msgstr "Scrivi l'intero valore in un file"
+
+#: ui/src/blob_view.rs
+msgid "Reading all of it to save…"
+msgstr "Lettura di tutto il valore per salvarlo…"
+
+#: ui/src/blob_view.rs
+msgid "Only the first {} are shown; Save to file writes all of it."
+msgstr "Sono mostrati solo i primi {}; «Salva in un file» scrive tutto il valore."
+
+#: ui/src/blob_view.rs
+msgid "Only values up to {} are edited here"
+msgstr "Qui si modificano solo valori fino a {}"
+
+#: ui/src/blob_view.rs
+msgid "Encoding"
+msgstr "Codifica"
+
+#: ui/src/blob_view.rs
+msgid "Apply writes the text in this encoding"
+msgstr "«Applica» scrive il testo in questa codifica"
+
+#: ui/src/blob_view.rs
+msgid "Make default"
+msgstr "Imposta come predefinita"
+
+#: ui/src/blob_view.rs
+msgid "Open texts that are not UTF-8 in this encoding from now on (also in Settings)"
+msgstr "Da ora apri in questa codifica i testi che non sono UTF-8 (anche nelle Impostazioni)"
+
+#: ui/src/blob_view.rs
+msgid "Write the edited text to the table"
+msgstr "Scrivi il testo modificato nella tabella"
+
+#: ui/src/blob_view.rs
+msgid "Discard"
+msgstr "Scarta"
+
+#: ui/src/blob_view.rs
+msgid "Change the text and write it back to the table"
+msgstr "Modifica il testo e riscrivilo nella tabella"
+
+#: ui/src/blob_view.rs
+msgid "[the rest is not shown]"
+msgstr "[il resto non è mostrato]"
+
+#: ui/src/blob_view.rs
+msgid "The first {} as text."
+msgstr "I primi {} come testo."
+
+#: ui/src/blob_view.rs
+msgid "Not shown: {}"
+msgstr "Non mostrato: {}"
+
+#: ui/src/blob_view.rs
+msgid "{} × {} pixels"
+msgstr "{} × {} pixel"
+
+#: ui/src/source_search.rs
+msgid "Text to find in views, packages, procedures…"
+msgstr "Testo da cercare in viste, package, procedure…"
+
+#: ui/src/source_search.rs
+msgid "Search"
+msgstr "Cerca"
+
+#: ui/src/source_search.rs
+msgid "Searches the source of your packages, package bodies, procedures, functions, triggers, types and views, line by line."
+msgstr "Cerca nel sorgente di package, body di package, procedure, funzioni, trigger, tipi e viste, riga per riga."
+
+#: ui/src/source_search.rs
+msgid "{} line(s) in {} object(s){} — click a line to open it"
+msgstr "{} riga/e in {} oggetto/i{} — fai clic su una riga per aprirla"
+
+#: ui/src/source_search.rs
+msgid " (first 1000 lines only)"
+msgstr " (solo le prime 1000 righe)"
+
+#: ui/src/source_search.rs
+msgid "Open at the first match"
+msgstr "Apri alla prima occorrenza"
+
+#: ui/src/files.rs
+msgid "The file is not UTF-8 text (invalid byte at position {}). Convert it to UTF-8 first, so that it is not corrupted when saved."
+msgstr "Il file non è testo UTF-8 (byte non valido alla posizione {}). Convertilo prima in UTF-8, così non si danneggia al salvataggio."
+
+#: ui/src/files.rs
+msgid "The browser refused the download: {}"
+msgstr "Il browser ha rifiutato il download: {}"
+
+#: ui/src/outline_panel.rs
+msgid "Filter (Ctrl+Shift+O)"
+msgstr "Filtro (Ctrl+Maiusc+O)"
+
+#: ui/src/outline_panel.rs
+msgid "{} {}, line {}"
+msgstr "{} {}, riga {}"
+
+#: ui/src/outline_panel.rs
+msgid " (declaration)"
+msgstr " (dichiarazione)"
+
+#: ui/src/outline_panel.rs
+msgid "Go to the body (Ctrl+Shift+B)"
+msgstr "Vai al body (Ctrl+Maiusc+B)"
+
+#: ui/src/outline_panel.rs
+msgid "Go to the declaration (Ctrl+Shift+B)"
+msgstr "Vai alla dichiarazione (Ctrl+Maiusc+B)"
+
+#: ui/src/outline_panel.rs
+msgid "No procedures or functions"
+msgstr "Nessuna procedura o funzione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "ISO 8601 (2026-11-20)"
+msgstr "ISO 8601 (2026-11-20)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Day.Month.Year (20.11.2026)"
+msgstr "Giorno.Mese.Anno (20.11.2026)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Day/Month/Year (20/11/2026)"
+msgstr "Giorno/Mese/Anno (20/11/2026)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Month/Day/Year (11/20/2026)"
+msgstr "Mese/Giorno/Anno (11/20/2026)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Custom"
+msgstr "Personalizzato"
+
+#. shown from a list of options or a message made elsewhere
+msgid "None (1234567)"
+msgstr "Nessuno (1234567)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Space (1 234 567)"
+msgstr "Spazio (1 234 567)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Non-breaking space (1 234 567)"
+msgstr "Spazio unificatore (1 234 567)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Comma (1,234,567)"
+msgstr "Virgola (1,234,567)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Period (1.234.567)"
+msgstr "Punto (1.234.567)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Apostrophe (1'234'567)"
+msgstr "Apostrofo (1'234'567)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Other"
+msgstr "Altro"
+
+#. button: start a scheduler job at once
+#. shown from a list of options or a message made elsewhere
+msgid "Run now"
+msgstr "Esegui ora"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Enable"
+msgstr "Abilita"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Disable"
+msgstr "Disabilita"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Create"
+msgstr "Crea"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Start the job now, in the background, whatever its schedule"
+msgstr "Avvia il job ora, in background, indipendentemente dalla pianificazione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Stop scheduling the job"
+msgstr "Smetti di pianificare il job"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Schedule the job"
+msgstr "Pianifica il job"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Stop the running job"
+msgstr "Ferma il job in esecuzione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Commit or roll back first: scheduler calls commit the open transaction"
+msgstr "Prima esegui commit o rollback: le chiamate allo scheduler fanno il commit della transazione aperta"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Every 15 minutes"
+msgstr "Ogni 15 minuti"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Every hour"
+msgstr "Ogni ora"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Every day at 02:00"
+msgstr "Ogni giorno alle 02:00"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Working days at 08:00"
+msgstr "Giorni lavorativi alle 08:00"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Every Sunday at 23:00"
+msgstr "Ogni domenica alle 23:00"
+
+#. shown from a list of options or a message made elsewhere
+msgid "First day of the month"
+msgstr "Primo giorno del mese"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Failures"
+msgstr "Errori"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last start"
+msgstr "Ultimo avvio"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last run took"
+msgstr "Durata dell'ultima esecuzione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Next run"
+msgstr "Prossima esecuzione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Arguments"
+msgstr "Argomenti"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Column"
+msgstr "Colonna"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Type"
+msgstr "Tipo"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Null?"
+msgstr "Null?"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Yes"
+msgstr "Sì"
+
+#. shown from a list of options or a message made elsewhere
+msgid "No"
+msgstr "No"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Value"
+msgstr "Valore"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Sort ascending"
+msgstr "Ordina in modo crescente"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Sort descending"
+msgstr "Ordina in modo decrescente"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Step into"
+msgstr "Passo dentro"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Step over"
+msgstr "Passo sopra"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Step out"
+msgstr "Passo fuori"
+
+#. debugger button: run to the next breakpoint
+#. shown from a list of options or a message made elsewhere
+msgid "Run"
+msgstr "Esegui"
+
+#. shown from a list of options or a message made elsewhere
+msgid "To the next breakpoint or the end (F9)"
+msgstr "Fino al prossimo breakpoint o alla fine (F9)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Abort the program"
+msgstr "Interrompi il programma"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Not null"
+msgstr "Not null"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Condition"
+msgstr "Condizione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "References"
+msgstr "Riferimenti"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Ref. columns"
+msgstr "Colonne rif."
+
+#. shown from a list of options or a message made elsewhere
+msgid "On delete"
+msgstr "In eliminazione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Columns / expressions"
+msgstr "Colonne / espressioni"
+
+#. shown from a list of options or a message made elsewhere
+msgid "No compress"
+msgstr "Nessuna compressione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compress (basic)"
+msgstr "Compressione (basic)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compress advanced (OLTP)"
+msgstr "Compressione advanced (OLTP)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "None"
+msgstr "Nessuno"
+
+#. parallel degree of a table
+#. shown from a list of options or a message made elsewhere
+msgid "Degree"
+msgstr "Grado"
+
+#. table logging on
+#. shown from a list of options or a message made elsewhere
+msgid "On"
+msgstr "Attivo"
+
+#. table logging off
+#. shown from a list of options or a message made elsewhere
+msgid "Off"
+msgstr "Disattivo"
+
+#. shown from a list of options or a message made elsewhere
+msgid "MIT license"
+msgstr "Licenza MIT"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Apache License 2.0"
+msgstr "Apache License 2.0"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Run the PL/SQL shown below (F5)"
+msgstr "Esegui il PL/SQL mostrato qui sotto (F5)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Empty fields are left as they are. Changing the tablespace, initial extent or min extents moves the table (ALTER TABLE ... MOVE ... UPDATE INDEXES)."
+msgstr "I campi vuoti restano invariati. Cambiare tablespace, extent iniziale o extent min. sposta la tabella (ALTER TABLE ... MOVE ... UPDATE INDEXES)."
+
+#. shown from a list of options or a message made elsewhere
+msgid "Committed"
+msgstr "Commit eseguito"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rolled back"
+msgstr "Rollback eseguito"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compile (F5)"
+msgstr "Compila (F5)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Run (F5)"
+msgstr "Esegui (F5)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Format selection"
+msgstr "Formatta selezione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Double-click to open: columns, data, SQL"
+msgstr "Doppio clic per aprire: colonne, dati, SQL"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Double-click to open: details, run log, SQL"
+msgstr "Doppio clic per aprire: dettagli, log delle esecuzioni, SQL"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Double-click to open"
+msgstr "Doppio clic per aprire"
+
+#. shown from a list of options or a message made elsewhere
+msgid "a job not created yet"
+msgstr "un job non ancora creato"
+
+#. shown from a list of options or a message made elsewhere
+msgid "unapplied job changes"
+msgstr "modifiche al job non applicate"
+
+#. shown from a list of options or a message made elsewhere
+msgid "PL/SQL to create the job"
+msgstr "PL/SQL per creare il job"
+
+#. shown from a list of options or a message made elsewhere
+msgid "PL/SQL to apply the changes"
+msgstr "PL/SQL per applicare le modifiche"
+
+#. shown from a list of options or a message made elsewhere
+msgid "SQL to apply"
+msgstr "SQL da applicare"
+
+#. shown from a list of options or a message made elsewhere
+msgid "SQL to create the table"
+msgstr "SQL per creare la tabella"
+
+#. shown from a list of options or a message made elsewhere
+msgid "function"
+msgstr "funzione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "procedure"
+msgstr "procedura"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The job needs a name"
+msgstr "Il job deve avere un nome"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The job needs a type and an action, or a program"
+msgstr "Il job deve avere un tipo e un'azione, o un programma"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The table needs a name"
+msgstr "La tabella deve avere un nome"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The table needs at least one column"
+msgstr "La tabella deve avere almeno una colonna"
+
+#. shown from a list of options or a message made elsewhere
+msgid "\"{}\" is not a date: write it as YYYY-MM-DD HH:MI:SS, optionally with a time zone"
+msgstr "«{}» non è una data: scrivila come YYYY-MM-DD HH:MI:SS, eventualmente con un fuso orario"
+
+#. shown from a list of options or a message made elsewhere
+msgid "not connected"
+msgstr "non connesso"
+
+#. shown from a list of options or a message made elsewhere
+msgid "the query is no longer open; run it again"
+msgstr "la query non è più aperta; eseguila di nuovo"
+
+#. shown from a list of options or a message made elsewhere
+msgid "{} is not a database object you can open"
+msgstr "{} non è un oggetto del database che puoi aprire"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Empty fields use the database defaults."
+msgstr "I campi vuoti usano i valori predefiniti del database."
+
+#. shown from a list of options or a message made elsewhere
+msgid "PNG image"
+msgstr "Immagine PNG"
+
+#. shown from a list of options or a message made elsewhere
+msgid "JPEG image"
+msgstr "Immagine JPEG"
+
+#. shown from a list of options or a message made elsewhere
+msgid "GIF image"
+msgstr "Immagine GIF"
+
+#. shown from a list of options or a message made elsewhere
+msgid "WebP image"
+msgstr "Immagine WebP"
+
+#. shown from a list of options or a message made elsewhere
+msgid "BMP image"
+msgstr "Immagine BMP"
+
+#. shown from a list of options or a message made elsewhere
+msgid "PDF document"
+msgstr "Documento PDF"
+
+#. shown from a list of options or a message made elsewhere
+msgid "ZIP archive (also .docx, .xlsx, .odt…)"
+msgstr "Archivio ZIP (anche .docx, .xlsx, .odt…)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "gzip data"
+msgstr "Dati gzip"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Office document (.doc, .xls, .msg)"
+msgstr "Documento Office (.doc, .xls, .msg)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Empty"
+msgstr "Vuoto"
+
+#. shown from a list of options or a message made elsewhere
+msgid "XML text"
+msgstr "Testo XML"
+
+#. shown from a list of options or a message made elsewhere
+msgid "JSON text"
+msgstr "Testo JSON"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Text (UTF-8)"
+msgstr "Testo (UTF-8)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Binary data"
+msgstr "Dati binari"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Text (UTF-16)"
+msgstr "Testo (UTF-16)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Text (8-bit)"
+msgstr "Testo (8 bit)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Central European"
+msgstr "Europa centrale"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cyrillic"
+msgstr "Cirillico"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Western European, also ISO-8859-1"
+msgstr "Europa occidentale, anche ISO-8859-1"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Greek"
+msgstr "Greco"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Turkish"
+msgstr "Turco"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Baltic"
+msgstr "Baltico"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Western European"
+msgstr "Europa occidentale"
+
+#. shown from a list of options or a message made elsewhere
+msgid "South-Eastern European"
+msgstr "Europa sud-orientale"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Ukrainian"
+msgstr "Ucraino"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cyrillic (DOS)"
+msgstr "Cirillico (DOS)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Western European (Mac)"
+msgstr "Europa occidentale (Mac)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Written to the table, not committed"
+msgstr "Scritto nella tabella, senza commit"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Written to the table"
+msgstr "Scritto nella tabella"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Not a column of the table"
+msgstr "Non è una colonna della tabella"

@@ -1,6 +1,7 @@
-//! The Settings window: the interface language, rows to fetch and regional formats for the data grid, and the Oracle session language.
+//! The Settings window: the interface language, rows to fetch, the BLOB viewer's text encoding and regional formats for the data grid, and the Oracle session language.
 use crate::i18n::{tr, trf};
 use common::regional::{nls_for_locale, ColKind, Preset, Regional, NLS_LANGUAGES, NLS_TERRITORIES};
+use crate::blob_view::Encoding;
 use eframe::egui::{self, RichText};
 
 #[derive(Default)]
@@ -15,7 +16,8 @@ const SAMPLE_NUM: &str = "-1234567.89";
 
 impl Settings {
     /// Shows the window; returns true when the formats changed.
-    pub fn show(&mut self, ctx: &egui::Context, regional: &mut Regional, page_size: &mut usize, locale: Option<&str>) -> bool {
+    pub fn show(&mut self, ctx: &egui::Context, regional: &mut Regional, page_size: &mut usize, blob_encoding: &mut String,
+        locale: Option<&str>) -> bool {
         if !self.open { return false; }
         let before = regional.clone();
         let mut close = false;
@@ -42,10 +44,24 @@ impl Settings {
             });
             ui.label(RichText::new(tr("How many rows a query returns at first, and per \"Fetch next\". \
                 Also set as \"Page size\" on the result bar.")).color(note_color(ui)));
+            ui.horizontal(|ui| {
+                ui.label(tr("BLOB text encoding"));
+                let now = Encoding::from_name(blob_encoding);
+                let auto = tr("Automatic");
+                egui::ComboBox::from_id_salt("blob_encoding_default").width(260.).height(400.)
+                    .selected_text(now.map_or(auto.to_string(), Encoding::label)).show_ui(ui, |ui| {
+                        if ui.selectable_label(now.is_none(), auto).clicked() { blob_encoding.clear(); }
+                        for e in Encoding::all() {
+                            if ui.selectable_label(now == Some(e), e.label()).clicked() { *blob_encoding = e.name().to_string(); }
+                        }
+                    });
+            });
+            ui.label(RichText::new(tr("For BLOB texts that are not UTF-8 (UTF-8, and UTF-16 with a byte order mark, are \
+                recognised). Automatic: Windows-1251 for Cyrillic text, otherwise Windows-1252.")).color(note_color(ui)));
             ui.add_space(6.);
             ui.separator();
             ui.label(RichText::new(tr("Regional formats")).strong());
-            ui.label(RichText::new(tr("How dates, times and numbers are shown in the data grid. Values are still edited, \
+            ui.label(RichText::new(tr("How dates, times and numbers are shown in the data grid. Values are edited, \
                 saved and copied as CSV in the database's form (2026-11-20 14:05:09, 1234.5).")).color(note_color(ui)));
             ui.add_space(4.);
             egui::Grid::new("regional").num_columns(2).spacing([12., 6.]).show(ui, |ui| {

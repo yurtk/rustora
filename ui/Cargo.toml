@@ -13,6 +13,8 @@ rfd = "0.17"
 eframe = { version = "0.37", features = ["persistence", "glow"] }
 egui_extras = "0.37"
 # decodes BLOBs that hold images, for the BLOB viewer
+# text encodings of the BLOB viewer (the Windows, ISO-8859, KOI8 and DOS code pages)
+encoding_rs = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 serde = { version = "1", features = ["derive"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

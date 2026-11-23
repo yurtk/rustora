@@ -61,6 +61,8 @@ enum Msg {
     FileSaved(u64, String, Result<Option<files::SavedFile>, String>),
     /// A part of the BLOB the viewer shows (result tab, row, column).
     Lob(u64, usize, usize, Result<LobChunk, String>),
+    /// The BLOB viewer's edited text has been written (result tab, row, column).
+    LobWritten(u64, usize, usize, Result<LobWritten, String>),
     /// The BLOB viewer's Save to file is done.
     BlobSaved(Result<Option<files::SavedFile>, String>),
     DebugTemplate(u64, Result<common::debug::DebugTemplate, String>),
@@ -96,6 +98,9 @@ struct Saved {
     /// The interface language ("en", "uk", …; see `i18n`).
     #[serde(default)]
     lang: String,
+    /// The BLOB viewer's encoding for texts that are not UTF-8 ("Windows-1251"; empty: chosen from the text).
+    #[serde(default)]
+    blob_encoding: String,
 }
 
 fn default_autocommit() -> bool { true }
@@ -540,6 +545,8 @@ pub struct App {
     file_dialog: bool,
     /// The BLOB viewer, when open.
     blob: Option<crate::blob_view::BlobView>,
+    /// The BLOB viewer's encoding for texts that are not UTF-8 (an encoding's name; empty: chosen from the text).
+    blob_encoding: String,
     /// Remembered sessions by login (`session_key`), and the login the open tabs belong to.
     sessions: HashMap<String, Session>,
     session_owner: Option<String>,
@@ -552,7 +559,7 @@ enum FileCmd { Open, Save, SaveAs }
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let (mut login, mut theme, mut page_size, mut autocommit) = (ConnectReq::default(), egui::ThemePreference::default(), default_page_size(), true);
-        let mut save_password = false;
+        let (mut save_password, mut blob_encoding) = (false, String::new());
         if let Some(s) = cc.storage.and_then(|st| eframe::get_value::<Saved>(st, "login")) {
             login.user = s.user;
             login.connect_string = s.connect_string;
@@ -561,6 +568,7 @@ impl App {
             page_size = s.page_size;
             autocommit = s.autocommit;
             crate::i18n::set(crate::i18n::Lang::from_code(&s.lang));
+            blob_encoding = s.blob_encoding;
             save_password = s.save_password && secrets::AVAILABLE;
             if save_password {
                 if let Some(pw) = secrets::load(&login.user, &login.connect_string) { login.password = pw; }
@@ -575,7 +583,7 @@ impl App {
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
-            open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None,
+            open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
             sessions, session_owner: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
@@ -732,17 +740,34 @@ impl App {
     /// Opens the BLOB viewer on a cell asked for in the grid, shows it, and reads the BLOB's parts and saves it.
     fn blob_viewer(&mut self, ctx: &egui::Context) {
         if let Some((r, c)) = ctx.data_mut(|d| d.remove_temp::<(usize, usize)>(egui::Id::unique(BLOB_REQUEST))) {
-            if let Some(Tab { id, result: Some(RunResp::Rows { columns, rows, .. }), .. }) = self.tabs.get(self.active) {
+            if let Some(Tab { id, result: Some(RunResp::Rows { columns, rows, edit, .. }), .. }) = self.tabs.get(self.active) {
                 let size = rows.get(r).and_then(|row| row.get(c)).cloned().flatten().and_then(|s| s.parse().ok());
                 if let Some(size) = size {
-                    self.blob = Some(crate::blob_view::BlobView::new(*id, r, c, columns[c].clone(), size));
+                    // where an edited text is written: the table's column, in the row with this key
+                    let target = match edit {
+                        None => Err("To edit, select the ROWID or a unique key of a single table"),
+                        Some(e) => match e.cols.get(c).cloned().flatten() {
+                            None => Err("Not a column of the table"),
+                            Some(col) => Ok((e.table.clone(), col, e.key.iter().map(|(i, k)| (k.clone(), rows[r][*i].clone())).collect())),
+                        },
+                    };
+                    let enc = crate::blob_view::Encoding::from_name(&self.blob_encoding);
+                    self.blob = Some(crate::blob_view::BlobView::new(*id, r, c, columns[c].clone(), size, target, enc));
                 }
             }
         }
         let Some(v) = self.blob.as_mut() else { return };
         v.show(ctx);
         if v.closed { self.blob = None; return; }
-        let (read, save) = (v.next_read(), v.take_save());
+        let (read, save, write) = (v.next_read(), v.take_save(), v.take_write(self.autocommit));
+        if let Some(e) = v.take_default() {
+            self.blob_encoding = e.name().to_string();
+            self.status = trf!("BLOB texts that are not UTF-8 now open as {}", e.name());
+        }
+        if let Some(req) = write {
+            let (id, row, col) = (req.cursor, req.row, req.col);
+            self.backend.lob_write(req, self.cb(ctx, move |r| Msg::LobWritten(id, row, col, r)));
+        }
         if let Some(req) = read {
             let (id, row, col) = (req.cursor, req.row, req.col);
             self.backend.lob(req, self.cb(ctx, move |r| Msg::Lob(id, row, col, r)));
@@ -916,6 +941,17 @@ impl App {
             }
             Msg::Lob(cursor, row, col, r) => {
                 if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == (cursor, row, col)) { v.chunk(r); }
+            }
+            Msg::LobWritten(cursor, row, col, r) => {
+                if let Ok(w) = &r {
+                    self.open_tx = w.open_tx;
+                    // the grid shows the new size
+                    if let Some(RunResp::Rows { rows, .. }) = self.tabs.iter_mut().find(|t| t.id == cursor).and_then(|t| t.result.as_mut()) {
+                        if let Some(cell) = rows.get_mut(row).and_then(|r| r.get_mut(col)) { *cell = Some(w.size.to_string()); }
+                    }
+                }
+                if let Err(e) = &r { self.status = crate::i18n::tr_msg(e); }
+                if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == (cursor, row, col)) { v.written(r); }
             }
             Msg::BlobSaved(r) => match r {
                 Ok(Some(f)) => self.status = trf!("Saved {}", f.path.as_deref().unwrap_or(&f.name)),
@@ -1206,6 +1242,7 @@ impl eframe::App for App {
             autocommit: self.autocommit,
             save_password: self.save_password,
             lang: crate::i18n::current().code().to_string(),
+            blob_encoding: self.blob_encoding.clone(),
         };
         eframe::set_value(storage, "login", &s);
         if let Some(owner) = &self.session_owner { self.sessions.insert(owner.clone(), self.session()); }
@@ -1331,7 +1368,7 @@ impl eframe::App for App {
         self.theme = ctx.options(|o| o.theme_preference);
         self.about.show(ctx);
         let was_open = self.settings.open;
-        self.settings.show(ctx, &mut self.regional, &mut self.page_size, self.locale.as_deref());
+        self.settings.show(ctx, &mut self.regional, &mut self.page_size, &mut self.blob_encoding, self.locale.as_deref());
         if was_open && !self.settings.open { self.apply_nls(ctx); }
         // the grid's cells read the formats from here
         ctx.data_mut(|d| d.insert_temp(regional_id(), std::sync::Arc::new(self.regional.clone())));
@@ -2187,7 +2224,8 @@ fn record_grid(ui: &mut egui::Ui, g: RecordGrid, cursor: Option<(usize, usize)>,
     let RecordGrid { columns, types, rows, edit, first_col, edits, new_rows, deleted_rows, cell, sel, saving } = g;
     let kind = |c: usize| types.get(c).copied().unwrap_or_default();
     if rows.is_empty() { ui.weak(tr("No rows")); return; }
-    let editable = |c: usize| !saving && edit.as_ref().is_some_and(|e| e.cols[c].is_some());
+    // (a BLOB cell holds the value's size: it is changed in the BLOB viewer)
+    let editable = |c: usize| !saving && kind(c) != ColKind::Blob && edit.as_ref().is_some_and(|e| e.cols[c].is_some());
     let is_key = |c: usize| edit.as_ref().is_some_and(|e| e.key.iter().any(|k| k.0 == c));
     let (r, col) = sel.map_or((0, first_col), |s| (s.cursor.0.min(rows.len() - 1), s.cursor.1));
     let last = rows.len() - 1;
@@ -2435,7 +2473,8 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     // the record view shows the row of the cell cursor, the first row when nothing is selected
     if *record_view && sel.is_none() && !rows.is_empty() { *sel = Some(CellRange::cell(0, first_col)); }
     let changed = ui.visuals().warn_fg_color;
-    let editable = |c: usize| !*saving && edit.as_ref().is_some_and(|e| e.cols[c].is_some());
+    // (a BLOB cell holds the value's size: it is changed in the BLOB viewer)
+    let editable = |c: usize| !*saving && kind(c) != ColKind::Blob && edit.as_ref().is_some_and(|e| e.cols[c].is_some());
     let is_key = |c: usize| edit.as_ref().is_some_and(|e| e.key.iter().any(|k| k.0 == c));
     let mut copy = None::<CopyWhat>;
     let mut shape = None::<Shape>;
@@ -2703,6 +2742,38 @@ fn format_text(ctx: &egui::Context, id: egui::Id, text: &mut String) {
     ctx.request_repaint();
 }
 
+/// PageUp / PageDown (Shift: extending the selection) for a text field, taken before it sees them (egui's TextEdit
+/// does not move by pages): the pages to move (negative: up; several presses can arrive in one frame) and whether
+/// Shift is held. Call it only while the field has the focus.
+pub(crate) fn page_keys(i: &mut egui::InputState) -> (i32, bool) {
+    let mut out = (0, false);
+    i.events.retain(|e| match e {
+        egui::Event::Key { key: k @ (Key::PageUp | Key::PageDown), pressed, modifiers: m, .. }
+            if !m.ctrl && !m.alt && !m.command => {
+            if *pressed { out = (out.0 + if *k == Key::PageUp { -1 } else { 1 }, m.shift); }
+            false
+        }
+        _ => true,
+    });
+    out
+}
+
+/// Moves a text field's cursor a page (`view_h` high, less a line) up or down, and scrolls it into view.
+pub(crate) fn page_cursor(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::TextEditOutput, (page, shift): (i32, bool), view_h: f32, row_h: f32) {
+    if page == 0 { return; }
+    let mut st = o.state.clone();
+    let Some(r) = st.cursor.char_range() else { return };
+    let cur = o.galley.pos_from_cursor(r.primary);
+    let step = ((view_h / row_h) as i32 - 1).max(1) as f32;
+    let y = (cur.center().y + page as f32 * step * row_h).clamp(0., o.galley.rect.height());
+    let new = o.galley.cursor_from_pos(vec2(cur.center().x, y));
+    let sec = if shift { r.secondary } else { new };
+    st.cursor.set_char_range(Some(CCursorRange::two(sec, new)));
+    st.store(ui.ctx(), id);
+    let rect = o.galley.pos_from_cursor(new).translate(o.galley_pos.to_vec2());
+    ui.scroll_to_rect(rect, None);
+}
+
 /// Code editor: syntax highlighting, sticky line-number gutter, scrolling in both directions,
 /// working PageUp/PageDown (Shift extends the selection), column-name completion for the tables in the
 /// FROM clause (pops up while typing, Ctrl+Space forces it; Up/Down, Enter/Tab, Esc), a right-click menu
@@ -2756,10 +2827,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
     if ctx.memory(|m| m.has_focus(id)) {
         let n = if ac.active { ac.items.len() } else { 0 };
         ctx.input_mut(|i| {
-            for (m, s) in [(Modifiers::SHIFT, true), (Modifiers::NONE, false)] {
-                if i.consume_key(m, Key::PageUp) { page = -1; shift = s; }
-                if i.consume_key(m, Key::PageDown) { page = 1; shift = s; }
-            }
+            (page, shift) = page_keys(i);
             trigger = i.consume_key(Modifiers::CTRL, Key::Space);
             fmt = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F);
             if n > 0 {
@@ -2815,20 +2883,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                     ui.scroll_to_rect(r.expand(row_h), None);
                 }
             }
-            if page != 0 {
-                let mut st = o.state.clone();
-                if let Some(r) = st.cursor.char_range() {
-                    let cur = o.galley.pos_from_cursor(r.primary);
-                    let step = ((size.y / row_h) as i32 - 1).max(1) as f32;
-                    let y = (cur.center().y + page as f32 * step * row_h).clamp(0., o.galley.rect.height());
-                    let new = o.galley.cursor_from_pos(vec2(cur.center().x, y));
-                    let sec = if shift { r.secondary } else { new };
-                    st.cursor.set_char_range(Some(CCursorRange::two(sec, new)));
-                    st.store(&ctx, id);
-                    let rect = o.galley.pos_from_cursor(new).translate(o.galley_pos.to_vec2());
-                    ui.scroll_to_rect(rect, None);
-                }
-            }
+            page_cursor(ui, id, &o, (page, shift), size.y, row_h);
             o
         }).inner;
         // egui drops the focus on Esc before the editor sees the key: an Esc that closes the popup gives it back

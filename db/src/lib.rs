@@ -192,11 +192,6 @@ fn with_raw_nls<T>(c: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
 /// Committed in auto-commit mode.
 pub fn save(c: &Connection, r: &SaveReq) -> Result<String> {
     c.execute("SAVEPOINT rustora_save", &[])?;
-    let ident = |n: &str| if n == "ROWID" { Ok(n.to_string()) } else if n.contains('"') {
-        Err(anyhow::anyhow!("bad column name {n}"))
-    } else {
-        Ok(format!("\"{n}\""))
-    };
     // the values come as the grid has them (2026-11-20 14:05:09, 1234.5), whatever the session's language and territory
     let res = with_raw_nls(c, || -> Result<()> {
         for (n, key) in r.deletes.iter().enumerate() {
@@ -245,6 +240,13 @@ pub fn save(c: &Connection, r: &SaveReq) -> Result<String> {
         Ok(()) => Ok(format!("{done}, not committed")),
         Err(e) => { c.execute("ROLLBACK TO SAVEPOINT rustora_save", &[])?; Err(anyhow::anyhow!("{e}; nothing was saved")) }
     }
+}
+
+/// A column name of the dictionary for a statement: quoted, except ROWID.
+fn ident(n: &str) -> Result<String> {
+    if n == "ROWID" { Ok(n.to_string()) }
+    else if n.contains('"') { Err(anyhow::anyhow!("bad column name {n}")) }
+    else { Ok(format!("\"{n}\"")) }
 }
 
 /// "2 row(s) saved, 1 inserted, 3 deleted", leaving out what did not happen.
@@ -545,6 +547,41 @@ impl Cursor {
     /// Whether the cursor is still needed: it has rows to fetch, or BLOBs to read.
     pub fn keep(&self) -> bool { self.next.is_some() || !self.lobs.is_empty() }
 
+    /// Writes a new value to a BLOB cell's row in its table, and keeps the new value's locator for the cell. Returns
+    /// the new size.
+    pub fn write_lob(&mut self, c: &Connection, r: &LobWriteReq) -> Result<u64> {
+        use oracle::sql_type::{Blob, OracleType};
+        let cond = r.key.iter().enumerate().map(|(i, (k, _))| Ok(format!("{} = :{}", ident(k)?, i + 2)))
+            .collect::<Result<Vec<_>>>()?;
+        let col = ident(&r.column)?;
+        let update = format!("UPDATE {} SET {col} = :1 WHERE {}", r.table, cond.join(" AND "));
+        let data = (&r.data, &OracleType::BLOB);
+        let keys: Vec<&dyn ToSql> = r.key.iter().map(|k| &k.1 as &dyn ToSql).collect();
+        let params: Vec<&dyn ToSql> = std::iter::once(&data as &dyn ToSql).chain(keys.iter().copied()).collect();
+        c.execute("SAVEPOINT rustora_lob", &[])?;
+        // the key values come as the grid has them (dates as 2026-11-20 14:05:09)
+        let res = with_raw_nls(c, || -> Result<Option<Blob>> {
+            let hit = c.execute(&update, &params)?.row_count()?;
+            if hit != 1 { anyhow::bail!("{hit} rows matched instead of 1"); }
+            // the new value, for reading it again later
+            let select = format!("SELECT {col} FROM {} WHERE {}", r.table,
+                r.key.iter().enumerate().map(|(i, (k, _))| Ok(format!("{} = :{}", ident(k)?, i + 1))).collect::<Result<Vec<_>>>()?.join(" AND "));
+            let row = c.statement(&select).lob_locator().build()?.query_row(&keys)?;
+            Ok(row.get::<_, Option<Blob>>(0)?)
+        });
+        match res {
+            Ok(b) => {
+                if r.autocommit { c.commit()?; }
+                let size = match b {
+                    Some(b) => { let n = b.size()?; self.lobs.insert((r.row, r.col), Lob(b)); n }
+                    None => { self.lobs.remove(&(r.row, r.col)); 0 }
+                };
+                Ok(size)
+            }
+            Err(e) => { c.execute("ROLLBACK TO SAVEPOINT rustora_lob", &[])?; Err(e) }
+        }
+    }
+
     /// Up to `len` bytes of the BLOB in row `row`, column `col` (0-based, of all rows fetched), from byte `offset`.
     pub fn read_lob(&mut self, row: usize, col: usize, offset: u64, len: usize) -> Result<common::LobChunk> {
         use std::io::{Read, Seek, SeekFrom};
@@ -605,11 +642,7 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
         let mut cur = Cursor { rs, columns: columns.len(), blobs, next: None, done: 0, lobs: HashMap::new() };
         let (rows, more) = cur.fetch(page.max(1))?;
         // A failed dictionary lookup only makes the result read-only.
-        let mut edit = edit_info(c, t, &columns).ok().flatten();
-        // a BLOB cell holds its size, not a value to edit
-        if let Some(e) = &mut edit {
-            for (i, k) in types.iter().enumerate() { if *k == ColKind::Blob { e.cols[i] = None; } }
-        }
+        let edit = edit_info(c, t, &columns).ok().flatten();
         let keep = cur.keep();
         return Ok((RunResp::Rows { columns, rows, edit, more, types }, keep.then_some(cur)));
     }

@@ -135,6 +135,15 @@ async fn fetch(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<FetchReq>)
         Ok(FetchResp { rows, more })
     }).await
 }
+async fn lob_write(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<LobWriteReq>) -> Rsp<LobWritten> {
+    let ss = session(&s, &h)?;
+    blocking(move || {
+        let mut cursors = ss.cursors.lock().unwrap();
+        let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
+        let size = cur.write_lob(&ss.conn, &r)?;
+        Ok(LobWritten { size, open_tx: db::open_tx(&ss.conn)? })
+    }).await
+}
 async fn lob(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<LobReq>) -> Rsp<LobChunk> {
     let ss = session(&s, &h)?;
     blocking(move || {
@@ -171,6 +180,7 @@ async fn main() {
         .route("/api/run", post(run))
         .route("/api/fetch", post(fetch))
         .route("/api/lob", post(lob))
+        .route("/api/lob_write", post(lob_write))
         .route("/api/close", post(close))
         .route("/api/cancel", post(cancel))
         .route("/api/end_tx", post(end_tx))
