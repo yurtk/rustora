@@ -59,6 +59,10 @@ enum Msg {
     FileOpened(Result<Option<files::OpenedFile>, String>),
     /// Tab id, the text that was written, outcome.
     FileSaved(u64, String, Result<Option<files::SavedFile>, String>),
+    /// A part of the BLOB the viewer shows (result tab, row, column).
+    Lob(u64, usize, usize, Result<LobChunk, String>),
+    /// The BLOB viewer's Save to file is done.
+    BlobSaved(Result<Option<files::SavedFile>, String>),
     DebugTemplate(u64, Result<common::debug::DebugTemplate, String>),
     DebugStopped(u64, Result<common::debug::DebugState, String>),
     DebugValues(u64, Result<Vec<(String, String)>, String>),
@@ -534,6 +538,8 @@ pub struct App {
     close_ask: Option<u64>,
     /// A native file dialog is open (one at a time).
     file_dialog: bool,
+    /// The BLOB viewer, when open.
+    blob: Option<crate::blob_view::BlobView>,
     /// Remembered sessions by login (`session_key`), and the login the open tabs belong to.
     sessions: HashMap<String, Session>,
     session_owner: Option<String>,
@@ -569,7 +575,7 @@ impl App {
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
-            open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false,
+            open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None,
             sessions, session_owner: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
@@ -589,7 +595,7 @@ impl App {
 
     fn close_tab(&mut self, i: usize) {
         if self.tabs[i].debug.as_ref().is_some_and(|d| d.active()) { self.backend.debug_stop(); }
-        self.backend.close(self.tabs[i].id);
+        self.close_cursor(self.tabs[i].id);
         self.tabs.remove(i);
         if self.tabs.is_empty() { self.add_tab(format!("SQL {}", self.next_id + 1), String::new(), false); }
         if i < self.active { self.active -= 1; }
@@ -647,6 +653,7 @@ impl App {
             i += 1;
             if !k {
                 if t.debug.as_ref().is_some_and(|d| d.active()) { self.backend.debug_stop(); }
+                if self.blob.as_ref().is_some_and(|b| b.cursor == t.id) { self.blob = None; }
                 self.backend.close(t.id);
             }
             k
@@ -722,7 +729,36 @@ impl App {
     }
 
     /// Runs tab `i`'s statement.
+    /// Opens the BLOB viewer on a cell asked for in the grid, shows it, and reads the BLOB's parts and saves it.
+    fn blob_viewer(&mut self, ctx: &egui::Context) {
+        if let Some((r, c)) = ctx.data_mut(|d| d.remove_temp::<(usize, usize)>(egui::Id::unique(BLOB_REQUEST))) {
+            if let Some(Tab { id, result: Some(RunResp::Rows { columns, rows, .. }), .. }) = self.tabs.get(self.active) {
+                let size = rows.get(r).and_then(|row| row.get(c)).cloned().flatten().and_then(|s| s.parse().ok());
+                if let Some(size) = size {
+                    self.blob = Some(crate::blob_view::BlobView::new(*id, r, c, columns[c].clone(), size));
+                }
+            }
+        }
+        let Some(v) = self.blob.as_mut() else { return };
+        v.show(ctx);
+        if v.closed { self.blob = None; return; }
+        let (read, save) = (v.next_read(), v.take_save());
+        if let Some(req) = read {
+            let (id, row, col) = (req.cursor, req.row, req.col);
+            self.backend.lob(req, self.cb(ctx, move |r| Msg::Lob(id, row, col, r)));
+        }
+        if let Some((name, bytes)) = save { files::save_bytes(name, bytes, self.cb(ctx, Msg::BlobSaved)); }
+    }
+
+    /// Closes a result tab's cursor, and the BLOB viewer showing one of its cells.
+    fn close_cursor(&mut self, id: u64) {
+        if self.blob.as_ref().is_some_and(|b| b.cursor == id) { self.blob = None; }
+        self.backend.close(id);
+    }
+
     fn run_tab(&mut self, ctx: &egui::Context, i: usize) {
+        // the new result replaces the cursor and the BLOBs it kept
+        if self.blob.as_ref().is_some_and(|b| b.cursor == self.tabs[i].id) { self.blob = None; }
         let t = &mut self.tabs[i];
         t.status = tr("Running…").into();
         t.fetching = false;
@@ -878,6 +914,14 @@ impl App {
                     Err(e) => self.status = crate::i18n::tr_msg(&e),
                 }
             }
+            Msg::Lob(cursor, row, col, r) => {
+                if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == (cursor, row, col)) { v.chunk(r); }
+            }
+            Msg::BlobSaved(r) => match r {
+                Ok(Some(f)) => self.status = trf!("Saved {}", f.path.as_deref().unwrap_or(&f.name)),
+                Ok(None) => {}
+                Err(e) => self.status = crate::i18n::tr_msg(&e),
+            },
             Msg::FileSaved(id, text, r) => {
                 self.file_dialog = false;
                 if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
@@ -1551,6 +1595,7 @@ impl eframe::App for App {
         });
 
         if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique(STOP_REQUEST))).is_some() { self.backend.cancel(); }
+        self.blob_viewer(ctx);
         if let Some(i) = rerun_tab.and_then(|id| self.tabs.iter().position(|t| t.id == id)).filter(|_| self.connected) {
             self.run_tab(ctx, i);
         }
@@ -2058,6 +2103,7 @@ fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut Hash
     }
     let v = edits.get(&(r, c)).unwrap_or(&rows[r][c]);
     let mut txt = match v {
+        Some(s) if kind == ColKind::Blob => RichText::new(blob_label(s)).italics().color(value_color),
         Some(s) => RichText::new(regional(ui.ctx()).show(s, kind)).color(value_color),
         None => RichText::new("NULL").italics().weak(),
     };
@@ -2067,11 +2113,37 @@ fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut Hash
     false
 }
 
-/// A result cell's right-click menu: Edit, Set NULL and Revert when it can be edited, then the copy items.
+/// Set (in egui's temporary data) when a BLOB cell is to be viewed: its row and column in the active tab's result.
+const BLOB_REQUEST: &str = "blob_request";
+
+fn view_blob(ctx: &egui::Context, rows: &[Vec<Option<String>>], r: usize, c: usize) {
+    if rows[r][c].is_some() { ctx.data_mut(|d| d.insert_temp(egui::Id::unique(BLOB_REQUEST), (r, c))); }
+}
+
+/// A BLOB cell (its size in bytes) as the grid shows it.
+fn blob_label(size: &str) -> String {
+    size.parse().map_or_else(|_| "BLOB".to_string(), |n| format!("BLOB · {}", crate::blob_view::size_text(n)))
+}
+
+/// A value as the grid shows it (for tab-separated copies too).
+fn shown_value<'a>(reg: &Regional, raw: &'a str, kind: ColKind) -> std::borrow::Cow<'a, str> {
+    if kind == ColKind::Blob { std::borrow::Cow::Owned(blob_label(raw)) } else { reg.show(raw, kind) }
+}
+
+/// A result cell's right-click menu: View BLOB for a BLOB, Edit, Set NULL and Revert when it can be edited, then the
+/// copy items.
 #[allow(clippy::too_many_arguments)]
 fn cell_menu(resp: &egui::Response, cell: &mut Option<CellEdit>, edits: &mut HashMap<(usize, usize), Option<String>>,
-    rows: &[Vec<Option<String>>], (r, c): (usize, usize), can_edit: bool, count: usize, copy: &mut Option<CopyWhat>) {
+    rows: &[Vec<Option<String>>], (r, c): (usize, usize), kind: ColKind, can_edit: bool, count: usize, copy: &mut Option<CopyWhat>) {
+    if kind == ColKind::Blob && resp.double_clicked() { view_blob(&resp.ctx, rows, r, c); }
     resp.context_menu(|ui| {
+        if kind == ColKind::Blob && rows[r][c].is_some() {
+            if ui.button(tr("View BLOB…")).on_hover_text(tr("Show the value as hex, text or an image, or save it to a file (double-click)")).clicked() {
+                view_blob(ui.ctx(), rows, r, c);
+                ui.close();
+            }
+            ui.separator();
+        }
         if can_edit {
             if ui.button(tr("Edit")).clicked() {
                 let text = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone().unwrap_or_default();
@@ -2187,7 +2259,7 @@ fn record_grid(ui: &mut egui::Ui, g: RecordGrid, cursor: Option<(usize, usize)>,
             *cell = Some(CellEdit { row: r, col: c, text, focus: true });
         }
         let count = sel.map_or(1, |s| s.count());
-        for resp in [&name, &value] { cell_menu(resp, cell, edits, rows, (r, c), can_edit, count, copy); }
+        for resp in [&name, &value] { cell_menu(resp, cell, edits, rows, (r, c), kind(c), can_edit, count, copy); }
     }));
 }
 
@@ -2533,7 +2605,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                         let text = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone().unwrap_or_default();
                         *cell = Some(CellEdit { row: r, col: c, text, focus: true });
                     }
-                    cell_menu(&resp, cell, edits, rows, (r, c), can_edit, count, &mut copy);
+                    cell_menu(&resp, cell, edits, rows, (r, c), kind(c), can_edit, count, &mut copy);
                 }
             }));
             let v = vnext.unwrap_or((body.state.clamped_offset().y, body.inner_rect.height()));
@@ -2583,7 +2655,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             let reg = regional(ui.ctx());
             let shown: HashMap<(usize, usize), String> = if csv { HashMap::new() } else {
                 s.rows().flat_map(|r| s.cols().map(move |c| (r, c)))
-                    .filter_map(|(r, c)| match reg.show(value(r, c)?, kind(c)) {
+                    .filter_map(|(r, c)| match shown_value(&reg, value(r, c)?, kind(c)) {
                         std::borrow::Cow::Owned(v) => Some(((r, c), v)),
                         std::borrow::Cow::Borrowed(_) => None,
                     }).collect()

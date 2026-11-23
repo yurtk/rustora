@@ -32,6 +32,7 @@ debug PL/SQL. It is a single self-contained program and also runs in the browser
   open and save files.
 - **Result grid**: keyboard navigation, sorting and filtering from the column header, paging, copy as TSV / CSV, and a
   record view that shows one row at a time.
+- **BLOB viewer**: images, text and hex, read on demand, with Save to file.
 - **Data editing**: edit cells, add and delete rows, and save everything in one transaction.
 - **Object browser**: tables and views with Columns / Data / SQL tabs; DDL and source of other objects, edited and
   compiled in place.

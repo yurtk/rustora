@@ -1,6 +1,8 @@
 use anyhow::Result;
 use common::{sql::Item, table::{display_name, size_text, ColumnDef, ConKind, ConstraintDef, IndexDef, StorageDef, TableDef}, *};
-use oracle::sql_type::ToSql;
+use oracle::sql_type::{Lob as _, ToSql};
+use common::regional::ColKind;
+use std::collections::HashMap;
 pub use oracle::Connection;
 
 pub mod debug;
@@ -470,35 +472,88 @@ fn obj_name(l: &str) -> Option<String> {
 
 /// What a column holds, for the grid's regional formats.
 fn col_kind(t: &oracle::sql_type::OracleType) -> common::regional::ColKind {
-    use common::regional::ColKind;
     use oracle::sql_type::OracleType as T;
     match t {
         T::Number(..) | T::Float(_) | T::BinaryFloat | T::BinaryDouble | T::Int64 | T::UInt64 => ColKind::Number,
         T::Date => ColKind::Date,
         T::Timestamp(_) | T::TimestampTZ(_) | T::TimestampLTZ(_) => ColKind::Timestamp,
+        T::BLOB => ColKind::Blob,
         _ => ColKind::Other,
     }
 }
 
-/// An open query whose remaining rows can be fetched page by page.
+/// A BLOB of a fetched row, to read its content later (see `Cursor::read_lob`).
+struct Lob(oracle::sql_type::Blob);
+// SAFETY: the locator is only an ODPI-C handle. rust-oracle creates its context in threaded mode
+// (DPI_MODE_CREATE_THREADED), in which ODPI-C handles may be used from any thread; the cursor that owns it is only
+// used by one thread at a time (it is kept in a Mutex), like the result set beside it.
+unsafe impl Send for Lob {}
+
+/// A fetched row: its cells, and the locators of its BLOB cells by column.
+type FetchedRow = (Vec<Option<String>>, Vec<(usize, Lob)>);
+
+/// An open query whose remaining rows can be fetched page by page. It also keeps the BLOBs of the rows fetched so
+/// far, by row and column: the grid shows their size, and their content is read when asked for.
 pub struct Cursor {
     rs: oracle::ResultSet<'static, oracle::Row>,
     columns: usize,
+    /// The BLOB columns.
+    blobs: Vec<bool>,
     /// The row read ahead to know whether there are more.
-    next: Option<Vec<Option<String>>>,
+    next: Option<FetchedRow>,
+    /// Rows handed out so far.
+    done: usize,
+    lobs: HashMap<(usize, usize), Lob>,
 }
 
 impl Cursor {
     /// Up to `n` more rows, and whether there are rows after them.
     pub fn fetch(&mut self, n: usize) -> Result<(Vec<Vec<Option<String>>>, bool)> {
-        let mut rows: Vec<Vec<Option<String>>> = self.next.take().into_iter().collect();
+        let mut rows: Vec<FetchedRow> = self.next.take().into_iter().collect();
         while rows.len() < n + 1 {
             let Some(r) = self.rs.next() else { break };
             let r = r?;
-            rows.push((0..self.columns).map(|i| r.get::<_, Option<String>>(i).ok().flatten()).collect());
+            let mut lobs = vec![];
+            let cells = (0..self.columns).map(|i| if self.blobs[i] {
+                // a BLOB's size only: the content is read in parts when it is viewed
+                let b = r.get::<_, Option<oracle::sql_type::Blob>>(i).ok().flatten()?;
+                let size = b.size().ok()?;
+                lobs.push((i, Lob(b)));
+                Some(size.to_string())
+            } else {
+                r.get::<_, Option<String>>(i).ok().flatten()
+            }).collect();
+            rows.push((cells, lobs));
         }
         if rows.len() > n { self.next = rows.pop(); }
-        Ok((rows, self.next.is_some()))
+        let mut out = Vec::with_capacity(rows.len());
+        for (cells, lobs) in rows {
+            for (c, l) in lobs { self.lobs.insert((self.done, c), l); }
+            self.done += 1;
+            out.push(cells);
+        }
+        Ok((out, self.next.is_some()))
+    }
+
+    /// Whether the cursor is still needed: it has rows to fetch, or BLOBs to read.
+    pub fn keep(&self) -> bool { self.next.is_some() || !self.lobs.is_empty() }
+
+    /// Up to `len` bytes of the BLOB in row `row`, column `col` (0-based, of all rows fetched), from byte `offset`.
+    pub fn read_lob(&mut self, row: usize, col: usize, offset: u64, len: usize) -> Result<common::LobChunk> {
+        use std::io::{Read, Seek, SeekFrom};
+        let Lob(b) = self.lobs.get_mut(&(row, col)).ok_or_else(|| anyhow::anyhow!("no BLOB at row {}, column {}", row + 1, col + 1))?;
+        let size = b.size()?;
+        let len = len.min(size.saturating_sub(offset) as usize);
+        let mut data = vec![0; len];
+        b.seek(SeekFrom::Start(offset))?;
+        let mut got = 0;
+        while got < len {
+            let n = b.read(&mut data[got..])?;
+            if n == 0 { break; }
+            got += n;
+        }
+        data.truncate(got);
+        Ok(common::LobChunk { size, data })
     }
 }
 
@@ -536,12 +591,18 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
         let filtered = (!filter.trim().is_empty() || !order.trim().is_empty()).then(|| common::sql::shaped(t, filter, order));
         let rs = c.query(filtered.as_deref().unwrap_or_else(|| t.trim_end_matches(';')), &[])?;
         let columns: Vec<String> = rs.column_info().iter().map(|ci| ci.name().to_string()).collect();
-        let types = rs.column_info().iter().map(|ci| col_kind(ci.oracle_type())).collect();
-        let mut cur = Cursor { rs, columns: columns.len(), next: None };
+        let types: Vec<ColKind> = rs.column_info().iter().map(|ci| col_kind(ci.oracle_type())).collect();
+        let blobs = types.iter().map(|k| *k == ColKind::Blob).collect();
+        let mut cur = Cursor { rs, columns: columns.len(), blobs, next: None, done: 0, lobs: HashMap::new() };
         let (rows, more) = cur.fetch(page.max(1))?;
         // A failed dictionary lookup only makes the result read-only.
-        let edit = edit_info(c, t, &columns).ok().flatten();
-        return Ok((RunResp::Rows { columns, rows, edit, more, types }, more.then_some(cur)));
+        let mut edit = edit_info(c, t, &columns).ok().flatten();
+        // a BLOB cell holds its size, not a value to edit
+        if let Some(e) = &mut edit {
+            for (i, k) in types.iter().enumerate() { if *k == ColKind::Blob { e.cols[i] = None; } }
+        }
+        let keep = cur.keep();
+        return Ok((RunResp::Rows { columns, rows, edit, more, types }, keep.then_some(cur)));
     }
     let head: String = l.chars().take(60).collect();
     // (a view whose name or columns contain one of those words is still a view)

@@ -130,6 +130,18 @@ The right-click menu also copies the cells with column names or as CSV, and copi
 go through the columns; Left / Right, PageUp / PageDown and the « ‹ › » buttons go to the first / previous / next /
 last row. Values are selected, edited and copied as in the grid, and Tab goes back to the grid at the same cell.
 
+**BLOB values.** A BLOB cell shows the value's size (`BLOB · 71.2 KB`); the content is read only when you look at it.
+Double-click the cell (or right-click: **View BLOB…**) to open it in a window:
+
+- The window recognises images (PNG, JPEG, GIF, BMP, WebP), PDF, ZIP (including .docx and .xlsx), gzip, XML, JSON and
+  UTF-8 text, and opens in the fitting view: **Image**, **Text** or **Hex** (offset, bytes and characters). You can
+  switch between them.
+- It reads up to 16 MB for viewing, in 1 MB parts; **Save to file…** reads the rest and writes the whole value to a
+  file (in the web version, a download).
+- The result keeps its BLOBs readable until the query is run again or its tab is closed; then the window closes.
+
+BLOB cells are not edited in the grid, and copying one copies its size (CSV) or its label (tab-separated text).
+
 ## Editing data
 
 The grid is editable when the query selects from a single table and includes its ROWID or all columns of a primary

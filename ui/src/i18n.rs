@@ -118,7 +118,7 @@ mod tests {
             ("app.rs", include_str!("app.rs")), ("settings.rs", include_str!("settings.rs")),
             ("job_view.rs", include_str!("job_view.rs")), ("table_editor.rs", include_str!("table_editor.rs")),
             ("table_view.rs", include_str!("table_view.rs")), ("debugger.rs", include_str!("debugger.rs")),
-            ("about.rs", include_str!("about.rs")), ("source_search.rs", include_str!("source_search.rs")),
+            ("about.rs", include_str!("about.rs")), ("blob_view.rs", include_str!("blob_view.rs")), ("source_search.rs", include_str!("source_search.rs")),
             ("files.rs", include_str!("files.rs")), ("outline_panel.rs", include_str!("outline_panel.rs")),
             ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")),
         ];
@@ -184,6 +184,9 @@ mod tests {
         "The table needs at least one column", "\"{}\" is not a date: write it as YYYY-MM-DD HH:MI:SS, optionally with a time zone",
         "not connected", "the query is no longer open; run it again", "{} is not a database object you can open",
         "Empty fields use the database defaults.",
+        "PNG image", "JPEG image", "GIF image", "WebP image", "BMP image", "PDF document",
+        "ZIP archive (also .docx, .xlsx, .odt…)", "gzip data", "Office document (.doc, .xls, .msg)", "Empty", "XML text",
+        "JSON text", "Text (UTF-8)", "Binary data",
     ];
 
     #[test]

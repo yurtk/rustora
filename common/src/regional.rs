@@ -14,6 +14,8 @@ pub enum ColKind {
     Date,
     /// TIMESTAMP, TIMESTAMP WITH (LOCAL) TIME ZONE: fractional seconds and a time zone may follow the time.
     Timestamp,
+    /// BLOB: the cell holds the value's size in bytes; its content is read with a `LobReq`.
+    Blob,
 }
 
 /// A ready-made set of formats.
@@ -103,7 +105,7 @@ impl Regional {
         match kind {
             ColKind::Number => self.number(raw).map_or(Cow::Borrowed(raw), Cow::Owned),
             ColKind::Date | ColKind::Timestamp => self.datetime(raw, kind).map_or(Cow::Borrowed(raw), Cow::Owned),
-            ColKind::Other => Cow::Borrowed(raw),
+            ColKind::Other | ColKind::Blob => Cow::Borrowed(raw),
         }
     }
 

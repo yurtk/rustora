@@ -75,6 +75,17 @@ mod imp {
             done(target.map(|p| write_file(&p, &text, crlf)).transpose());
         });
     }
+
+    /// Asks where to write `bytes` as they are (suggesting `name`); None if the dialog was cancelled.
+    pub fn save_bytes(name: String, bytes: Vec<u8>, done: impl FnOnce(Result<Option<SavedFile>, String>) + Send + 'static) {
+        std::thread::spawn(move || {
+            let target = rfd::FileDialog::new().add_filter("All files", &["*"]).set_file_name(&name).save_file();
+            done(target.map(|p| {
+                std::fs::write(&p, &bytes).map_err(|e| format!("{}: {e}", p.display()))?;
+                Ok(SavedFile { path: Some(p.display().to_string()), name: file_name(&p) })
+            }).transpose());
+        });
+    }
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -98,6 +109,11 @@ mod imp {
         done(download(&name, &encode(&text, crlf)).map(|()| Some(SavedFile { path: None, name })));
     }
 
+    /// Hands `bytes` to the browser as a download named `name`.
+    pub fn save_bytes(name: String, bytes: Vec<u8>, done: impl FnOnce(Result<Option<SavedFile>, String>) + Send + 'static) {
+        done(download(&name, &bytes).map(|()| Some(SavedFile { path: None, name })));
+    }
+
     fn download(name: &str, bytes: &[u8]) -> Result<(), String> {
         let err = |e: JsValue| crate::i18n::trf!("The browser refused the download: {}", format!("{e:?}"));
         let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
@@ -112,7 +128,7 @@ mod imp {
     }
 }
 
-pub use imp::{open, save};
+pub use imp::{open, save, save_bytes};
 
 #[cfg(test)]
 mod tests {

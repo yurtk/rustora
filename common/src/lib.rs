@@ -55,6 +55,57 @@ pub struct RunOut { pub resp: RunResp, pub open_tx: bool }
 pub struct FetchReq { pub cursor: u64, pub rows: usize }
 #[derive(Serialize, Deserialize)]
 pub struct FetchResp { pub rows: Vec<Vec<Option<String>>>, pub more: bool }
+
+/// Read part of a BLOB cell of a result: up to `len` bytes from `offset` (0-based) of row `row`, column `col` of the
+/// result tab `cursor`. The result keeps its BLOBs readable until it is run again or closed.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+pub struct LobReq { pub cursor: u64, pub row: usize, pub col: usize, pub offset: u64, pub len: usize }
+/// A part of a BLOB and the BLOB's whole size in bytes.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct LobChunk { pub size: u64, #[serde(with = "base64")] pub data: Vec<u8> }
+
+/// Bytes as Base64 text in JSON (a third larger, where an array of numbers would be three to four times).
+mod base64 {
+    use serde::{Deserialize, Deserializer, Serializer};
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    pub fn encode(b: &[u8]) -> String {
+        let mut s = String::with_capacity(b.len().div_ceil(3) * 4);
+        for c in b.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for k in 0..4 {
+                s.push(if k <= c.len() { ABC[(n >> (18 - 6 * k) & 63) as usize] as char } else { '=' });
+            }
+        }
+        s
+    }
+
+    pub fn decode(s: &str) -> Result<Vec<u8>, String> {
+        let mut out = Vec::with_capacity(s.len() / 4 * 3);
+        let (mut n, mut bits) = (0u32, 0);
+        for ch in s.bytes().filter(|&c| c != b'=') {
+            let v = ABC.iter().position(|&a| a == ch).ok_or("invalid Base64")? as u32;
+            n = n << 6 | v;
+            bits += 6;
+            if bits >= 8 { bits -= 8; out.push((n >> bits) as u8); }
+        }
+        Ok(out)
+    }
+
+    pub fn serialize<S: Serializer>(b: &[u8], s: S) -> Result<S::Ok, S::Error> { s.serialize_str(&encode(b)) }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+        decode(&String::deserialize(d)?).map_err(serde::de::Error::custom)
+    }
+
+    #[test]
+    fn round_trip() {
+        for b in [&b""[..], b"f", b"fo", b"foo", b"foob", b"fooba", b"foobar", &[0, 255, 128, 7]] {
+            assert_eq!(decode(&encode(b)).unwrap(), b);
+        }
+        assert_eq!(encode(b"foobar"), "Zm9vYmFy");
+        assert_eq!(encode(b"fo"), "Zm8=");
+    }
+}
 #[derive(Serialize, Deserialize)]
 pub enum RunResp {
     /// Cell values as text, None for NULL. `edit` is set when the rows can be edited and saved back. `more`: the

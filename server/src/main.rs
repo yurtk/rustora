@@ -131,8 +131,16 @@ async fn fetch(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<FetchReq>)
     blocking(move || {
         let mut cur = ss.cursors.lock().unwrap().remove(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
         let (rows, more) = cur.fetch(r.rows)?;
-        if more { ss.cursors.lock().unwrap().insert(r.cursor, cur); }
+        if cur.keep() { ss.cursors.lock().unwrap().insert(r.cursor, cur); }
         Ok(FetchResp { rows, more })
+    }).await
+}
+async fn lob(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<LobReq>) -> Rsp<LobChunk> {
+    let ss = session(&s, &h)?;
+    blocking(move || {
+        let mut cursors = ss.cursors.lock().unwrap();
+        let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
+        cur.read_lob(r.row, r.col, r.offset, r.len)
     }).await
 }
 async fn end_tx(State(s): State<Sessions>, h: HeaderMap, Json(commit): Json<bool>) -> Rsp<bool> {
@@ -162,6 +170,7 @@ async fn main() {
         .route("/api/columns", post(columns))
         .route("/api/run", post(run))
         .route("/api/fetch", post(fetch))
+        .route("/api/lob", post(lob))
         .route("/api/close", post(close))
         .route("/api/cancel", post(cancel))
         .route("/api/end_tx", post(end_tx))

@@ -108,8 +108,17 @@ impl Backend {
         spawn(move || {
             let mut cur = me.cursors.lock().unwrap().remove(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
             let (rows, more) = cur.fetch(r.rows)?;
-            if more { me.cursors.lock().unwrap().insert(r.cursor, cur); }
+            if cur.keep() { me.cursors.lock().unwrap().insert(r.cursor, cur); }
             Ok(FetchResp { rows, more })
+        }, cb);
+    }
+    /// Reads part of a BLOB cell of a result.
+    pub fn lob(&self, r: LobReq, cb: impl FnOnce(Result<LobChunk, String>) + Send + 'static) {
+        let me = self.clone();
+        spawn(move || {
+            let mut cursors = me.cursors.lock().unwrap();
+            let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
+            cur.read_lob(r.row, r.col, r.offset, r.len)
         }, cb);
     }
     /// Commits (or rolls back) the transaction; returns whether one is still open.
