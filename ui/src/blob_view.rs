@@ -192,6 +192,8 @@ pub struct BlobView {
     writing: Option<Vec<u8>>,
     /// The outcome of the last write, or an encoding error.
     note: Option<Result<String, String>>,
+    /// A CLOB's text, not a BLOB: no reading in parts, no encodings, no hex or image view.
+    clob: bool,
     /// Set when the window is closed.
     pub closed: bool,
 }
@@ -203,8 +205,19 @@ impl BlobView {
     pub fn new(cursor: u64, row: usize, col: usize, column: String, size: u64, target: Result<Target, &'static str>,
         default_enc: Option<Encoding>) -> Self {
         Self { cursor, row, col, column, size, data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None,
-            image: None, target, edit: None, crlf: false, focus_edit: false, default_enc, new_default: None, write: None, writing: None, note: None, closed: false }
+            image: None, target, edit: None, crlf: false, focus_edit: false, default_enc, new_default: None, write: None, writing: None, note: None,
+            clob: false, closed: false }
     }
+
+    /// The window for a CLOB cell: its text (which the grid already has), to read and edit as text only.
+    pub fn new_text(cursor: u64, row: usize, col: usize, column: String, text: String, target: Result<Target, &'static str>) -> Self {
+        let data = text.into_bytes();
+        Self { size: data.len() as u64, data, mode: Some(Mode::Text), encoding: Some(Encoding::UTF8), clob: true,
+            ..Self::new(cursor, row, col, column, 0, target, None) }
+    }
+
+    /// A CLOB's text as it is now (after Apply, the written one), for the grid.
+    pub fn clob_text(&self) -> Option<String> { self.clob.then(|| String::from_utf8_lossy(&self.data).into_owned()) }
 
     /// The encoding Make default chose, to be kept in the settings.
     pub fn take_default(&mut self) -> Option<Encoding> { self.new_default.take() }
@@ -214,7 +227,7 @@ impl BlobView {
         let data = self.write.take()?;
         let (table, column, key) = self.target.clone().ok()?;
         self.writing = Some(data.clone());
-        Some(LobWriteReq { cursor: self.cursor, row: self.row, col: self.col, table, column, key, data, autocommit })
+        Some(LobWriteReq { cursor: self.cursor, row: self.row, col: self.col, table, column, key, data, autocommit, clob: self.clob })
     }
 
     /// The edited text has been written (or not).
@@ -222,7 +235,8 @@ impl BlobView {
         let data = self.writing.take().unwrap_or_default();
         match r {
             Ok(w) => {
-                self.size = w.size;
+                // (a CLOB's size is in characters; the window counts its bytes)
+                self.size = if self.clob { data.len() as u64 } else { w.size };
                 self.data = data;
                 self.text = None;
                 self.image = None;
@@ -284,6 +298,12 @@ impl BlobView {
             self.mode = Some(if k.image && self.size <= VIEW_CAP { Mode::Image } else if k.text { Mode::Text } else { Mode::Hex });
         }
         ui.horizontal(|ui| {
+            if self.clob {
+                ui.strong(tr("Text (CLOB)"));
+                let chars = self.edit.as_ref().map_or_else(|| String::from_utf8_lossy(&self.data).chars().count(), |t| t.chars().count());
+                ui.label(format!("· {}", trf!("{} characters", chars)));
+                return;
+            }
             ui.strong(if have == 0 && !self.complete() { tr("Reading…") } else { tr(k.name) });
             ui.label(format!("· {}", size_text(self.size)));
             if self.busy {
@@ -293,12 +313,14 @@ impl BlobView {
         });
         if let Some(e) = &self.error { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(e)); }
         ui.horizontal(|ui| {
-            let mut mode = self.mode.unwrap_or(Mode::Hex);
-            ui.selectable_value(&mut mode, Mode::Hex, tr("Hex"));
-            ui.selectable_value(&mut mode, Mode::Text, tr("Text"));
-            if k.image { ui.selectable_value(&mut mode, Mode::Image, tr("Image")); }
-            if self.mode.is_some() { self.mode = Some(mode); }
-            ui.separator();
+            if !self.clob {
+                let mut mode = self.mode.unwrap_or(Mode::Hex);
+                ui.selectable_value(&mut mode, Mode::Hex, tr("Hex"));
+                ui.selectable_value(&mut mode, Mode::Text, tr("Text"));
+                if k.image { ui.selectable_value(&mut mode, Mode::Image, tr("Image")); }
+                if self.mode.is_some() { self.mode = Some(mode); }
+                ui.separator();
+            }
             let saving = self.save && !self.complete();
             if ui.add_enabled(!saving && self.error.is_none(), egui::Button::new(tr("Save to file…")))
                 .on_hover_text(tr("Write the whole value to a file")).clicked() {
@@ -341,22 +363,25 @@ impl BlobView {
         let enc = *self.encoding.get_or_insert_with(|| Encoding::guess(&self.data, self.default_enc));
         let editing = self.edit.is_some();
         ui.horizontal(|ui| {
-            ui.label(tr("Encoding"));
-            let r = egui::ComboBox::from_id_salt("blob_encoding").selected_text(enc.label()).height(400.).show_ui(ui, |ui| {
-                for e in Encoding::all() {
-                    if ui.selectable_label(e == enc, e.label()).clicked() && e != enc {
-                        self.encoding = Some(e);
-                        self.text = None;
+            // (a CLOB is text already: the database holds it in its own character set)
+            if !self.clob {
+                ui.label(tr("Encoding"));
+                let r = egui::ComboBox::from_id_salt("blob_encoding").selected_text(enc.label()).height(400.).show_ui(ui, |ui| {
+                    for e in Encoding::all() {
+                        if ui.selectable_label(e == enc, e.label()).clicked() && e != enc {
+                            self.encoding = Some(e);
+                            self.text = None;
+                        }
                     }
+                }).response;
+                if editing { r.on_hover_text(tr("Apply writes the text in this encoding")); }
+                if self.default_enc != Some(enc) && ui.small_button(tr("Make default"))
+                    .on_hover_text(tr("Open texts that are not UTF-8 in this encoding from now on (also in Settings)")).clicked() {
+                    self.default_enc = Some(enc);
+                    self.new_default = Some(enc);
                 }
-            }).response;
-            if editing { r.on_hover_text(tr("Apply writes the text in this encoding")); }
-            if self.default_enc != Some(enc) && ui.small_button(tr("Make default"))
-                .on_hover_text(tr("Open texts that are not UTF-8 in this encoding from now on (also in Settings)")).clicked() {
-                self.default_enc = Some(enc);
-                self.new_default = Some(enc);
+                ui.separator();
             }
-            ui.separator();
             if editing {
                 let writing = self.write.is_some() || self.writing.is_some();
                 if ui.add_enabled(!writing, egui::Button::new(tr("Apply"))).on_hover_text(tr("Write the edited text to the table")).clicked() {
@@ -530,6 +555,19 @@ mod tests {
         let d: Vec<u8> = (0x41..0x53).collect();
         assert_eq!(hex_line(&d, 0), "00000000  41 42 43 44 45 46 47 48  49 4A 4B 4C 4D 4E 4F 50  ABCDEFGHIJKLMNOP");
         assert_eq!(hex_line(&d, 16), format!("00000010  51 52 {} QR", " ".repeat(3 * 14 + 1)));
+    }
+
+    #[test]
+    fn clob_text() {
+        let mut v = BlobView::new_text(3, 0, 1, "NOTES".into(), "Рядок 1\r\nРядок 2".into(), Ok(("T".into(), "NOTES".into(), vec![])));
+        assert!(v.next_read().is_none(), "nothing to read: the grid has the text");
+        v.write = Some(Encoding::UTF8.encode("Новий текст").unwrap());
+        let req = v.take_write(true).unwrap();
+        assert!(req.clob && req.data == "Новий текст".as_bytes());
+        v.written(Ok(LobWritten { size: 11, open_tx: false }));
+        assert_eq!(v.clob_text().as_deref(), Some("Новий текст"));
+        assert!(v.complete());
+        assert_eq!(BlobView::new(1, 0, 0, "B".into(), 5, Err("x"), None).clob_text(), None);
     }
 
     #[test]

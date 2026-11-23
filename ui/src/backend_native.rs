@@ -117,9 +117,11 @@ impl Backend {
         let me = self.clone();
         spawn(move || {
             let c = me.get()?;
-            let mut cursors = me.cursors.lock().unwrap();
-            let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
-            let size = cur.write_lob(&c, &r)?;
+            let size = if r.clob { db::write_clob(&c, &r)? } else {
+                let mut cursors = me.cursors.lock().unwrap();
+                let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
+                cur.write_lob(&c, &r)?
+            };
             Ok(LobWritten { size, open_tx: db::open_tx(&c)? })
         }, cb);
     }

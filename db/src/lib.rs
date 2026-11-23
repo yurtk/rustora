@@ -242,6 +242,29 @@ pub fn save(c: &Connection, r: &SaveReq) -> Result<String> {
     }
 }
 
+/// Writes a new text to a CLOB cell's row in its table: an UPDATE by the row's key, committed in auto-commit mode.
+/// Returns the text's length in characters.
+pub fn write_clob(c: &Connection, r: &LobWriteReq) -> Result<u64> {
+    use oracle::sql_type::OracleType;
+    let text = String::from_utf8(r.data.clone())?;
+    let cond = r.key.iter().enumerate().map(|(i, (k, _))| Ok(format!("{} = :{}", ident(k)?, i + 2)))
+        .collect::<Result<Vec<_>>>()?;
+    let update = format!("UPDATE {} SET {} = :1 WHERE {}", r.table, ident(&r.column)?, cond.join(" AND "));
+    let value = (&text, &OracleType::CLOB);
+    let params: Vec<&dyn ToSql> = std::iter::once(&value as &dyn ToSql).chain(r.key.iter().map(|k| &k.1 as &dyn ToSql)).collect();
+    c.execute("SAVEPOINT rustora_lob", &[])?;
+    // the key values come as the grid has them (dates as 2026-11-20 14:05:09)
+    let res = with_raw_nls(c, || -> Result<()> {
+        let hit = c.execute(&update, &params)?.row_count()?;
+        if hit != 1 { anyhow::bail!("{hit} rows matched instead of 1"); }
+        Ok(())
+    });
+    match res {
+        Ok(()) => { if r.autocommit { c.commit()?; } Ok(text.chars().count() as u64) }
+        Err(e) => { c.execute("ROLLBACK TO SAVEPOINT rustora_lob", &[])?; Err(e) }
+    }
+}
+
 /// A column name of the dictionary for a statement: quoted, except ROWID.
 fn ident(n: &str) -> Result<String> {
     if n == "ROWID" { Ok(n.to_string()) }
@@ -480,6 +503,7 @@ fn col_kind(t: &oracle::sql_type::OracleType) -> common::regional::ColKind {
         T::Date => ColKind::Date,
         T::Timestamp(_) | T::TimestampTZ(_) | T::TimestampLTZ(_) => ColKind::Timestamp,
         T::BLOB => ColKind::Blob,
+        T::CLOB | T::NCLOB => ColKind::Clob,
         _ => ColKind::Other,
     }
 }
@@ -547,7 +571,7 @@ impl Cursor {
     /// Whether the cursor is still needed: it has rows to fetch, or BLOBs to read.
     pub fn keep(&self) -> bool { self.next.is_some() || !self.lobs.is_empty() }
 
-    /// Writes a new value to a BLOB cell's row in its table, and keeps the new value's locator for the cell. Returns
+    /// Writes a new value to a BLOB cell's row in its table (a CLOB's: `write_clob`), and keeps the new value's locator for the cell. Returns
     /// the new size.
     pub fn write_lob(&mut self, c: &Connection, r: &LobWriteReq) -> Result<u64> {
         use oracle::sql_type::{Blob, OracleType};

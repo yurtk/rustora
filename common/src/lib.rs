@@ -74,8 +74,11 @@ pub struct LobWriteReq {
     pub data: Vec<u8>,
     /// Commit the change (auto-commit mode); otherwise it joins the open transaction.
     pub autocommit: bool,
+    /// A CLOB cell: `data` is the new text in UTF-8 (the result keeps nothing to read again: the grid has the text).
+    #[serde(default)]
+    pub clob: bool,
 }
-/// A BLOB written: its new size, and whether the session has a transaction open.
+/// A BLOB written: its new size (a CLOB's in characters), and whether the session has a transaction open.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 pub struct LobWritten { pub size: u64, pub open_tx: bool }
 

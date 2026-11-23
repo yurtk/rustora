@@ -16,6 +16,8 @@ pub enum ColKind {
     Timestamp,
     /// BLOB: the cell holds the value's size in bytes; its content is read with a `LobReq`.
     Blob,
+    /// CLOB, NCLOB: the cell holds the whole text; long texts are edited in the BLOB viewer's window.
+    Clob,
 }
 
 /// A ready-made set of formats.
@@ -105,7 +107,7 @@ impl Regional {
         match kind {
             ColKind::Number => self.number(raw).map_or(Cow::Borrowed(raw), Cow::Owned),
             ColKind::Date | ColKind::Timestamp => self.datetime(raw, kind).map_or(Cow::Borrowed(raw), Cow::Owned),
-            ColKind::Other | ColKind::Blob => Cow::Borrowed(raw),
+            ColKind::Other | ColKind::Blob | ColKind::Clob => Cow::Borrowed(raw),
         }
     }
 

@@ -456,6 +456,14 @@ msgstr "BLOB anzeigen…"
 msgid "Show the value as hex, text or an image, or save it to a file (double-click)"
 msgstr "Den Wert als Hex, Text oder Bild anzeigen oder in eine Datei speichern (Doppelklick)"
 
+#: ui/src/app.rs
+msgid "Open in text editor…"
+msgstr "Im Texteditor öffnen…"
+
+#: ui/src/app.rs
+msgid "Read and edit the whole text in a window (double-click)"
+msgstr "Den ganzen Text in einem Fenster lesen und bearbeiten (Doppelklick)"
+
 #: ui/src/app.rs ui/src/blob_view.rs
 msgid "Edit"
 msgstr "Bearbeiten"
@@ -1315,6 +1323,14 @@ msgid "{} · row {}"
 msgstr "{} · Zeile {}"
 
 #: ui/src/blob_view.rs
+msgid "Text (CLOB)"
+msgstr "Text (CLOB)"
+
+#: ui/src/blob_view.rs
+msgid "{} characters"
+msgstr "{} Zeichen"
+
+#: ui/src/blob_view.rs
 msgid "Reading…"
 msgstr "Wird gelesen…"
 
@@ -1931,3 +1947,7 @@ msgstr "In die Tabelle geschrieben"
 #. shown from a list of options or a message made elsewhere
 msgid "Not a column of the table"
 msgstr "Keine Spalte der Tabelle"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Save the new row first"
+msgstr "Zuerst die neue Zeile speichern"

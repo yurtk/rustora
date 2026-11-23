@@ -153,6 +153,11 @@ Double-click the cell (or right-click: **View BLOB…**) to open it in a window:
 BLOB cells are not edited in the grid (their text is, in the window), and copying one copies its size (CSV) or its
 label (tab-separated text).
 
+**CLOB values.** A CLOB (or NCLOB) cell shows its text, which can be edited in the cell like any other (right-click:
+**Edit**). For long or multi-line texts, double-click the cell (or right-click: **Open in text editor…**): the same
+window opens with the whole text, and **Edit** / **Apply** write it back to the table as for a BLOB (the result must
+be editable, and the text at most 1 MB in UTF-8). The grid then shows the new text. A NULL CLOB is edited in the cell.
+
 ## Editing data
 
 The grid is editable when the query selects from a single table and includes its ROWID or all columns of a primary

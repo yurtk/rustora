@@ -138,9 +138,11 @@ async fn fetch(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<FetchReq>)
 async fn lob_write(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<LobWriteReq>) -> Rsp<LobWritten> {
     let ss = session(&s, &h)?;
     blocking(move || {
-        let mut cursors = ss.cursors.lock().unwrap();
-        let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
-        let size = cur.write_lob(&ss.conn, &r)?;
+        let size = if r.clob { db::write_clob(&ss.conn, &r)? } else {
+            let mut cursors = ss.cursors.lock().unwrap();
+            let cur = cursors.get_mut(&r.cursor).ok_or_else(|| anyhow::anyhow!("the query is no longer open; run it again"))?;
+            cur.write_lob(&ss.conn, &r)?
+        };
         Ok(LobWritten { size, open_tx: db::open_tx(&ss.conn)? })
     }).await
 }

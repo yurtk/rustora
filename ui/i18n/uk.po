@@ -456,6 +456,14 @@ msgstr "Переглянути BLOB…"
 msgid "Show the value as hex, text or an image, or save it to a file (double-click)"
 msgstr "Показати значення як hex, текст чи зображення або зберегти у файл (подвійне клацання)"
 
+#: ui/src/app.rs
+msgid "Open in text editor…"
+msgstr "Відкрити в редакторі тексту…"
+
+#: ui/src/app.rs
+msgid "Read and edit the whole text in a window (double-click)"
+msgstr "Читати й редагувати весь текст у вікні (подвійне клацання)"
+
 #: ui/src/app.rs ui/src/blob_view.rs
 msgid "Edit"
 msgstr "Редагувати"
@@ -1315,6 +1323,14 @@ msgid "{} · row {}"
 msgstr "{} · рядок {}"
 
 #: ui/src/blob_view.rs
+msgid "Text (CLOB)"
+msgstr "Текст (CLOB)"
+
+#: ui/src/blob_view.rs
+msgid "{} characters"
+msgstr "{} символів"
+
+#: ui/src/blob_view.rs
 msgid "Reading…"
 msgstr "Читання…"
 
@@ -1931,3 +1947,7 @@ msgstr "Записано в таблицю"
 #. shown from a list of options or a message made elsewhere
 msgid "Not a column of the table"
 msgstr "Це не стовпець таблиці"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Save the new row first"
+msgstr "Спершу збережіть новий рядок"

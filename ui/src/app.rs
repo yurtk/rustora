@@ -156,6 +156,25 @@ fn rows_status(rows: usize, more: bool, edit: Option<&EditInfo>) -> String {
     s
 }
 
+/// Puts an error message on a status line, and keeps it as the line's error: the line is shown as an error while it
+/// starts with it (" · took 0.2 s" may follow), and as a plain message once another message replaces it.
+fn set_error(status: &mut String, error: &mut Option<String>, msg: String) {
+    *error = Some(msg.clone());
+    *status = msg;
+}
+
+fn is_error(status: &str, error: &Option<String>) -> bool {
+    error.as_deref().is_some_and(|e| !e.is_empty() && status.starts_with(e))
+}
+
+/// A status line: an error in the error color on a tinted background, so that it stands out.
+fn status_label(ui: &mut egui::Ui, text: &str, error: bool) {
+    if !error { ui.label(text); return; }
+    let c = ui.visuals().error_fg_color;
+    egui::Frame::new().fill(c.gamma_multiply(0.15)).corner_radius(3.).inner_margin(egui::Margin::symmetric(6, 1))
+        .show(ui, |ui| ui.label(RichText::new(text).color(c)));
+}
+
 /// A query's run time: "0.42 s", "12.3 s", "2 min 05 s".
 fn duration(secs: f64) -> String {
     if secs < 10. { trf!("{} s", format!("{secs:.2}")) }
@@ -165,6 +184,8 @@ fn duration(secs: f64) -> String {
 
 struct Tab {
     id: u64, title: String, sql: String, is_object: bool, result: Option<RunResp>, status: String, ac: Completion,
+    /// The error `status` shows, while it starts with it (see `set_error`).
+    status_error: Option<String>,
     /// The text the editor opened with (or last compiled or saved), to tell whether SQL has been typed since.
     saved_sql: String,
     /// The file this tab was opened from or saved to: its name, its path (unknown in the browser), and its line ends.
@@ -225,7 +246,7 @@ struct Tab {
 impl Tab {
     fn new(id: u64, title: String, sql: String, is_object: bool) -> Self {
         Self {
-            id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), sql, is_object, result: None, status: String::new(), ac: Completion::default(),
+            id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
             filter: String::new(), order: None, focus_filter: false, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
@@ -502,6 +523,8 @@ pub struct App {
     active: usize,
     next_id: u64,
     status: String,
+    /// The error `status` shows, while it starts with it (see `set_error`).
+    status_error: Option<String>,
     cols: ColCache,
     /// Source search hits being opened: (kind, name) -> (text, match case, line).
     jumps: HashMap<(String, String), (String, bool, usize)>,
@@ -582,7 +605,7 @@ impl App {
             .resolved(locale.as_deref());
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
-            objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
+            objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
             sessions, session_owner: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
@@ -710,7 +733,8 @@ impl App {
         let target = (pick(&self.regional.nls_language, default.0), pick(&self.regional.nls_territory, default.1));
         if self.nls_applied.as_ref() == Some(&target) { return; }
         if ![&target.0, &target.1].iter().all(|n| common::regional::valid_nls_name(n)) {
-            self.status = trf!("Language and territory not set: \"{}\" / \"{}\" are not valid names", target.0, target.1);
+            set_error(&mut self.status, &mut self.status_error,
+                trf!("Language and territory not set: \"{}\" / \"{}\" are not valid names", target.0, target.1));
             self.nls_applied = Some(target);
             return;
         }
@@ -740,17 +764,22 @@ impl App {
     /// Opens the BLOB viewer on a cell asked for in the grid, shows it, and reads the BLOB's parts and saves it.
     fn blob_viewer(&mut self, ctx: &egui::Context) {
         if let Some((r, c)) = ctx.data_mut(|d| d.remove_temp::<(usize, usize)>(egui::Id::unique(BLOB_REQUEST))) {
-            if let Some(Tab { id, result: Some(RunResp::Rows { columns, rows, edit, .. }), .. }) = self.tabs.get(self.active) {
-                let size = rows.get(r).and_then(|row| row.get(c)).cloned().flatten().and_then(|s| s.parse().ok());
-                if let Some(size) = size {
-                    // where an edited text is written: the table's column, in the row with this key
-                    let target = match edit {
-                        None => Err("To edit, select the ROWID or a unique key of a single table"),
-                        Some(e) => match e.cols.get(c).cloned().flatten() {
-                            None => Err("Not a column of the table"),
-                            Some(col) => Ok((e.table.clone(), col, e.key.iter().map(|(i, k)| (k.clone(), rows[r][*i].clone())).collect())),
-                        },
-                    };
+            if let Some(Tab { id, result: Some(RunResp::Rows { columns, rows, edit, types, .. }), edits, new_rows, .. }) = self.tabs.get(self.active) {
+                // where an edited text is written: the table's column, in the row with this key
+                let target = match edit {
+                    _ if new_rows.contains(&r) => Err("Save the new row first"),
+                    None => Err("To edit, select the ROWID or a unique key of a single table"),
+                    Some(e) => match e.cols.get(c).cloned().flatten() {
+                        None => Err("Not a column of the table"),
+                        Some(col) => Ok((e.table.clone(), col, e.key.iter().map(|(i, k)| (k.clone(), rows[r][*i].clone())).collect())),
+                    },
+                };
+                if types.get(c) == Some(&ColKind::Clob) {
+                    // a CLOB's text is in the grid (with an unsaved edit of the cell, that)
+                    if let Some(text) = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone() {
+                        self.blob = Some(crate::blob_view::BlobView::new_text(*id, r, c, columns[c].clone(), text, target));
+                    }
+                } else if let Some(size) = rows.get(r).and_then(|row| row.get(c)).cloned().flatten().and_then(|s| s.parse().ok()) {
                     let enc = crate::blob_view::Encoding::from_name(&self.blob_encoding);
                     self.blob = Some(crate::blob_view::BlobView::new(*id, r, c, columns[c].clone(), size, target, enc));
                 }
@@ -890,7 +919,7 @@ impl App {
                 let l = &self.login;
                 if self.save_password {
                     if let Err(e) = secrets::store(&l.user, &l.connect_string, &l.password) {
-                        self.status = trf!("Connected; the password could not be saved: {}", e);
+                        set_error(&mut self.status, &mut self.status_error, trf!("Connected; the password could not be saved: {}", e));
                     }
                 } else if secrets::AVAILABLE {
                     secrets::forget(&l.user, &l.connect_string);
@@ -936,27 +965,39 @@ impl App {
                         self.status = trf!("Opened {}", f.name);
                     }
                     Ok(None) => {}
-                    Err(e) => self.status = crate::i18n::tr_msg(&e),
+                    Err(e) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
                 }
             }
             Msg::Lob(cursor, row, col, r) => {
                 if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == (cursor, row, col)) { v.chunk(r); }
             }
             Msg::LobWritten(cursor, row, col, r) => {
-                if let Ok(w) = &r {
+                let ok = r.as_ref().ok().copied();
+                if let Err(e) = &r { set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(e)); }
+                let mut text = None;
+                if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == (cursor, row, col)) {
+                    v.written(r);
+                    text = v.clob_text();
+                }
+                if let Some(w) = ok {
                     self.open_tx = w.open_tx;
-                    // the grid shows the new size
-                    if let Some(RunResp::Rows { rows, .. }) = self.tabs.iter_mut().find(|t| t.id == cursor).and_then(|t| t.result.as_mut()) {
-                        if let Some(cell) = rows.get_mut(row).and_then(|r| r.get_mut(col)) { *cell = Some(w.size.to_string()); }
+                    // the grid shows the new size of a BLOB, the new text of a CLOB (which replaces an unsaved edit)
+                    if let Some(t) = self.tabs.iter_mut().find(|t| t.id == cursor) {
+                        if let Some(RunResp::Rows { rows, types, .. }) = t.result.as_mut() {
+                            let clob = types.get(col) == Some(&ColKind::Clob);
+                            let value = if clob { text } else { Some(w.size.to_string()) };
+                            if let (Some(cell), Some(v)) = (rows.get_mut(row).and_then(|r| r.get_mut(col)), value) {
+                                *cell = Some(v);
+                                t.edits.remove(&(row, col));
+                            }
+                        }
                     }
                 }
-                if let Err(e) = &r { self.status = crate::i18n::tr_msg(e); }
-                if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == (cursor, row, col)) { v.written(r); }
             }
             Msg::BlobSaved(r) => match r {
                 Ok(Some(f)) => self.status = trf!("Saved {}", f.path.as_deref().unwrap_or(&f.name)),
                 Ok(None) => {}
-                Err(e) => self.status = crate::i18n::tr_msg(&e),
+                Err(e) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
             },
             Msg::FileSaved(id, text, r) => {
                 self.file_dialog = false;
@@ -971,7 +1012,7 @@ impl App {
                             t.file_path = f.path;
                         }
                         Ok(None) => {}
-                        Err(e) => t.status = crate::i18n::tr_msg(&e),
+                        Err(e) => set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)),
                     }
                 }
             }
@@ -1051,7 +1092,7 @@ impl App {
                 }
                 if let Some(m) = d.member { self.tabs[self.active].find.jump(m, false, 1); }
             }
-            Msg::Declared(Err(e)) => self.status = crate::i18n::tr_msg(&e),
+            Msg::Declared(Err(e)) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
             Msg::Searched(id, r) => if let Some(s) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.search.as_mut()) {
                 s.done(r);
             },
@@ -1096,7 +1137,8 @@ impl App {
                     t.selecting = false;
                     match r {
                         Ok(RunResp::Message(m)) => {
-                            t.status = m;
+                            // (a unit created with compilation errors: the statement ran, the code did not compile)
+                            if m.starts_with("Compiled with errors") { set_error(&mut t.status, &mut t.status_error, m); } else { t.status = m; }
                             t.result = None;
                             if t.is_object { t.saved_sql = t.sql.clone(); } // compiled: the database has this text
                             ddl = true;
@@ -1106,7 +1148,7 @@ impl App {
                             t.result = Some(rows);
                             t.grid_shown = true;
                         }
-                        Err(e) => { t.status = crate::i18n::tr_msg(&e); t.result = None; }
+                        Err(e) => { set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)); t.result = None; }
                     }
                     if let Some(s) = took { t.status += &trf!(" · took {}", duration(s)); }
                 }
@@ -1127,7 +1169,7 @@ impl App {
                         t.status = rows_status(rows.len(), *more, edit.as_ref());
                         if *more && rows.len() >= FETCH_ALL_CAP { t.status += &trf!(" (Fetch all stops at {})", FETCH_ALL_CAP); }
                     }
-                    (Err(e), Some(RunResp::Rows { more, .. })) => { *more = false; t.status = crate::i18n::tr_msg(&e); }
+                    (Err(e), Some(RunResp::Rows { more, .. })) => { *more = false; set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)); }
                     _ => {}
                 }
                 if let Some(s) = took { t.status += &trf!(" · fetch took {}", duration(s)); }
@@ -1153,7 +1195,7 @@ impl App {
                             t.status = m;
                         }
                     }
-                    Err(e) => t.status = crate::i18n::tr_msg(&e),
+                    Err(e) => set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)),
                 }
             },
             Msg::TxEnded(commit, r, close) => {
@@ -1167,7 +1209,7 @@ impl App {
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         }
                     }
-                    Err(e) => self.status = crate::i18n::tr_msg(&e),
+                    Err(e) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
                 }
             }
             Msg::Names(r) => if let Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) = r {
@@ -1183,7 +1225,7 @@ impl App {
                 if let Some(ed) = &mut t.table {
                     match r {
                         Ok(def) => { t.title = format!("Table: {}", def.name); ed.loaded(def); t.status.clear(); }
-                        Err(e) => { ed.busy = false; t.status = crate::i18n::tr_msg(&e); }
+                        Err(e) => { ed.busy = false; set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)); }
                     }
                 }
             },
@@ -1200,11 +1242,12 @@ impl App {
                         }
                         Err(e) => {
                             if let Some(ed) = &mut t.table { ed.busy = false; }
-                            t.status = if e.starts_with("statement ") && !e.starts_with("statement 1 ") {
+                            let msg = if e.starts_with("statement ") && !e.starts_with("statement 1 ") {
                                 format!("{e}\n{}", tr("The statements before it were applied (DDL commits at once); Reload shows the current structure."))
                             } else {
                                 e
                             };
+                            set_error(&mut t.status, &mut t.status_error, msg);
                         }
                     }
                 }
@@ -1219,17 +1262,17 @@ impl App {
                     self.apply_nls(ctx);
                 }
                 Ok(_) => {}
-                Err(e) => self.status = trf!("Language and territory not read: {}", e),
+                Err(e) => set_error(&mut self.status, &mut self.status_error, trf!("Language and territory not read: {}", e)),
             },
             Msg::NlsApplied(target, r) => {
-                self.status = match r {
-                    Ok(_) => trf!("Session language {} / territory {}", target.0, target.1),
-                    Err(e) => trf!("Language and territory not set: {}", e),
-                };
+                match r {
+                    Ok(_) => self.status = trf!("Session language {} / territory {}", target.0, target.1),
+                    Err(e) => set_error(&mut self.status, &mut self.status_error, trf!("Language and territory not set: {}", e)),
+                }
                 // not tried again until the settings change
                 self.nls_applied = Some(target);
             }
-            Msg::Connected(Err(e)) | Msg::Objects(Err(e)) | Msg::Source(_, _, Err(e)) => self.status = crate::i18n::tr_msg(&e),
+            Msg::Connected(Err(e)) | Msg::Objects(Err(e)) | Msg::Source(_, _, Err(e)) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
         }
     }
 }
@@ -1287,7 +1330,8 @@ impl eframe::App for App {
         }
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(crate::i18n::tr_msg(&self.status)); // also a message from before the language was changed
+                // (tr_msg: also a message from before the language was changed)
+                status_label(ui, &crate::i18n::tr_msg(&self.status), is_error(&self.status, &self.status_error));
                 // Theme: follow the system, light or dark.
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.button(tr("About")).on_hover_text(tr("Version and licence")).clicked() { self.about.open = true; }
@@ -2153,8 +2197,9 @@ fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut Hash
 /// Set (in egui's temporary data) when a BLOB cell is to be viewed: its row and column in the active tab's result.
 const BLOB_REQUEST: &str = "blob_request";
 
-fn view_blob(ctx: &egui::Context, rows: &[Vec<Option<String>>], r: usize, c: usize) {
-    if rows[r][c].is_some() { ctx.data_mut(|d| d.insert_temp(egui::Id::unique(BLOB_REQUEST), (r, c))); }
+/// Opens a BLOB or CLOB cell (one with a value) in the BLOB viewer's window.
+fn view_blob(ctx: &egui::Context, r: usize, c: usize) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(BLOB_REQUEST), (r, c)));
 }
 
 /// A BLOB cell (its size in bytes) as the grid shows it.
@@ -2172,11 +2217,20 @@ fn shown_value<'a>(reg: &Regional, raw: &'a str, kind: ColKind) -> std::borrow::
 #[allow(clippy::too_many_arguments)]
 fn cell_menu(resp: &egui::Response, cell: &mut Option<CellEdit>, edits: &mut HashMap<(usize, usize), Option<String>>,
     rows: &[Vec<Option<String>>], (r, c): (usize, usize), kind: ColKind, can_edit: bool, count: usize, copy: &mut Option<CopyWhat>) {
-    if kind == ColKind::Blob && resp.double_clicked() { view_blob(&resp.ctx, rows, r, c); }
+    // (a CLOB's text can hold line breaks and be long: double-click opens it in a window, Edit in the cell)
+    let present = edits.get(&(r, c)).unwrap_or(&rows[r][c]).is_some();
+    if matches!(kind, ColKind::Blob | ColKind::Clob) && present && resp.double_clicked() { view_blob(&resp.ctx, r, c); }
     resp.context_menu(|ui| {
-        if kind == ColKind::Blob && rows[r][c].is_some() {
+        if kind == ColKind::Blob && present {
             if ui.button(tr("View BLOB…")).on_hover_text(tr("Show the value as hex, text or an image, or save it to a file (double-click)")).clicked() {
-                view_blob(ui.ctx(), rows, r, c);
+                view_blob(ui.ctx(), r, c);
+                ui.close();
+            }
+            ui.separator();
+        }
+        if kind == ColKind::Clob && present {
+            if ui.button(tr("Open in text editor…")).on_hover_text(tr("Read and edit the whole text in a window (double-click)")).clicked() {
+                view_blob(ui.ctx(), r, c);
                 ui.close();
             }
             ui.separator();
@@ -2292,7 +2346,9 @@ fn record_grid(ui: &mut egui::Ui, g: RecordGrid, cursor: Option<(usize, usize)>,
             if resp.secondary_clicked() && !sel.is_some_and(|s| s.contains(r, c)) { *sel = Some(CellRange::cell(r, c)); }
         }
         let can_edit = editable(c) && !deleted_rows.contains(&r);
-        if can_edit && (name.double_clicked() || value.double_clicked()) {
+        // (a CLOB with a value opens in a window instead)
+        let null = edits.get(&(r, c)).unwrap_or(&rows[r][c]).is_none();
+        if can_edit && (kind(c) != ColKind::Clob || null) && (name.double_clicked() || value.double_clicked()) {
             let text = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone().unwrap_or_default();
             *cell = Some(CellEdit { row: r, col: c, text, focus: true });
         }
@@ -2353,7 +2409,7 @@ fn column_menu(ui: &mut egui::Ui, name: &str, c: usize, kind: ColKind, order: Op
 /// WHERE condition. Add row and Delete rows are pending changes, like edits, until Save. Returns whether Save was clicked,
 /// how many more rows to fetch, and whether to rerun the query.
 fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, Option<usize>, bool) {
-    let Tab { result, status, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, .. } = t;
+    let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, .. } = t;
     let (mut save, mut fetch, mut rerun) = (false, None, false);
     let pending = change_count(edits, new_rows, deleted_rows);
     ui.horizontal(|ui| {
@@ -2363,7 +2419,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             if r.clicked() && !*record_view { *scroll_row = sel.map(|s| s.cursor.0); }
             ui.separator();
         }
-        ui.label(status.as_str());
+        status_label(ui, status, is_error(status, status_error));
         // the time since the statement (or fetch) started, counting while it runs
         if let Some(s) = *run_started {
             ui.weak(format!("{:.1} s", (ui.input(|i| i.time) - s).max(0.)));
@@ -2640,7 +2696,9 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                     if resp.secondary_clicked() && !sel.is_some_and(|s| s.contains(r, c)) { *sel = Some(CellRange::cell(r, c)); }
                     let count = sel.map_or(1, |s| s.count());
                     let can_edit = editable(c) && !deleted_rows.contains(&r);
-                    if can_edit && resp.double_clicked() {
+                    // (a CLOB with a value opens in a window instead)
+                    let null = edits.get(&(r, c)).unwrap_or(&rows[r][c]).is_none();
+                    if can_edit && (kind(c) != ColKind::Clob || null) && resp.double_clicked() {
                         let text = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone().unwrap_or_default();
                         *cell = Some(CellEdit { row: r, col: c, text, focus: true });
                     }
