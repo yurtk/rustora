@@ -514,15 +514,22 @@ impl Cursor {
             let Some(r) = self.rs.next() else { break };
             let r = r?;
             let mut lobs = vec![];
-            let cells = (0..self.columns).map(|i| if self.blobs[i] {
-                // a BLOB's size only: the content is read in parts when it is viewed
-                let b = r.get::<_, Option<oracle::sql_type::Blob>>(i).ok().flatten()?;
-                let size = b.size().ok()?;
-                lobs.push((i, Lob(b)));
-                Some(size.to_string())
-            } else {
-                r.get::<_, Option<String>>(i).ok().flatten()
-            }).collect();
+            let mut cells = Vec::with_capacity(self.columns);
+            for (i, &blob) in self.blobs.iter().enumerate() {
+                cells.push(if blob {
+                    // a BLOB's size only: the content is read in parts when it is viewed
+                    match r.get::<_, Option<oracle::sql_type::Blob>>(i)? {
+                        Some(b) => {
+                            let size = b.size()?;
+                            lobs.push((i, Lob(b)));
+                            Some(size.to_string())
+                        }
+                        None => None,
+                    }
+                } else {
+                    r.get::<_, Option<String>>(i).ok().flatten()
+                });
+            }
             rows.push((cells, lobs));
         }
         if rows.len() > n { self.next = rows.pop(); }
@@ -589,7 +596,9 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
     if l.starts_with("select") || l.starts_with("with") {
         // `filter` and `order` wrap the query; its rows still come from the same table, so editing is decided on the original
         let filtered = (!filter.trim().is_empty() || !order.trim().is_empty()).then(|| common::sql::shaped(t, filter, order));
-        let rs = c.query(filtered.as_deref().unwrap_or_else(|| t.trim_end_matches(';')), &[])?;
+        // LOBs as locators (by default they come as their whole content): a BLOB is read only when it is viewed
+        let rs = c.statement(filtered.as_deref().unwrap_or_else(|| t.trim_end_matches(';'))).lob_locator().build()?
+            .into_result_set::<oracle::Row>(&[])?;
         let columns: Vec<String> = rs.column_info().iter().map(|ci| ci.name().to_string()).collect();
         let types: Vec<ColKind> = rs.column_info().iter().map(|ci| col_kind(ci.oracle_type())).collect();
         let blobs = types.iter().map(|k| *k == ColKind::Blob).collect();
