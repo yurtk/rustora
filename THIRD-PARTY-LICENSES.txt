@@ -61,7 +61,9 @@ under Oracle's own licence, which is included there).
   clipboard-win 5.4.1  (BSL-1.0)
   codespan-reporting 0.13.1  (Apache-2.0)
   color 0.3.3  (Apache-2.0 OR MIT)
+  color_quant 1.1.0  (MIT)
   concurrent-queue 2.5.0  (Apache-2.0 OR MIT)
+  core_detect 1.0.0  (MIT/Apache-2.0)
   cpufeatures 0.2.17  (MIT OR Apache-2.0)
   crc32fast 1.5.2  (MIT OR Apache-2.0)
   crossbeam-utils 0.8.23  (MIT OR Apache-2.0)
@@ -89,6 +91,7 @@ under Oracle's own licence, which is included there).
   ehttp 0.7.1  (MIT OR Apache-2.0)
   either 1.19.0  (MIT OR Apache-2.0)
   emath 0.37.0  (MIT OR Apache-2.0)
+  encoding_rs 0.8.44  ((Apache-2.0 OR MIT) AND BSD-3-Clause)
   endi 1.1.1  (MIT)
   enum-map 3.1.0  (MIT OR Apache-2.0)
   enum-map-derive 1.0.1  (MIT OR Apache-2.0)
@@ -127,6 +130,7 @@ under Oracle's own licence, which is included there).
   getrandom 0.2.17  (MIT OR Apache-2.0)
   getrandom 0.3.4  (MIT OR Apache-2.0)
   getrandom 0.4.3  (MIT OR Apache-2.0)
+  gif 0.14.2  (MIT OR Apache-2.0)
   glifo 0.3.0  (Apache-2.0 OR MIT)
   glow 0.17.0  (MIT OR Apache-2.0 OR Zlib)
   glutin 0.32.3  (Apache-2.0)
@@ -163,6 +167,7 @@ under Oracle's own licence, which is included there).
   idna 1.1.0  (MIT OR Apache-2.0)
   idna_adapter 1.2.2  (Apache-2.0 OR MIT)
   image 0.25.10  (MIT OR Apache-2.0)
+  image-webp 0.2.4  (MIT OR Apache-2.0)
   indexmap 2.14.2  (Apache-2.0 OR MIT)
   inout 0.1.4  (MIT OR Apache-2.0)
   itertools 0.15.0  (MIT OR Apache-2.0)
@@ -193,6 +198,7 @@ under Oracle's own licence, which is included there).
   miniz_oxide 0.9.1  (MIT OR Zlib OR Apache-2.0)
   mio 1.2.4  (MIT)
   moxcms 0.8.1  (BSD-3-Clause OR Apache-2.0)
+  multiversion_no_op 1.0.0  (Apache-2.0 OR MIT)
   naga 30.0.1  (MIT OR Apache-2.0)
   naga-types 30.0.1  (MIT OR Apache-2.0)
   nix 0.29.0  (MIT)
@@ -278,6 +284,7 @@ under Oracle's own licence, which is included there).
   signal-hook 0.4.5  (MIT OR Apache-2.0)
   signal-hook-registry 1.4.8  (MIT OR Apache-2.0)
   simd-adler32 0.3.10  (MIT)
+  simdutf8 0.1.5  (MIT OR Apache-2.0)
   siphasher 1.0.4  (MIT OR Apache-2.0)
   skrifa 0.44.0  (MIT OR Apache-2.0)
   slab 0.4.12  (MIT)
@@ -2504,6 +2511,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ====================================================================================================
+color_quant 1.1.0
+License: MIT
+Repository: https://github.com/image-rs/color_quant.git
+====================================================================================================
+
+--- LICENSE ---
+
+The MIT License (MIT)
+
+Copyright (c) 2016 PistonDevelopers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+====================================================================================================
 concurrent-queue 2.5.0
 License: Apache-2.0 OR MIT
 Repository: https://github.com/smol-rs/concurrent-queue
@@ -2512,6 +2549,42 @@ Repository: https://github.com/smol-rs/concurrent-queue
 --- LICENSE-APACHE: the same text as aes 0.8.4 (LICENSE-APACHE) ---
 
 --- LICENSE-MIT: the same text as adler2 2.0.1 (LICENSE-MIT) ---
+
+====================================================================================================
+core_detect 1.0.0
+License: MIT/Apache-2.0
+Repository: https://github.com/thomcc/core_detect
+====================================================================================================
+
+--- LICENSE-APACHE: the same text as aes 0.8.4 (LICENSE-APACHE) ---
+
+--- LICENSE-MIT ---
+
+Copyright (c) 2017-2020 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
 cpufeatures 0.2.17
@@ -3715,6 +3788,91 @@ Repository: https://github.com/emilk/egui/tree/main/crates/emath
 ====================================================================================================
 
 (the crate ships no licence file; its licence is named above)
+
+====================================================================================================
+encoding_rs 0.8.44
+License: (Apache-2.0 OR MIT) AND BSD-3-Clause
+Repository: https://github.com/hsivonen/encoding_rs
+====================================================================================================
+
+--- COPYRIGHT ---
+
+encoding_rs is copyright Mozilla Foundation.
+
+Licensed under the Apache License, Version 2.0
+<LICENSE-APACHE or
+https://www.apache.org/licenses/LICENSE-2.0> or the MIT
+license <LICENSE-MIT or https://opensource.org/licenses/MIT>,
+at your option. All files in the project carrying such
+notice may not be copied, modified, or distributed except
+according to those terms.
+
+This crate includes data derived from the data files supplied
+with the WHATWG Encoding Standard, which, when incorporated into
+source code, are licensed under the BSD 3-Clause License
+<LICENSE-WHATWG>.
+
+Test code within encoding_rs is dedicated to the Public Domain when so
+designated (see the individual files for PD/CC0-dedicated sections).
+
+--- LICENSE-APACHE: the same text as aes 0.8.4 (LICENSE-APACHE) ---
+
+--- LICENSE-MIT ---
+
+Copyright Mozilla Foundation
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+--- LICENSE-WHATWG ---
+
+Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ====================================================================================================
 endi 1.1.1
@@ -5382,6 +5540,38 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
+gif 0.14.2
+License: MIT OR Apache-2.0
+Repository: https://github.com/image-rs/image-gif
+====================================================================================================
+
+--- LICENSE-APACHE: the same text as aes 0.8.4 (LICENSE-APACHE) ---
+
+--- LICENSE-MIT ---
+
+The MIT License (MIT)
+
+Copyright (c) 2015 nwin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+====================================================================================================
 glifo 0.3.0
 License: Apache-2.0 OR MIT
 Repository: https://github.com/linebender/vello
@@ -6760,6 +6950,16 @@ DEALINGS IN THE SOFTWARE.
 image 0.25.10
 License: MIT OR Apache-2.0
 Repository: https://github.com/image-rs/image
+====================================================================================================
+
+--- LICENSE-APACHE: the same text as ab_glyph 0.2.32 (LICENSE) ---
+
+--- LICENSE-MIT: the same text as color 0.3.3 (LICENSE-MIT) ---
+
+====================================================================================================
+image-webp 0.2.4
+License: MIT OR Apache-2.0
+Repository: https://github.com/image-rs/image-webp
 ====================================================================================================
 
 --- LICENSE-APACHE: the same text as ab_glyph 0.2.32 (LICENSE) ---
@@ -8581,6 +8781,34 @@ SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
 CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+====================================================================================================
+multiversion_no_op 1.0.0
+License: Apache-2.0 OR MIT
+Repository: https://github.com/hsivonen/multiversion_no_op
+====================================================================================================
+
+--- COPYRIGHT ---
+
+Copyright Mozilla Foundation
+
+Licensed under the Apache License (Version 2.0), or the MIT license,
+(the "Licenses") at your option. You may not use this file except in
+compliance with one of the Licenses. You may obtain copies of the
+Licenses at:
+
+   https://www.apache.org/licenses/LICENSE-2.0
+   https://opensource.org/licenses/MIT
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the Licenses is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the Licenses for the specific language governing permissions and
+limitations under the Licenses.
+
+--- LICENSE-APACHE: the same text as aes 0.8.4 (LICENSE-APACHE) ---
+
+--- LICENSE-MIT: the same text as encoding_rs 0.8.44 (LICENSE-MIT) ---
 
 ====================================================================================================
 naga 30.0.1
@@ -11209,6 +11437,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ====================================================================================================
+simdutf8 0.1.5
+License: MIT OR Apache-2.0
+Repository: https://github.com/rusticstuff/simdutf8
+====================================================================================================
+
+--- LICENSE-Apache: the same text as ab_glyph 0.2.32 (LICENSE) ---
+
+--- LICENSE-MIT: the same text as color 0.3.3 (LICENSE-MIT) ---
+
+====================================================================================================
 siphasher 1.0.4
 License: MIT OR Apache-2.0
 Repository: https://github.com/jedisct1/rust-siphash
@@ -13489,33 +13727,7 @@ licensed under the Apache License, Version 2.0 <LICENSE-APACHE> or
 
 --- LICENSE-APACHE: the same text as aes 0.8.4 (LICENSE-APACHE) ---
 
---- LICENSE-MIT ---
-
-Copyright Mozilla Foundation
-
-Permission is hereby granted, free of charge, to any
-person obtaining a copy of this software and associated
-documentation files (the "Software"), to deal in the
-Software without restriction, including without
-limitation the rights to use, copy, modify, merge,
-publish, distribute, sublicense, and/or sell copies of
-the Software, and to permit persons to whom the Software
-is furnished to do so, subject to the following
-conditions:
-
-The above copyright notice and this permission notice
-shall be included in all copies or substantial portions
-of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
-TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
-PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
-SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
-OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
-IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
-DEALINGS IN THE SOFTWARE.
+--- LICENSE-MIT: the same text as encoding_rs 0.8.44 (LICENSE-MIT) ---
 
 ====================================================================================================
 uuid 1.28.0
