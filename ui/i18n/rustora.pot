@@ -558,33 +558,12 @@ msgstr ""
 msgid "Show one row at a time, as a list of columns and values (Tab)"
 msgstr ""
 
-#. button: interrupt the running statement, job or debugged program
-#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Stop"
-msgstr ""
-
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Interrupt the running statement"
+#: ui/src/app.rs
+msgid "Discard all changes"
 msgstr ""
 
 #: ui/src/app.rs
-msgid "Fetch next {}"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Fetch all"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Fetch the remaining rows, up to {} in the grid"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Add row"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Add a row at the end; Save inserts it"
+msgid "Write the changes to the table"
 msgstr ""
 
 #: ui/src/app.rs
@@ -604,11 +583,11 @@ msgid "Mark the selected rows for deletion; Save deletes them"
 msgstr ""
 
 #: ui/src/app.rs
-msgid "Write the changes to the table"
+msgid "Add row"
 msgstr ""
 
 #: ui/src/app.rs
-msgid "Discard all changes"
+msgid "Add a row at the end; Save inserts it"
 msgstr ""
 
 #: ui/src/app.rs
@@ -617,6 +596,27 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "To edit, select the ROWID or a unique key of a single table"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Fetch all"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Fetch the remaining rows, up to {} in the grid"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Fetch next {}"
+msgstr ""
+
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Stop"
+msgstr ""
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
+msgid "Interrupt the running statement"
 msgstr ""
 
 #: ui/src/app.rs
@@ -1222,6 +1222,10 @@ msgid "Run the test script under the debugger (F9)"
 msgstr ""
 
 #: ui/src/debugger.rs
+msgid "Abort the program"
+msgstr ""
+
+#: ui/src/debugger.rs
 msgid "Compile with debug information"
 msgstr ""
 
@@ -1654,10 +1658,6 @@ msgid "To the next breakpoint or the end (F9)"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
-msgid "Abort the program"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
 msgid "Not null"
 msgstr ""
 
@@ -1950,4 +1950,16 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Save the new row first"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped while {}"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "The program ended without stopping in the debugger (see Output)."
 msgstr ""

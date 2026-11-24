@@ -175,6 +175,30 @@ fn status_label(ui: &mut egui::Ui, text: &str, error: bool) {
         .show(ui, |ui| ui.label(RichText::new(text).color(c)));
 }
 
+/// A button of a dialog that asks before losing work: large enough to read and hit easily.
+pub(crate) fn dialog_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    ui.add(egui::Button::new(RichText::new(text).size(15.)).min_size(vec2(120., 32.)))
+}
+
+/// Where a dialog's default button notes that it has taken the focus.
+fn default_focus_id() -> egui::Id { egui::Id::unique("dialog_default_focused") }
+
+/// A dialog's default button: the safe choice, in the selection's colors, and focused when the dialog opens, so
+/// that Enter (or Space) presses it. Call `dialog_closed` when the dialog closes.
+pub(crate) fn default_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let sel = ui.visuals().selection;
+    let r = ui.add(egui::Button::new(RichText::new(text).size(15.).strong().color(sel.stroke.color))
+        .fill(sel.bg_fill).min_size(vec2(120., 32.)));
+    if !ui.data(|d| d.get_temp::<bool>(default_focus_id()).unwrap_or(false)) {
+        r.request_focus();
+        ui.data_mut(|d| d.insert_temp(default_focus_id(), true));
+    }
+    r
+}
+
+/// A dialog with a default button has closed: the next one focuses its own.
+pub(crate) fn dialog_closed(ctx: &egui::Context) { ctx.data_mut(|d| d.remove::<bool>(default_focus_id())); }
+
 /// A query's run time: "0.42 s", "12.3 s", "2 min 05 s".
 fn duration(secs: f64) -> String {
     if secs < 10. { trf!("{} s", format!("{secs:.2}")) }
@@ -1382,18 +1406,20 @@ impl eframe::App for App {
                     if !tabs.is_empty() { ui.add_space(4.); }
                     ui.label(tr("The session has uncommitted changes. Commit them before closing?"));
                 }
-                ui.add_space(4.);
+                ui.add_space(8.);
                 ui.horizontal(|ui| {
                     if tx_open {
-                        if ui.button(tr("Commit and close")).clicked() { answer = Some(Answer::EndTx(true)); }
-                        if ui.button(tr("Roll back and close")).clicked() { answer = Some(Answer::EndTx(false)); }
-                    } else if ui.button(tr("Close")).clicked() {
+                        if dialog_button(ui, tr("Commit and close")).clicked() { answer = Some(Answer::EndTx(true)); }
+                        if dialog_button(ui, tr("Roll back and close")).clicked() { answer = Some(Answer::EndTx(false)); }
+                    } else if dialog_button(ui, tr("Close")).clicked() {
                         answer = Some(Answer::Close);
                     }
-                    if ui.button(tr("Cancel")).clicked() { answer = Some(Answer::Cancel); }
+                    // the safe choice is the default: Enter keeps RustOra open
+                    if default_button(ui, tr("Cancel")).clicked() { answer = Some(Answer::Cancel); }
                 });
             });
             if m.should_close() && answer.is_none() { answer = Some(Answer::Cancel); } // Esc or a click outside
+            if answer.is_some() { dialog_closed(ctx); }
             match answer {
                 Some(Answer::EndTx(commit)) => {
                     self.close_prompt = false;
@@ -1768,13 +1794,15 @@ impl eframe::App for App {
             let m = egui::Modal::new(egui::Id::unique("close_tab")).show(ctx, |ui| {
                 ui.heading(trf!("Close \"{}\"?", title));
                 ui.label(trf!("Closing this tab will lose {}.", what));
-                ui.add_space(4.);
+                ui.add_space(8.);
                 ui.horizontal(|ui| {
-                    if ui.button(tr("Close tab")).clicked() { answer = Some(true); }
-                    if ui.button(tr("Cancel")).clicked() { answer = Some(false); }
+                    if dialog_button(ui, tr("Close tab")).clicked() { answer = Some(true); }
+                    // the safe choice is the default: Enter keeps the tab
+                    if default_button(ui, tr("Cancel")).clicked() { answer = Some(false); }
                 });
             });
             if m.should_close() && answer.is_none() { answer = Some(false); } // Esc or a click outside
+            if answer.is_some() { dialog_closed(ctx); }
             if let Some(yes) = answer {
                 self.close_ask = None;
                 if yes { self.close_tab(i); }
@@ -1858,6 +1886,8 @@ impl eframe::App for App {
                 debugger::Action::Step(r) => self.backend.debug_step(r, self.cb(ctx, move |r| Msg::DebugStopped(id, r))),
                 debugger::Action::Break(r) => self.backend.debug_break(r, self.cb(ctx, move |r| Msg::DebugBreak(id, r))),
                 debugger::Action::Values(names) => self.backend.debug_values(names, self.cb(ctx, move |r| Msg::DebugValues(id, r))),
+                // the running call then ends with "Debugging stopped"
+                debugger::Action::Stop => self.backend.debug_stop(),
                 debugger::Action::None => {}
             }
         }
@@ -2412,88 +2442,99 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, .. } = t;
     let (mut save, mut fetch, mut rerun) = (false, None, false);
     let pending = change_count(edits, new_rows, deleted_rows);
+    // The bar: Record and the status at the left, the actions after them, the selection's size and the page size at
+    // the right end. When it is narrow the status gives way (cut short, whole in its tooltip): nothing overlaps.
+    let has_rows = matches!(result, Some(RunResp::Rows { .. }));
+    let selected = sel.filter(|s| s.count() > 1).map(|s| (s.rows().count(), s.cols().count()));
+    let page = *page_size;
+    let mut record_clicked = false;
     ui.horizontal(|ui| {
-        if matches!(result, Some(RunResp::Rows { .. })) {
-            let r = ui.toggle_value(record_view, tr("Record")).on_hover_text(tr("Show one row at a time, as a list of columns and values (Tab)"));
-            // back in the grid, the row of the cursor, which may have changed in the record view
-            if r.clicked() && !*record_view { *scroll_row = sel.map(|s| s.cursor.0); }
+        // (Record first, outside the part that gives way)
+        if has_rows {
+            record_clicked = ui.toggle_value(record_view, tr("Record"))
+                .on_hover_text(tr("Show one row at a time, as a list of columns and values (Tab)")).clicked();
             ui.separator();
         }
-        status_label(ui, status, is_error(status, status_error));
-        // the time since the statement (or fetch) started, counting while it runs
-        if let Some(s) = *run_started {
-            ui.weak(format!("{:.1} s", (ui.input(|i| i.time) - s).max(0.)));
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
-            if ui.add_enabled(!*stop, egui::Button::new(tr("Stop"))).on_hover_text(tr("Interrupt the running statement")).clicked() {
-                *stop = true; // shown as clicked until the statement ends
-                ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(STOP_REQUEST), true));
-            }
-        }
-        if let Some(RunResp::Rows { rows, more: true, .. }) = result {
-            let on = !*fetching;
-            if ui.add_enabled(on, egui::Button::new(trf!("Fetch next {}", page_size))).clicked() { fetch = Some(*page_size); }
-            let rest = FETCH_ALL_CAP.saturating_sub(rows.len());
-            if ui.add_enabled(on && rest > 0, egui::Button::new(tr("Fetch all")))
-                .on_hover_text(trf!("Fetch the remaining rows, up to {} in the grid", FETCH_ALL_CAP)).clicked() {
-                fetch = Some(rest);
-            }
-            if *fetching { ui.spinner(); }
-        }
-        match result {
-            Some(RunResp::Rows { columns, rows, edit: Some(e), .. }) => {
-                if ui.add_enabled(!*saving, egui::Button::new(tr("Add row"))).on_hover_text(tr("Add a row at the end; Save inserts it")).clicked() {
-                    let r = rows.len();
-                    rows.push(vec![None; columns.len()]);
-                    new_rows.insert(r);
-                    *sel = Some(CellRange::cell(r, *hidden_cols));
-                    *scroll_row = Some(r);
-                    let first = e.cols.iter().position(Option::is_some).unwrap_or(0);
-                    *cell = Some(CellEdit { row: r, col: first, text: String::new(), focus: true });
-                }
-                // the rows the selection touches: marked for deletion, or unmarked if they all were
-                let picked: Vec<usize> = sel.map_or(vec![], |s| s.rows().collect());
-                let label = if picked.is_empty() { tr("Delete rows").to_string() }
-                    else if picked.iter().all(|r| deleted_rows.contains(r)) { trf!("Undelete ({})", picked.len()) }
-                    else { trf!("Delete rows ({})", picked.len()) };
-                if ui.add_enabled(!*saving && !picked.is_empty(), egui::Button::new(label))
-                    .on_hover_text(tr("Mark the selected rows for deletion; Save deletes them")).clicked() {
-                    if picked.iter().all(|r| deleted_rows.contains(r)) {
-                        for r in &picked { deleted_rows.remove(r); }
-                    } else {
-                        deleted_rows.extend(picked.iter().copied());
+        egui::Sides::new().shrink_left().truncate().show(ui, |ui| {
+            egui::Sides::new().shrink_left().truncate().show(ui, |ui| {
+                status_label(ui, status, is_error(status, status_error));
+            }, |ui| {
+                // (right to left: the last one first)
+                match result {
+                    Some(RunResp::Rows { columns, rows, edit: Some(e), .. }) => {
+                        let n = pending;
+                        let any = n > 0 || !new_rows.is_empty() || !edits.is_empty();
+                        if ui.add_enabled(any && !*saving, egui::Button::new(tr("Revert"))).on_hover_text(tr("Discard all changes")).clicked() {
+                            for r in new_rows.iter().rev() { rows.remove(*r); }
+                            new_rows.clear();
+                            deleted_rows.clear();
+                            edits.clear();
+                            *cell = None;
+                            *sel = None;
+                        }
+                        if ui.add_enabled(n > 0 && !*saving, egui::Button::new(format!("Save ({n})"))).on_hover_text(tr("Write the changes to the table")).clicked() {
+                            save = true;
+                        }
+                        ui.separator();
+                        // the rows the selection touches: marked for deletion, or unmarked if they all were
+                        let picked: Vec<usize> = sel.map_or(vec![], |s| s.rows().collect());
+                        let label = if picked.is_empty() { tr("Delete rows").to_string() }
+                            else if picked.iter().all(|r| deleted_rows.contains(r)) { trf!("Undelete ({})", picked.len()) }
+                            else { trf!("Delete rows ({})", picked.len()) };
+                        if ui.add_enabled(!*saving && !picked.is_empty(), egui::Button::new(label))
+                            .on_hover_text(tr("Mark the selected rows for deletion; Save deletes them")).clicked() {
+                            if picked.iter().all(|r| deleted_rows.contains(r)) {
+                                for r in &picked { deleted_rows.remove(r); }
+                            } else {
+                                deleted_rows.extend(picked.iter().copied());
+                            }
+                            *cell = None;
+                        }
+                        if ui.add_enabled(!*saving, egui::Button::new(tr("Add row"))).on_hover_text(tr("Add a row at the end; Save inserts it")).clicked() {
+                            let r = rows.len();
+                            rows.push(vec![None; columns.len()]);
+                            new_rows.insert(r);
+                            *sel = Some(CellRange::cell(r, *hidden_cols));
+                            *scroll_row = Some(r);
+                            let first = e.cols.iter().position(Option::is_some).unwrap_or(0);
+                            *cell = Some(CellEdit { row: r, col: first, text: String::new(), focus: true });
+                        }
                     }
-                    *cell = None;
+                    Some(RunResp::Rows { .. }) => {
+                        ui.weak(tr("read-only")).on_hover_text(tr("To edit, select the ROWID or a unique key of a single table"));
+                    }
+                    _ => {}
                 }
-                ui.separator();
-                let n = pending;
-                if ui.add_enabled(n > 0 && !*saving, egui::Button::new(format!("Save ({n})"))).on_hover_text(tr("Write the changes to the table")).clicked() {
-                    save = true;
+                if let Some(RunResp::Rows { rows, more: true, .. }) = result {
+                    let on = !*fetching;
+                    if *fetching { ui.spinner(); }
+                    let rest = FETCH_ALL_CAP.saturating_sub(rows.len());
+                    if ui.add_enabled(on && rest > 0, egui::Button::new(tr("Fetch all")))
+                        .on_hover_text(trf!("Fetch the remaining rows, up to {} in the grid", FETCH_ALL_CAP)).clicked() {
+                        fetch = Some(rest);
+                    }
+                    if ui.add_enabled(on, egui::Button::new(trf!("Fetch next {}", page))).clicked() { fetch = Some(page); }
                 }
-                let any = n > 0 || !new_rows.is_empty() || !edits.is_empty();
-                if ui.add_enabled(any && !*saving, egui::Button::new(tr("Revert"))).on_hover_text(tr("Discard all changes")).clicked() {
-                    for r in new_rows.iter().rev() { rows.remove(*r); }
-                    new_rows.clear();
-                    deleted_rows.clear();
-                    edits.clear();
-                    *cell = None;
-                    *sel = None;
+                // the time since the statement (or fetch) started, counting while it runs
+                if let Some(s) = *run_started {
+                    if ui.add_enabled(!*stop, egui::Button::new(tr("Stop"))).on_hover_text(tr("Interrupt the running statement")).clicked() {
+                        *stop = true; // shown as clicked until the statement ends
+                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(STOP_REQUEST), true));
+                    }
+                    ui.weak(format!("{:.1} s", (ui.input(|i| i.time) - s).max(0.)));
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
                 }
-            }
-            Some(RunResp::Rows { .. }) => {
-                ui.weak(tr("read-only")).on_hover_text(tr("To edit, select the ROWID or a unique key of a single table"));
-            }
-            _ => {}
-        }
-        // rows a query returns at first and per "Fetch next"
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            });
+        }, |ui| {
+            // rows a query returns at first and per "Fetch next"
             ui.add(egui::DragValue::new(page_size).range(10..=FETCH_ALL_CAP).speed(10))
                 .on_hover_text(tr("Rows a query returns at first, and per \"Fetch next\""));
             ui.weak(tr("Page size"));
-            if let Some(s) = sel.filter(|s| s.count() > 1) {
-                ui.weak(trf!("{} × {} selected", s.rows().count(), s.cols().count()));
-            }
+            if let Some((r, c)) = selected { ui.weak(trf!("{} × {} selected", r, c)); }
         });
     });
+    // back in the grid, the row of the cursor, which may have changed in the record view
+    if record_clicked && !*record_view { *scroll_row = sel.map(|s| s.cursor.0); }
     // Filter bar: a WHERE condition on the query's result, also shown after a condition failed so it can be corrected.
     if matches!(result, Some(RunResp::Rows { .. })) || !filter.trim().is_empty() {
         let row = vec2(ui.available_width(), ui.spacing().interact_size.y);

@@ -39,7 +39,7 @@ pub struct DebugTab {
     scroll_to: Option<usize>,
 }
 
-pub enum Action { None, Start(DebugStart), Step(DebugStep), Break(DebugBreak), Values(Vec<String>) }
+pub enum Action { None, Start(DebugStart), Step(DebugStep), Break(DebugBreak), Values(Vec<String>), Stop }
 
 impl DebugTab {
     pub fn new() -> Self {
@@ -144,7 +144,11 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
         if b(ui, "Step over", "F8") { step = Some(StepKind::Over); }
         if b(ui, "Step out", "Shift+F8") { step = Some(StepKind::Out); }
         if b(ui, "Run", "To the next breakpoint or the end (F9)") { step = Some(StepKind::Run); }
-        if b(ui, "Stop", "Abort the program") { step = Some(StepKind::Abort); }
+        // (while it runs, or waits for the program to reach the debugger, Stop gives up waiting)
+        let running = d.phase == Phase::Running;
+        if ui.add_enabled(paused || running, egui::Button::new(tr("Stop"))).on_hover_text(tr("Abort the program")).clicked() {
+            if paused { step = Some(StepKind::Abort); } else { action = Action::Stop; }
+        }
         ui.separator();
         ui.add_enabled(d.phase == Phase::Ready, egui::Checkbox::new(&mut d.compile, tr("Compile with debug information")))
             .on_hover_text(tr("ALTER ... COMPILE DEBUG before starting; without debug information the debugger cannot stop in the unit"));

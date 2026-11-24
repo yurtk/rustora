@@ -558,34 +558,13 @@ msgstr "Запис"
 msgid "Show one row at a time, as a list of columns and values (Tab)"
 msgstr "Показувати по одному рядку, як список стовпців і значень (Tab)"
 
-#. button: interrupt the running statement, job or debugged program
-#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Stop"
-msgstr "Зупинити"
-
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Interrupt the running statement"
-msgstr "Перервати виконувану інструкцію"
+#: ui/src/app.rs
+msgid "Discard all changes"
+msgstr "Відкинути всі зміни"
 
 #: ui/src/app.rs
-msgid "Fetch next {}"
-msgstr "Вибрати ще {}"
-
-#: ui/src/app.rs
-msgid "Fetch all"
-msgstr "Вибрати все"
-
-#: ui/src/app.rs
-msgid "Fetch the remaining rows, up to {} in the grid"
-msgstr "Вибрати решту рядків, до {} у таблиці даних"
-
-#: ui/src/app.rs
-msgid "Add row"
-msgstr "Додати рядок"
-
-#: ui/src/app.rs
-msgid "Add a row at the end; Save inserts it"
-msgstr "Додати рядок у кінці; «Зберегти» вставить його"
+msgid "Write the changes to the table"
+msgstr "Записати зміни в таблицю"
 
 #: ui/src/app.rs
 msgid "Delete rows"
@@ -604,12 +583,12 @@ msgid "Mark the selected rows for deletion; Save deletes them"
 msgstr "Позначити вибрані рядки для видалення; «Зберегти» видалить їх"
 
 #: ui/src/app.rs
-msgid "Write the changes to the table"
-msgstr "Записати зміни в таблицю"
+msgid "Add row"
+msgstr "Додати рядок"
 
 #: ui/src/app.rs
-msgid "Discard all changes"
-msgstr "Відкинути всі зміни"
+msgid "Add a row at the end; Save inserts it"
+msgstr "Додати рядок у кінці; «Зберегти» вставить його"
 
 #: ui/src/app.rs
 msgid "read-only"
@@ -618,6 +597,27 @@ msgstr "лише читання"
 #: ui/src/app.rs
 msgid "To edit, select the ROWID or a unique key of a single table"
 msgstr "Щоб редагувати, виберіть ROWID або унікальний ключ однієї таблиці"
+
+#: ui/src/app.rs
+msgid "Fetch all"
+msgstr "Вибрати все"
+
+#: ui/src/app.rs
+msgid "Fetch the remaining rows, up to {} in the grid"
+msgstr "Вибрати решту рядків, до {} у таблиці даних"
+
+#: ui/src/app.rs
+msgid "Fetch next {}"
+msgstr "Вибрати ще {}"
+
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Stop"
+msgstr "Зупинити"
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
+msgid "Interrupt the running statement"
+msgstr "Перервати виконувану інструкцію"
 
 #: ui/src/app.rs
 msgid "Rows a query returns at first, and per \"Fetch next\""
@@ -1222,6 +1222,10 @@ msgid "Run the test script under the debugger (F9)"
 msgstr "Запустити тестовий скрипт під налагоджувачем (F9)"
 
 #: ui/src/debugger.rs
+msgid "Abort the program"
+msgstr "Перервати програму"
+
+#: ui/src/debugger.rs
 msgid "Compile with debug information"
 msgstr "Компілювати з налагоджувальною інформацією"
 
@@ -1654,10 +1658,6 @@ msgid "To the next breakpoint or the end (F9)"
 msgstr "До наступної точки зупину або до кінця (F9)"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Abort the program"
-msgstr "Перервати програму"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Not null"
 msgstr "Not null"
 
@@ -1951,3 +1951,15 @@ msgstr "Це не стовпець таблиці"
 #. shown from a list of options or a message made elsewhere
 msgid "Save the new row first"
 msgstr "Спершу збережіть новий рядок"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped"
+msgstr "Налагодження зупинено"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped while {}"
+msgstr "Налагодження зупинено під час кроку: {}"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The program ended without stopping in the debugger (see Output)."
+msgstr "Програма завершилася, не зупинившись у налагоджувачі (див. Вивід)."

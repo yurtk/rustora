@@ -324,6 +324,7 @@ mod tests {
         "Text (UTF-16)", "Text (8-bit)", "Central European", "Cyrillic", "Western European, also ISO-8859-1", "Greek",
         "Turkish", "Baltic", "Western European", "South-Eastern European", "Ukrainian", "Cyrillic (DOS)",
         "Western European (Mac)", "Written to the table, not committed", "Written to the table", "Not a column of the table", "Save the new row first",
+        "Debugging stopped", "Debugging stopped while {}", "The program ended without stopping in the debugger (see Output).",
     ];
 
     fn holes(s: &str) -> usize { fill(s, &[&'\u{1}' as &dyn std::fmt::Display; 9]).matches('\u{1}').count() }

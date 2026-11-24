@@ -558,34 +558,13 @@ msgstr "Datensatz"
 msgid "Show one row at a time, as a list of columns and values (Tab)"
 msgstr "Eine Zeile nach der anderen zeigen, als Liste von Spalten und Werten (Tab)"
 
-#. button: interrupt the running statement, job or debugged program
-#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Stop"
-msgstr "Stopp"
-
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Interrupt the running statement"
-msgstr "Die laufende Anweisung unterbrechen"
+#: ui/src/app.rs
+msgid "Discard all changes"
+msgstr "Alle Änderungen verwerfen"
 
 #: ui/src/app.rs
-msgid "Fetch next {}"
-msgstr "Nächste {} abrufen"
-
-#: ui/src/app.rs
-msgid "Fetch all"
-msgstr "Alle abrufen"
-
-#: ui/src/app.rs
-msgid "Fetch the remaining rows, up to {} in the grid"
-msgstr "Die restlichen Zeilen abrufen, bis zu {} im Raster"
-
-#: ui/src/app.rs
-msgid "Add row"
-msgstr "Zeile hinzufügen"
-
-#: ui/src/app.rs
-msgid "Add a row at the end; Save inserts it"
-msgstr "Eine Zeile am Ende hinzufügen; Speichern fügt sie ein"
+msgid "Write the changes to the table"
+msgstr "Die Änderungen in die Tabelle schreiben"
 
 #: ui/src/app.rs
 msgid "Delete rows"
@@ -604,12 +583,12 @@ msgid "Mark the selected rows for deletion; Save deletes them"
 msgstr "Die ausgewählten Zeilen zum Löschen markieren; Speichern löscht sie"
 
 #: ui/src/app.rs
-msgid "Write the changes to the table"
-msgstr "Die Änderungen in die Tabelle schreiben"
+msgid "Add row"
+msgstr "Zeile hinzufügen"
 
 #: ui/src/app.rs
-msgid "Discard all changes"
-msgstr "Alle Änderungen verwerfen"
+msgid "Add a row at the end; Save inserts it"
+msgstr "Eine Zeile am Ende hinzufügen; Speichern fügt sie ein"
 
 #: ui/src/app.rs
 msgid "read-only"
@@ -618,6 +597,27 @@ msgstr "schreibgeschützt"
 #: ui/src/app.rs
 msgid "To edit, select the ROWID or a unique key of a single table"
 msgstr "Zum Bearbeiten die ROWID oder einen eindeutigen Schlüssel einer einzelnen Tabelle abfragen"
+
+#: ui/src/app.rs
+msgid "Fetch all"
+msgstr "Alle abrufen"
+
+#: ui/src/app.rs
+msgid "Fetch the remaining rows, up to {} in the grid"
+msgstr "Die restlichen Zeilen abrufen, bis zu {} im Raster"
+
+#: ui/src/app.rs
+msgid "Fetch next {}"
+msgstr "Nächste {} abrufen"
+
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Stop"
+msgstr "Stopp"
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
+msgid "Interrupt the running statement"
+msgstr "Die laufende Anweisung unterbrechen"
 
 #: ui/src/app.rs
 msgid "Rows a query returns at first, and per \"Fetch next\""
@@ -1222,6 +1222,10 @@ msgid "Run the test script under the debugger (F9)"
 msgstr "Das Testskript im Debugger ausführen (F9)"
 
 #: ui/src/debugger.rs
+msgid "Abort the program"
+msgstr "Das Programm abbrechen"
+
+#: ui/src/debugger.rs
 msgid "Compile with debug information"
 msgstr "Mit Debug-Informationen kompilieren"
 
@@ -1654,10 +1658,6 @@ msgid "To the next breakpoint or the end (F9)"
 msgstr "Bis zum nächsten Haltepunkt oder zum Ende (F9)"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Abort the program"
-msgstr "Das Programm abbrechen"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Not null"
 msgstr "Not null"
 
@@ -1951,3 +1951,15 @@ msgstr "Keine Spalte der Tabelle"
 #. shown from a list of options or a message made elsewhere
 msgid "Save the new row first"
 msgstr "Zuerst die neue Zeile speichern"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped"
+msgstr "Debugging beendet"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped while {}"
+msgstr "Debugging beendet während: {}"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The program ended without stopping in the debugger (see Output)."
+msgstr "Das Programm endete, ohne im Debugger anzuhalten (siehe Ausgabe)."

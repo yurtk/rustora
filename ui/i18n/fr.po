@@ -558,34 +558,13 @@ msgstr "Fiche"
 msgid "Show one row at a time, as a list of columns and values (Tab)"
 msgstr "Afficher une ligne à la fois, comme liste de colonnes et de valeurs (Tab)"
 
-#. button: interrupt the running statement, job or debugged program
-#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Stop"
-msgstr "Arrêter"
-
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
-msgid "Interrupt the running statement"
-msgstr "Interrompre l'instruction en cours"
+#: ui/src/app.rs
+msgid "Discard all changes"
+msgstr "Abandonner toutes les modifications"
 
 #: ui/src/app.rs
-msgid "Fetch next {}"
-msgstr "Récupérer {} de plus"
-
-#: ui/src/app.rs
-msgid "Fetch all"
-msgstr "Tout récupérer"
-
-#: ui/src/app.rs
-msgid "Fetch the remaining rows, up to {} in the grid"
-msgstr "Récupérer les lignes restantes, jusqu'à {} dans la grille"
-
-#: ui/src/app.rs
-msgid "Add row"
-msgstr "Ajouter une ligne"
-
-#: ui/src/app.rs
-msgid "Add a row at the end; Save inserts it"
-msgstr "Ajouter une ligne à la fin ; Enregistrer l'insère"
+msgid "Write the changes to the table"
+msgstr "Écrire les modifications dans la table"
 
 #: ui/src/app.rs
 msgid "Delete rows"
@@ -604,12 +583,12 @@ msgid "Mark the selected rows for deletion; Save deletes them"
 msgstr "Marquer les lignes sélectionnées pour suppression ; Enregistrer les supprime"
 
 #: ui/src/app.rs
-msgid "Write the changes to the table"
-msgstr "Écrire les modifications dans la table"
+msgid "Add row"
+msgstr "Ajouter une ligne"
 
 #: ui/src/app.rs
-msgid "Discard all changes"
-msgstr "Abandonner toutes les modifications"
+msgid "Add a row at the end; Save inserts it"
+msgstr "Ajouter une ligne à la fin ; Enregistrer l'insère"
 
 #: ui/src/app.rs
 msgid "read-only"
@@ -618,6 +597,27 @@ msgstr "lecture seule"
 #: ui/src/app.rs
 msgid "To edit, select the ROWID or a unique key of a single table"
 msgstr "Pour modifier, sélectionnez le ROWID ou une clé unique d'une seule table"
+
+#: ui/src/app.rs
+msgid "Fetch all"
+msgstr "Tout récupérer"
+
+#: ui/src/app.rs
+msgid "Fetch the remaining rows, up to {} in the grid"
+msgstr "Récupérer les lignes restantes, jusqu'à {} dans la grille"
+
+#: ui/src/app.rs
+msgid "Fetch next {}"
+msgstr "Récupérer {} de plus"
+
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Stop"
+msgstr "Arrêter"
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
+msgid "Interrupt the running statement"
+msgstr "Interrompre l'instruction en cours"
 
 #: ui/src/app.rs
 msgid "Rows a query returns at first, and per \"Fetch next\""
@@ -1222,6 +1222,10 @@ msgid "Run the test script under the debugger (F9)"
 msgstr "Exécuter le script de test sous le débogueur (F9)"
 
 #: ui/src/debugger.rs
+msgid "Abort the program"
+msgstr "Interrompre le programme"
+
+#: ui/src/debugger.rs
 msgid "Compile with debug information"
 msgstr "Compiler avec les informations de débogage"
 
@@ -1654,10 +1658,6 @@ msgid "To the next breakpoint or the end (F9)"
 msgstr "Jusqu'au prochain point d'arrêt ou à la fin (F9)"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Abort the program"
-msgstr "Interrompre le programme"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Not null"
 msgstr "Not null"
 
@@ -1951,3 +1951,15 @@ msgstr "Pas une colonne de la table"
 #. shown from a list of options or a message made elsewhere
 msgid "Save the new row first"
 msgstr "Enregistrez d'abord la nouvelle ligne"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped"
+msgstr "Débogage arrêté"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debugging stopped while {}"
+msgstr "Débogage arrêté pendant : {}"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The program ended without stopping in the debugger (see Output)."
+msgstr "Le programme s'est terminé sans s'arrêter dans le débogueur (voir Sortie)."
