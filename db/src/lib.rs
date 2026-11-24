@@ -129,8 +129,8 @@ fn edit_info(c: &Connection, sql: &str, columns: &[String]) -> Result<Option<Edi
     let key = if let Some(i) = src.iter().position(|s| *s == Item::Rowid) {
         vec![(i, "ROWID".to_string())]
     } else {
-        let rows = c.query_as::<(String, String)>(
-            "SELECT name, col FROM (
+        let rows = c.query_as::<(String, String, String)>(
+            "SELECT kind, name, col FROM (
                SELECT 'P' || c.constraint_type kind, c.constraint_name name, cc.column_name col, cc.position pos
                  FROM all_constraints c JOIN all_cons_columns cc
                    ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name AND cc.table_name = c.table_name
@@ -141,12 +141,14 @@ fn edit_info(c: &Connection, sql: &str, columns: &[String]) -> Result<Option<Edi
                 WHERE i.table_owner = :o2 AND i.table_name = :t2 AND i.uniqueness = 'UNIQUE')
              ORDER BY kind, name, pos", &[&owner, &table, &owner, &table])?
             .collect::<Result<Vec<_>, _>>()?;
-        // the first key whose columns are all in the result
-        let mut groups: Vec<(String, Vec<String>)> = vec![];
-        for (name, col) in rows {
+        // the first key whose columns are all in the result (a constraint and its index often share a name: a key is
+        // its kind and name)
+        let mut groups: Vec<((String, String), Vec<String>)> = vec![];
+        for (kind, name, col) in rows {
+            let id = (kind, name);
             match groups.last_mut() {
-                Some((n, cs)) if *n == name => cs.push(col),
-                _ => groups.push((name, vec![col])),
+                Some((n, cs)) if *n == id => cs.push(col),
+                _ => groups.push((id, vec![col])),
             }
         }
         groups.iter()
