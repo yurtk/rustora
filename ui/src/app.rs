@@ -66,7 +66,8 @@ enum Msg {
     /// The BLOB viewer's Save to file is done.
     BlobSaved(Result<Option<files::SavedFile>, String>),
     DebugTemplate(u64, Result<common::debug::DebugTemplate, String>),
-    DebugStopped(u64, Result<common::debug::DebugState, String>),
+    /// Tab id, the debug tab's run the answer is for, the answer.
+    DebugStopped(u64, u64, Result<common::debug::DebugState, String>),
     DebugValues(u64, Result<Vec<(String, String)>, String>),
     DebugBreak(u64, Result<(), String>),
     /// Tab id, dictionary name of the table after the change, outcome.
@@ -968,7 +969,7 @@ impl App {
                 if let Some((q, case, line)) = jump { self.tabs.last_mut().unwrap().find.jump(q, case, line); }
             }
             Msg::DebugTemplate(id, r) => if let Some(d) = self.debug_tab(id) { d.loaded(r) },
-            Msg::DebugStopped(id, r) => if let Some(d) = self.debug_tab(id) { d.stopped(r) },
+            Msg::DebugStopped(id, run, r) => if let Some(d) = self.debug_tab(id) { d.stopped(run, r) },
             Msg::DebugValues(id, r) => if let Some(d) = self.debug_tab(id) { d.values(r) },
             Msg::DebugBreak(id, r) => if let (Some(d), Err(e)) = (self.debug_tab(id), r) { d.warn(e) },
             Msg::FileOpened(r) => {
@@ -1877,16 +1878,17 @@ impl eframe::App for App {
         }
         if let Some(t) = self.tabs.get(self.active).filter(|t| t.debug.is_some()) {
             let id = t.id;
+            let run = t.debug.as_ref().map_or(0, |d| d.run);
             match std::mem::replace(&mut debug_action, debugger::Action::None) {
                 debugger::Action::Start(r) => {
                     // one debug session per connection: starting here ends the one in any other tab
                     for o in self.tabs.iter_mut().filter(|o| o.id != id) { if let Some(d) = &mut o.debug { d.detached(); } }
-                    self.backend.debug_start(r, self.cb(ctx, move |r| Msg::DebugStopped(id, r)));
+                    self.backend.debug_start(r, self.cb(ctx, move |r| Msg::DebugStopped(id, run, r)));
                 }
-                debugger::Action::Step(r) => self.backend.debug_step(r, self.cb(ctx, move |r| Msg::DebugStopped(id, r))),
+                debugger::Action::Step(r) => self.backend.debug_step(r, self.cb(ctx, move |r| Msg::DebugStopped(id, run, r))),
                 debugger::Action::Break(r) => self.backend.debug_break(r, self.cb(ctx, move |r| Msg::DebugBreak(id, r))),
                 debugger::Action::Values(names) => self.backend.debug_values(names, self.cb(ctx, move |r| Msg::DebugValues(id, r))),
-                // the running call then ends with "Debugging stopped"
+                // the running call then ends with "Debugging stopped while …", shown if it comes
                 debugger::Action::Stop => self.backend.debug_stop(),
                 debugger::Action::None => {}
             }

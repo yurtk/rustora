@@ -146,9 +146,7 @@ pub struct DebugSession {
     dict: Arc<Connection>,
     /// The current frame's number (the call stack's depth where the program stopped).
     depth: i64,
-    /// What DBMS_DEBUG last said about the stop, for the message after Stop ("DBMS_DEBUG reason 3, breakpoint 1").
-    said: String,
-    /// Units' source, read before the program starts where it can be (as SQL Developer does), else when first shown.
+    /// Units' source: those known at the start are read before the program starts, others when first shown.
     sources: HashMap<Unit, Vec<String>>,
 }
 
@@ -249,7 +247,7 @@ fn compile_debug(c: &Arc<Connection>, u: &Unit) -> Result<()> {
 
 /// Runs the test script in the target session; returns its DBMS_OUTPUT and how it ended.
 ///
-/// After the program, debugging is switched off first (as SQL Developer does): DEBUG_OFF is a PL/SQL call, and so
+/// After the program, debugging is switched off first: DEBUG_OFF is a PL/SQL call, and so
 /// starts the interpreter under the debugger once more, which lets it run (see `release`); then DBMS_OUTPUT is read.
 fn run_target(c: Arc<Connection>, script: String) -> String {
     let res = c.execute(&script, &[]);
@@ -273,11 +271,12 @@ fn run_target(c: Arc<Connection>, script: String) -> String {
     }
 }
 
-/// The DBMS_DEBUG calls are made as Oracle SQL Developer makes them (its session log): ATTACH_SESSION with
-/// PROBE_VERSION and DEFAULT_TIMEOUT 60; SYNCHRONIZE and CONTINUE with DEFAULT_TIMEOUT 1, asking for the stack depth,
-/// breakpoint and error information (not the program unit: that comes from PRINT_BACKTRACE), and SYNCHRONIZE again
-/// while the program runs on; SET_BREAKPOINT with the namespace, owner, name and line only; GET_VALUE with the frame
-/// number.
+/// The debugger waits for the program with SYNCHRONIZE and CONTINUE, a second at a time (a minute for the first
+/// stop), which return where it stopped; other calls (PRINT_BACKTRACE, GET_VALUE, SET_BREAKPOINT) wait up to a
+/// minute.
+///
+/// No statement of the target session may be freed on another thread while the script runs in it: freeing one
+/// waits for the session's call to end, and that call waits for the debugger.
 impl DebugSession {
     /// Opens the sessions, starts the script, and lets it run to the first breakpoint (with none, into the first unit
     /// it calls). Each step's error says which step it was ("compiling with debug information: ORA-…").
@@ -306,7 +305,7 @@ impl DebugSession {
         }
         // the source of the units to stop in, while nothing runs under the debugger
         let mut sources = HashMap::new();
-        for u in r.compile.iter().chain(r.breakpoints.iter().map(|b| &b.unit)) {
+        for u in r.unit.iter().chain(&r.compile).chain(r.breakpoints.iter().map(|b| &b.unit)) {
             if sources.contains_key(u) { continue; }
             cancel.at(format!("reading the source of {}.{}", u.owner, u.name));
             sources.insert(u.clone(), source(&dict, u).map_err(at("reading the source"))?);
@@ -318,10 +317,13 @@ impl DebugSession {
         target.execute("BEGIN DBMS_OUTPUT.ENABLE(NULL); END;", &[]).map_err(on)?;
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let wanted = format!("RUSTORA:{}:{nanos}", std::process::id());
-        let st = target.execute_named(
-            "DECLARE id VARCHAR2(128); BEGIN id := DBMS_DEBUG.INITIALIZE(:want, 0); DBMS_DEBUG.DEBUG_ON(TRUE); :id := id; END;",
-            &[("want", &wanted), ("id", &OracleType::Varchar2(128))]).map_err(hint).map_err(at("switching debugging on"))?;
-        let id: String = st.bind_value("id")?;
+        // (the statement is freed here, before the script runs: see above)
+        let id: String = {
+            let st = target.execute_named(
+                "DECLARE id VARCHAR2(128); BEGIN id := DBMS_DEBUG.INITIALIZE(:want, 0); DBMS_DEBUG.DEBUG_ON(TRUE); :id := id; END;",
+                &[("want", &wanted), ("id", &OracleType::Varchar2(128))]).map_err(hint).map_err(at("switching debugging on"))?;
+            st.bind_value("id")?
+        };
         cancel.at("attaching the debugger");
         dbg.execute_named(
             "DECLARE major BINARY_INTEGER; minor BINARY_INTEGER;
@@ -329,7 +331,7 @@ impl DebugSession {
             &[("id", &id)]).map_err(hint).map_err(at("attaching the debugger"))?;
         let script = r.script.trim_end().trim_end_matches('/').trim_end().to_string();
         let thread = std::thread::spawn(move || run_target(target, script));
-        let mut s = Self { dbg, target: Some(thread), breakpoints: HashMap::new(), last_unit: None, cancel, dict, depth: 0, said: String::new(), sources };
+        let mut s = Self { dbg, target: Some(thread), breakpoints: HashMap::new(), last_unit: None, cancel, dict, depth: 0, sources };
         s.cancel.at("waiting for the program to start");
         let Some(_) = s.wait("DBMS_DEBUG.SYNCHRONIZE(info, request)", 60).map_err(at("waiting for the program to start"))? else {
             let mut state = s.finish();
@@ -337,24 +339,16 @@ impl DebugSession {
             state.warnings.push("The program ended without stopping in the debugger (see Output).".into());
             return Ok((s, state));
         };
-        // as SQL Developer does next: a statement run in the program's session, through the debugger
-        s.cancel.at(format!("running a statement in the program's session ({})", s.said));
-        s.dbg.execute(
-            "DECLARE results sys.dbms_debug_vc2coll; errm VARCHAR2(100);
-             BEGIN
-               DBMS_DEBUG.execute('DECLARE vc SYS.dbms_debug_vc2coll := SYS.dbms_debug_vc2coll(); '
-                 || 'BEGIN vc.EXTEND(2); vc(1) := DBMS_SESSION.unique_session_id; vc(2) := NULL; :1 := vc; END;',
-                 -1, 1, results, errm);
-             END;", &[]).map_err(anyhow::Error::from).map_err(at("running a statement in the program's session"))?;
         let mut warnings = vec![];
         for bp in &r.breakpoints {
             if let Err(e) = s.breakpoint(bp, true) { warnings.push(e.to_string()); }
         }
         // to the first breakpoint; without any, into the first unit called
         let flags = if s.breakpoints.is_empty() { "DBMS_DEBUG.break_any_call + DBMS_DEBUG.break_exception" } else { "DBMS_DEBUG.break_exception" };
-        s.cancel.at(format!("running to the first stop (before: {})", s.said));
+        s.cancel.at("running to the first stop");
         let mut state = s.go(&format!("DBMS_DEBUG.CONTINUE(info, {flags}, request)"), &r.watches)?;
         state.warnings.extend(warnings);
+        if state.finished { state.warnings.push("The program ended without stopping in the debugger (see Output).".into()); }
         Ok((s, state))
     }
 
@@ -367,7 +361,7 @@ impl DebugSession {
             StepKind::Run => "DBMS_DEBUG.break_exception",
             StepKind::Abort => "DBMS_DEBUG.abort_execution",
         };
-        self.cancel.at(format!("waiting for the program to stop (before: {})", self.said));
+        self.cancel.at("waiting for the program to stop");
         self.go(&format!("DBMS_DEBUG.CONTINUE(info, {flags}, request)"), &r.watches)
     }
 
@@ -381,7 +375,7 @@ impl DebugSession {
 
     /// Calls SYNCHRONIZE or CONTINUE (`call`, with `info` and `request`; waiting `timeout` seconds), then SYNCHRONIZE
     /// while the program runs on (each waits a second), until it stops (its line and reason), ends (None), or Stop is
-    /// pressed. SQL Developer waits a minute for the program's first stop, a second for the later ones.
+    /// pressed.
     fn wait(&mut self, call: &str, timeout: u32) -> Result<Option<(usize, String, Option<Unit>)>> {
         let mut call = call.to_string();
         let mut timeout = timeout;
@@ -403,8 +397,8 @@ impl DebugSession {
         }
     }
 
-    /// One SYNCHRONIZE or CONTINUE, as SQL Developer makes it: DEFAULT_TIMEOUT is set to `timeout` before it, and back
-    /// to 60 after it, each in a call of its own.
+    /// One SYNCHRONIZE or CONTINUE: DEFAULT_TIMEOUT is set to `timeout` seconds for it, and back to 60 after it. It
+    /// returns where the program stopped: line, unit, reason, call stack depth.
     fn dbms(&mut self, call: &str, timeout: u32) -> Result<Got> {
         self.dbg.execute(&format!("BEGIN DBMS_DEBUG.default_timeout := {timeout}; END;"), &[])?;
         let res = self.dbms_call(call);
@@ -429,8 +423,6 @@ impl DebugSession {
                           WHEN DBMS_DEBUG.LibunitType_package_body THEN 'PACKAGE BODY'
                           WHEN DBMS_DEBUG.LibunitType_trigger THEN 'TRIGGER' END;
                :ret := ret;
-               :said := 'DBMS_DEBUG returned ' || ret || ', reason ' || info.Reason || ', breakpoint ' || info.Breakpoint
-                 || ', error ' || info.oer || ', depth ' || info.StackDepth;
                :timeout := CASE WHEN ret = DBMS_DEBUG.error_timeout THEN 1 ELSE 0 END;
                :ended := CASE WHEN info.terminated <> 0 OR info.Reason = DBMS_DEBUG.reason_exit THEN 1 ELSE 0 END;
                :reason := CASE info.Reason WHEN DBMS_DEBUG.reason_breakpoint THEN 'breakpoint'
@@ -441,12 +433,11 @@ impl DebugSession {
              END;");
         let n = || OracleType::Int64;
         let st = self.dbg.execute_named(&sql, &[
-            ("ret", &n()), ("said", &OracleType::Varchar2(300)), ("timeout", &n()), ("ended", &n()), ("reason", &OracleType::Varchar2(100)),
+            ("ret", &n()), ("timeout", &n()), ("ended", &n()), ("reason", &OracleType::Varchar2(100)),
             ("depth", &n()), ("lin", &n()), ("owner", &OracleType::Varchar2(128)), ("name", &OracleType::Varchar2(128)),
             ("kind", &OracleType::Varchar2(30)),
         ])?;
         let int = |k: &str| -> Result<i64> { Ok(st.bind_value::<_, Option<i64>>(k)?.unwrap_or(0)) };
-        self.said = st.bind_value::<_, Option<String>>("said")?.unwrap_or_default();
         if int("timeout")? != 0 { return Ok(Got::Timeout); }
         if int("ended")? != 0 { return Ok(Got::Ended); }
         let ret = int("ret")?;
@@ -467,11 +458,23 @@ impl DebugSession {
         })
     }
 
-    /// Where the program stopped: its unit and the call stack (PRINT_BACKTRACE), the unit's source, the watches.
+    /// Where the program stopped: the call stack (PRINT_BACKTRACE), the unit's source, the watches.
     fn describe(&mut self, line: usize, reason: String, unit: Option<Unit>, watches: &[String]) -> Result<DebugState> {
         let mut state = DebugState { line, reason, unit, ..Default::default() };
-        // The call stack is the current position only: on some databases the program does not answer DBMS_DEBUG's
-        // PRINT_BACKTRACE and PRINT_INSTANTIATIONS once it stops at a breakpoint, and the call cannot be broken off.
+        self.cancel.at(format!("reading the call stack (line {line})"));
+        let st = self.dbg.execute_named(
+            "DECLARE bt DBMS_DEBUG.backtrace_table; i BINARY_INTEGER; s VARCHAR2(32767);
+             BEGIN
+               DBMS_DEBUG.print_backtrace(bt);
+               i := bt.LAST;
+               WHILE i IS NOT NULL LOOP
+                 s := s || NVL(bt(i).Owner || '.' || bt(i).Name, 'test script') || ', line ' || bt(i).Line# || CHR(10);
+                 i := bt.PRIOR(i);
+               END LOOP;
+               :stack := s;
+             END;", &[("stack", &OracleType::Varchar2(32767))])?;
+        let stack: Option<String> = st.bind_value("stack")?;
+        state.stack = stack.unwrap_or_default().lines().filter(|l| !l.is_empty()).map(String::from).collect();
         if state.stack.is_empty() {
             state.stack = vec![match &state.unit { Some(u) => format!("{}.{}, line {line}", u.owner, u.name), None => format!("test script, line {line}") }];
         }
@@ -487,13 +490,13 @@ impl DebugSession {
             self.last_unit = state.unit.clone();
         }
         if !watches.is_empty() {
-            self.cancel.at(format!("reading the watched values (line {line}; {})", self.said));
+            self.cancel.at(format!("reading the watched values (line {line})"));
             state.values = self.values(watches);
         }
         Ok(state)
     }
 
-    /// The USER_SOURCE type of a unit PRINT_BACKTRACE does not name the type of (a type body, say).
+    /// The USER_SOURCE type of a unit whose type DBMS_DEBUG does not name (a type body, say).
     fn unit_kind(&self, owner: &str, name: &str) -> Result<String> {
         Ok(self.dict.query_as::<String>("SELECT type FROM all_source WHERE owner = :o AND name = :n AND line = 1",
             &[&owner, &name])?.next().transpose()?.unwrap_or_else(|| "PROCEDURE".into()))
@@ -521,7 +524,7 @@ impl DebugSession {
     /// Sets or removes a breakpoint.
     pub fn breakpoint(&mut self, bp: &Breakpoint, on: bool) -> Result<()> {
         let what = || format!("{}.{} line {}", bp.unit.owner, bp.unit.name, bp.line);
-        self.cancel.at(format!("{} a breakpoint at {} ({})", if on { "setting" } else { "removing" }, what(), self.said));
+        self.cancel.at(format!("{} a breakpoint at {}", if on { "setting" } else { "removing" }, what()));
         if !on {
             let Some(n) = self.breakpoints.remove(bp) else { return Ok(()) };
             let st = self.dbg.execute_named(
@@ -593,6 +596,15 @@ impl Drop for DebugSession {
     /// Aborts a program still under the debugger and lets its session switch debugging off (see `release`), then
     /// detaches.
     fn drop(&mut self) {
+        // after Stop, the sessions may not answer: they are detached on a thread of their own, so nothing waits
+        if self.cancel.requested() {
+            let (dbg, dict) = (self.dbg.clone(), self.dict.clone());
+            std::thread::spawn(move || {
+                let _ = dbg.execute("BEGIN DBMS_DEBUG.detach_session; END;", &[]);
+                drop(dict);
+            });
+            return;
+        }
         if !self.target_done() { self.release(true); }
         let _ = self.dbg.execute("BEGIN DBMS_DEBUG.detach_session; END;", &[]);
     }

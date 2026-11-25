@@ -209,8 +209,10 @@ choose **Debug…**. Fill in the generated test script, click left of a line num
 | Shift+F8 | Step out |
 
 Watches, the call stack and DBMS_OUTPUT are shown on the right. It needs the DEBUG CONNECT SESSION privilege;
-"Compile with debug information" recompiles the unit with `ALTER ... COMPILE DEBUG` first. The debugger opens two extra
-sessions with your login; changes made by the debugged code are rolled back.
+"Compile with debug information" recompiles the unit with `ALTER ... COMPILE DEBUG` when it has no debug information
+yet. Without breakpoints, Start stops at the first call. **Stop** aborts the program, and also gives up waiting while
+it runs. The debugger opens three extra sessions with your login (the program's, the debugger's and one for reading
+the source); changes made by the debugged code are rolled back.
 
 ## Scheduler jobs
 

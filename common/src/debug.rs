@@ -21,6 +21,9 @@ pub struct DebugStart {
     pub script: String,
     /// Recompile this unit with debug information first.
     pub compile: Option<Unit>,
+    /// The unit being debugged (its source is read before the program starts).
+    #[serde(default)]
+    pub unit: Option<Unit>,
     pub breakpoints: Vec<Breakpoint>,
     pub watches: Vec<String>,
 }

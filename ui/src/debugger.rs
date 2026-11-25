@@ -37,6 +37,10 @@ pub struct DebugTab {
     output: String,
     error: String,
     scroll_to: Option<usize>,
+    /// Counts starts, steps and Stops: an answer for an earlier one (one that came after Stop) is not this one's.
+    pub run: u64,
+    /// The run Stop gave up waiting for: its answer, when it comes, says where it stopped.
+    stopped_run: Option<u64>,
 }
 
 pub enum Action { None, Start(DebugStart), Step(DebugStep), Break(DebugBreak), Values(Vec<String>), Stop }
@@ -46,7 +50,7 @@ impl DebugTab {
         Self {
             unit: None, script: String::new(), generated: String::new(), compile: true, breakpoints: HashSet::new(), watches: vec![],
             new_watch: String::new(), phase: Phase::Loading, state: DebugState::default(), sources: HashMap::new(),
-            shown: None, output: String::new(), error: String::new(), scroll_to: None,
+            shown: None, output: String::new(), error: String::new(), scroll_to: None, run: 0, stopped_run: None,
         }
     }
 
@@ -64,8 +68,16 @@ impl DebugTab {
         }
     }
 
-    /// The program stopped, ended, or the request failed (the backend then ends the session).
-    pub fn stopped(&mut self, r: Result<DebugState, String>) {
+    /// The program stopped, ended, or the request failed (the backend then ends the session). `run` is the run the
+    /// answer is for.
+    pub fn stopped(&mut self, run: u64, r: Result<DebugState, String>) {
+        if run != self.run {
+            // the answer to a run given up with Stop: only its message is shown, if nothing else ran since
+            if self.stopped_run == Some(run) && self.phase == Phase::Ready {
+                if let Err(e) = r { self.error = e; }
+            }
+            return;
+        }
         match r {
             Ok(s) if s.finished => {
                 self.phase = Phase::Ready;
@@ -111,6 +123,7 @@ impl DebugTab {
     pub fn active(&self) -> bool { matches!(self.phase, Phase::Paused | Phase::Running) }
 
     fn step(&mut self, kind: StepKind) -> Action {
+        self.run += 1;
         self.phase = Phase::Running;
         self.error.clear();
         Action::Step(DebugStep { kind, watches: self.watches.clone() })
@@ -147,7 +160,16 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
         // (while it runs, or waits for the program to reach the debugger, Stop gives up waiting)
         let running = d.phase == Phase::Running;
         if ui.add_enabled(paused || running, egui::Button::new(tr("Stop"))).on_hover_text(tr("Abort the program")).clicked() {
-            if paused { step = Some(StepKind::Abort); } else { action = Action::Stop; }
+            if paused { step = Some(StepKind::Abort); } else {
+                // the window shows the debugging ended at once, whether or not the backend's call comes back
+                d.stopped_run = Some(d.run);
+                d.run += 1;
+                d.phase = Phase::Ready;
+                d.state = DebugState::default();
+                d.shown = d.unit.clone();
+                d.error = tr("Debugging stopped").into();
+                action = Action::Stop;
+            }
         }
         ui.separator();
         ui.add_enabled(d.phase == Phase::Ready, egui::Checkbox::new(&mut d.compile, tr("Compile with debug information")))
@@ -155,12 +177,14 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
         if matches!(d.phase, Phase::Running | Phase::Loading) { ui.spinner(); }
     });
     if start {
+        d.run += 1;
         d.phase = Phase::Running;
         d.error.clear();
         d.output.clear();
         action = Action::Start(DebugStart {
             script: d.script.clone(),
             compile: d.compile.then(|| d.unit.clone()).flatten(),
+            unit: d.unit.clone(),
             breakpoints: d.breakpoints.iter().cloned().collect(),
             watches: d.watches.clone(),
         });
