@@ -1571,6 +1571,10 @@ impl eframe::App for App {
                     if fetch.is_some() { fetch_tab = Some(t.id); }
                     if rerun { rerun_tab = Some(t.id); }
                 }
+                // the panel takes its height from its contents: a grid of a few rows (or a message) would shrink it.
+                // Its own rect is kept instead, exactly (allocating the space left would add item spacing, and so
+                // grow the panel a little every frame).
+                ui.expand_to_include_rect(ui.max_rect());
             });
         }
 
