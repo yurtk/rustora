@@ -198,7 +198,9 @@ functions, triggers, types and views (line by line, first 1000 lines). Click a l
 
 ## PL/SQL debugger
 
-The debugger uses DBMS_DEBUG. Right-click a procedure, function, package, trigger or type in the object browser and
+The debugger talks to the database through DBMS_DEBUG, Oracle's built-in PL/SQL debug package: one session runs the
+program, another drives it. It needs nothing installed or opened on the server (no JDWP, no network port to the
+client). Right-click a procedure, function, package, trigger or type in the object browser and
 choose **Debug…**. Fill in the generated test script, click left of a line number to set breakpoints, then:
 
 | Key | Action |
