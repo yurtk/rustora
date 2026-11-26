@@ -1582,7 +1582,7 @@ impl eframe::App for App {
             ui.horizontal_wrapped(|ui| {
                 for (i, t) in self.tabs.iter().enumerate() {
                     let changed = t.sql_changed() || t.job.as_ref().is_some_and(|j| j.edited());
-                    let title = if changed { format!("{} *", t.title) } else { t.title.clone() };
+                    let title = if changed { format!("{} *", shown_title(&t.title)) } else { shown_title(&t.title) };
                     let (r, close_clicked) = tab_label(ui, &title, i == self.active);
                     if close_clicked { close = Some(i); } else if r.clicked() { sel = Some(i); }
                     if r.middle_clicked() { close = Some(i); }
@@ -1794,7 +1794,7 @@ impl eframe::App for App {
             if self.tabs[i].unsaved().is_empty() { self.close_tab(i); } else { self.close_ask = Some(self.tabs[i].id); }
         }
         if let Some(i) = self.close_ask.and_then(|id| self.tabs.iter().position(|t| t.id == id)) {
-            let (title, what) = (self.tabs[i].title.clone(), self.tabs[i].unsaved().join(tr(" and ")));
+            let (title, what) = (shown_title(&self.tabs[i].title), self.tabs[i].unsaved().join(tr(" and ")));
             let mut answer = None::<bool>;
             let m = egui::Modal::new(egui::Id::unique("close_tab")).show(ctx, |ui| {
                 ui.heading(trf!("Close \"{}\"?", title));
@@ -2060,7 +2060,7 @@ fn build_save(e: &EditInfo, rows: &[Vec<Option<String>>], edits: &HashMap<(usize
 fn unsaved_summary(tabs: &[Tab]) -> Vec<String> {
     const MAX: usize = 10;
     let all: Vec<String> = tabs.iter()
-        .filter_map(|t| { let u = t.unsaved(); (!u.is_empty()).then(|| format!("{}: {}", t.title, u.join(", "))) })
+        .filter_map(|t| { let u = t.unsaved(); (!u.is_empty()).then(|| format!("{}: {}", shown_title(&t.title), u.join(", "))) })
         .collect();
     if all.len() <= MAX { return all; }
     let rest = all.len() - MAX;
@@ -2071,6 +2071,19 @@ fn unsaved_summary(tabs: &[Tab]) -> Vec<String> {
 
 /// A tab of the main tab bar: one control, styled like a selectable label, with a small "x" inside its right edge.
 /// Returns its response and whether the click was on the "x" (rather than on the tab itself).
+/// A tab's title in the interface language. Titles are kept in English ("Table: EMP", "Debug: P", "Job: (new)"): the
+/// saved session reads the table's name back from them.
+fn shown_title(title: &str) -> String {
+    match title {
+        "Table: (new)" => tr("Table: (new)").to_string(),
+        "Job: (new)" => tr("Job: (new)").to_string(),
+        _ => if let Some(n) = title.strip_prefix("Table: ") { trf!("Table: {}", n) }
+            else if let Some(n) = title.strip_prefix("Debug: ") { trf!("Debug: {}", n) }
+            else if let Some(n) = title.strip_prefix("Job: ") { trf!("Job: {}", n) }
+            else { title.to_string() },
+    }
+}
+
 fn tab_label(ui: &mut egui::Ui, title: &str, selected: bool) -> (egui::Response, bool) {
     const X: f32 = 8.; // size of the cross
     let pad = ui.spacing().button_padding;
@@ -2211,14 +2224,55 @@ fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut Hash
         // form is taken as it is)
         let reg = regional(ui.ctx());
         if ce.focus { ce.text = reg.edit_text(&ce.text, kind); }
-        let resp = ui.add(egui::TextEdit::singleline(&mut ce.text).text_color(value_color).desired_width(f32::INFINITY).margin(vec2(2., 0.)));
-        if std::mem::take(&mut ce.focus) { resp.request_focus(); }
-        else if resp.lost_focus() {
-            if !ui.input(|i| i.key_pressed(Key::Escape)) {
-                let v = (!ce.text.is_empty()).then(|| reg.parse(&ce.text, kind).unwrap_or_else(|| ce.text.clone()));
-                set_cell(edits, rows, r, c, v);
+        let dated = matches!(kind, ColKind::Date | ColKind::Timestamp);
+        // a date's calendar (the button at the right, or Alt+Down), open while it is kept here
+        let cal_id = egui::Id::unique(("rustora_calendar", r, c));
+        let mut cal = if dated { ui.data(|d| d.get_temp::<Option<crate::calendar::Calendar>>(cal_id)).flatten() } else { None };
+        let (resp, button) = ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            let button = dated.then(|| calendar_button(ui));
+            let resp = ui.add(egui::TextEdit::singleline(&mut ce.text).text_color(value_color).desired_width(f32::INFINITY).margin(vec2(2., 0.)));
+            (resp, button)
+        }).inner;
+        let commit = |ce: &CellEdit, edits: &mut HashMap<(usize, usize), Option<String>>| {
+            let v = (!ce.text.is_empty()).then(|| reg.parse(&ce.text, kind).unwrap_or_else(|| ce.text.clone()));
+            set_cell(edits, rows, r, c, v);
+        };
+        let current = |ce: &CellEdit| reg.parse(&ce.text, kind).unwrap_or_else(|| ce.text.clone());
+        let alt_down = dated && resp.has_focus() && ui.input_mut(|i| i.consume_key(Modifiers::ALT, Key::ArrowDown));
+        if button.as_ref().is_some_and(|b| b.clicked()) || alt_down {
+            cal = match cal { Some(_) => None, None => Some(crate::calendar::Calendar::new(Some(&current(ce)))) };
+        }
+        let on_button = button.as_ref().is_some_and(|b| b.hovered());
+        let mut done = false;
+        if let Some(calendar) = cal.as_mut() {
+            let sunday_first = reg.date.trim_start().get(..2).is_some_and(|p| p.eq_ignore_ascii_case("MM"));
+            let shown = egui::Area::new(cal_id).order(egui::Order::Foreground).fixed_pos(resp.rect.left_bottom() + vec2(0., 2.))
+                .constrain(true).show(ui.ctx(), |ui| egui::Frame::popup(ui.style()).show(ui, |ui| calendar.show(ui, sunday_first)).inner);
+            let (close_key, pressed, pointer) = ui.input(|i| (i.key_pressed(Key::Escape), i.pointer.any_pressed(), i.pointer.interact_pos()));
+            if let Some(v) = shown.inner {
+                ce.text = reg.edit_text(&v, kind);
+                cal = None;
+            } else if close_key {
+                cal = None;
+            } else if pressed && pointer.is_some_and(|p| !shown.response.rect.contains(p) && !resp.rect.contains(p) && !on_button) {
+                // a click elsewhere ends the edit, as it does without the calendar
+                commit(ce, edits);
+                done = true;
             }
+        }
+        if dated {
+            let keep = if done { None } else { cal.clone() };
+            ui.data_mut(|d| d.insert_temp(cal_id, keep));
+        }
+        if std::mem::take(&mut ce.focus) { resp.request_focus(); }
+        else if done {
             *cell = None;
+        } else if resp.lost_focus() && cal.is_none() && !on_button {
+            if !ui.input(|i| i.key_pressed(Key::Escape)) { commit(ce, edits); }
+            *cell = None;
+        } else if cal.is_none() && !resp.has_focus() {
+            // back from the calendar: on typing
+            resp.request_focus();
         }
         return true;
     }
@@ -2243,6 +2297,20 @@ fn view_blob(ctx: &egui::Context, r: usize, c: usize) {
 }
 
 /// A BLOB cell (its size in bytes) as the grid shows it.
+/// The small button of a date cell's editor that opens its calendar: a drawn calendar page.
+fn calendar_button(ui: &mut egui::Ui) -> egui::Response {
+    let resp = ui.add(egui::Button::new("").min_size(vec2(18., 16.))).on_hover_text(tr("Pick a date (Alt+Down)"));
+    let color = if resp.hovered() { ui.visuals().strong_text_color() } else { ui.visuals().text_color() };
+    let page = egui::Rect::from_center_size(resp.rect.center(), vec2(10., 9.));
+    let p = ui.painter();
+    p.rect_stroke(page, 1., egui::Stroke::new(1., color), egui::StrokeKind::Inside);
+    p.rect_filled(egui::Rect::from_min_max(page.min, egui::pos2(page.max.x, page.min.y + 3.)), 1., color);
+    for (x, y) in [(3., 5.5), (5., 5.5), (7., 5.5), (3., 7.5), (5., 7.5)] {
+        p.rect_filled(egui::Rect::from_center_size(page.min + vec2(x, y), vec2(1.2, 1.2)), 0., color);
+    }
+    resp
+}
+
 fn blob_label(size: &str) -> String {
     size.parse().map_or_else(|_| "BLOB".to_string(), |n| format!("BLOB · {}", crate::blob_view::size_text(n)))
 }
@@ -2482,7 +2550,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                             *cell = None;
                             *sel = None;
                         }
-                        if ui.add_enabled(n > 0 && !*saving, egui::Button::new(format!("Save ({n})"))).on_hover_text(tr("Write the changes to the table")).clicked() {
+                        if ui.add_enabled(n > 0 && !*saving, egui::Button::new(trf!("Save ({})", n))).on_hover_text(tr("Write the changes to the table")).clicked() {
                             save = true;
                         }
                         ui.separator();

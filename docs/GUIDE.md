@@ -168,6 +168,8 @@ copied), so it is editable even without a key; tables that have no ROWID, such a
 - **Add row** and **Delete rows** (the rows of the selected cells) are pending, like cell edits.
 - Numbers and dates are typed in the [regional formats](#settings) (`20.11.2026 14:05:09`, `1 234,5`); the seconds or
   the whole time can be left out (midnight). The database's own form (`2026-11-20 14:05:09`, `1234.5`) works too.
+- A DATE or TIMESTAMP cell being edited has a calendar button at its right (or press Alt+Down): set the time, then
+  click a day, or **Today**. Esc closes the calendar.
 - **Save** writes everything back in one transaction and reruns the query; **Revert** discards the changes.
 
 ## Transactions

@@ -433,6 +433,26 @@ msgid "and {} more"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Table: (new)"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Job: (new)"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Table: {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Debug: {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Job: {}"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Copy value"
 msgstr ""
 
@@ -446,6 +466,10 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Copy selection as CSV"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Pick a date (Alt+Down)"
 msgstr ""
 
 #: ui/src/app.rs
@@ -560,6 +584,10 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Discard all changes"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Save ({})"
 msgstr ""
 
 #: ui/src/app.rs
@@ -743,7 +771,7 @@ msgstr ""
 msgid "YYYY year, YY two-digit year, MM month, DD day"
 msgstr ""
 
-#: ui/src/settings.rs
+#: ui/src/settings.rs ui/src/calendar.rs
 msgid "Time"
 msgstr ""
 
@@ -1226,6 +1254,10 @@ msgid "Abort the program"
 msgstr ""
 
 #: ui/src/debugger.rs
+msgid "Debugging stopped"
+msgstr ""
+
+#: ui/src/debugger.rs
 msgid "Compile with debug information"
 msgstr ""
 
@@ -1473,6 +1505,14 @@ msgstr ""
 
 #: ui/src/outline_panel.rs
 msgid "No procedures or functions"
+msgstr ""
+
+#: ui/src/calendar.rs
+msgid "Today"
+msgstr ""
+
+#: ui/src/calendar.rs
+msgid "Click a day to use it with this time"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
@@ -1953,13 +1993,109 @@ msgid "Save the new row first"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
-msgid "Debugging stopped"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
 msgid "Debugging stopped while {}"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "The program ended without stopping in the debugger (see Output)."
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "January"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "February"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "March"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "April"
+msgstr ""
+
+#. calendar: the month
+#. shown from a list of options or a message made elsewhere
+msgid "May"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "June"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "July"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "August"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "September"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "October"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "November"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "December"
+msgstr ""
+
+#. calendar: Monday, as short as the column of a day allows (two letters)
+#. shown from a list of options or a message made elsewhere
+msgid "Mo"
+msgstr ""
+
+#. calendar: Tuesday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Tu"
+msgstr ""
+
+#. calendar: Wednesday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "We"
+msgstr ""
+
+#. calendar: Thursday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Th"
+msgstr ""
+
+#. calendar: Friday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Fr"
+msgstr ""
+
+#. calendar: Saturday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Sa"
+msgstr ""
+
+#. calendar: Sunday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Su"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Previous year"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Previous month"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Next month"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Next year"
 msgstr ""

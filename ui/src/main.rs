@@ -3,6 +3,7 @@
 
 mod about;
 mod blob_view;
+mod calendar;
 mod app;
 mod clipboard;
 mod complete;

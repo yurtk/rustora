@@ -253,7 +253,7 @@ mod tests {
             ("table_view.rs", include_str!("table_view.rs")), ("debugger.rs", include_str!("debugger.rs")),
             ("about.rs", include_str!("about.rs")), ("blob_view.rs", include_str!("blob_view.rs")), ("source_search.rs", include_str!("source_search.rs")),
             ("files.rs", include_str!("files.rs")), ("outline_panel.rs", include_str!("outline_panel.rs")),
-            ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")),
+            ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")), ("calendar.rs", include_str!("calendar.rs")),
         ];
         let mut v = vec![];
         for (file, src) in sources {
@@ -325,6 +325,8 @@ mod tests {
         "Turkish", "Baltic", "Western European", "South-Eastern European", "Ukrainian", "Cyrillic (DOS)",
         "Western European (Mac)", "Written to the table, not committed", "Written to the table", "Not a column of the table", "Save the new row first",
         "Debugging stopped", "Debugging stopped while {}", "The program ended without stopping in the debugger (see Output).",
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
+        "December", "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su", "Previous year", "Previous month", "Next month", "Next year",
     ];
 
     fn holes(s: &str) -> usize { fill(s, &[&'\u{1}' as &dyn std::fmt::Display; 9]).matches('\u{1}').count() }
@@ -344,6 +346,11 @@ mod tests {
     /// Notes for translators on short texts whose meaning the words alone do not show (`#.` in the PO files).
     const NOTES: &[(&str, &str)] = &[
         ("Drop", "button: deletes a scheduler job (DBMS_SCHEDULER.DROP_JOB)"),
+        ("Mo", "calendar: Monday, as short as the column of a day allows (two letters)"),
+        ("Tu", "calendar: Tuesday, two letters"), ("We", "calendar: Wednesday, two letters"),
+        ("Th", "calendar: Thursday, two letters"), ("Fr", "calendar: Friday, two letters"),
+        ("Sa", "calendar: Saturday, two letters"), ("Su", "calendar: Sunday, two letters"),
+        ("May", "calendar: the month"),
         ("Drop…", "button: deletes a scheduler job, after asking"),
         ("Run", "debugger button: run to the next breakpoint"),
         ("Run now", "button: start a scheduler job at once"),

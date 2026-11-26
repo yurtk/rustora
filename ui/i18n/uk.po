@@ -433,6 +433,26 @@ msgid "and {} more"
 msgstr "і ще {}"
 
 #: ui/src/app.rs
+msgid "Table: (new)"
+msgstr "Таблиця: (нова)"
+
+#: ui/src/app.rs
+msgid "Job: (new)"
+msgstr "Завдання: (нове)"
+
+#: ui/src/app.rs
+msgid "Table: {}"
+msgstr "Таблиця: {}"
+
+#: ui/src/app.rs
+msgid "Debug: {}"
+msgstr "Налагодження: {}"
+
+#: ui/src/app.rs
+msgid "Job: {}"
+msgstr "Завдання: {}"
+
+#: ui/src/app.rs
 msgid "Copy value"
 msgstr "Копіювати значення"
 
@@ -447,6 +467,10 @@ msgstr "Копіювати з назвами стовпців"
 #: ui/src/app.rs
 msgid "Copy selection as CSV"
 msgstr "Копіювати виділене як CSV"
+
+#: ui/src/app.rs
+msgid "Pick a date (Alt+Down)"
+msgstr "Вибрати дату (Alt+Down)"
 
 #: ui/src/app.rs
 msgid "View BLOB…"
@@ -561,6 +585,10 @@ msgstr "Показувати по одному рядку, як список с�
 #: ui/src/app.rs
 msgid "Discard all changes"
 msgstr "Відкинути всі зміни"
+
+#: ui/src/app.rs
+msgid "Save ({})"
+msgstr "Зберегти ({})"
 
 #: ui/src/app.rs
 msgid "Write the changes to the table"
@@ -743,7 +771,7 @@ msgstr "Дата"
 msgid "YYYY year, YY two-digit year, MM month, DD day"
 msgstr "YYYY рік, YY дві цифри року, MM місяць, DD день"
 
-#: ui/src/settings.rs
+#: ui/src/settings.rs ui/src/calendar.rs
 msgid "Time"
 msgstr "Час"
 
@@ -1226,6 +1254,10 @@ msgid "Abort the program"
 msgstr "Перервати програму"
 
 #: ui/src/debugger.rs
+msgid "Debugging stopped"
+msgstr "Налагодження зупинено"
+
+#: ui/src/debugger.rs
 msgid "Compile with debug information"
 msgstr "Компілювати з налагоджувальною інформацією"
 
@@ -1474,6 +1506,14 @@ msgstr "Перейти до оголошення (Ctrl+Shift+B)"
 #: ui/src/outline_panel.rs
 msgid "No procedures or functions"
 msgstr "Немає процедур чи функцій"
+
+#: ui/src/calendar.rs
+msgid "Today"
+msgstr "Сьогодні"
+
+#: ui/src/calendar.rs
+msgid "Click a day to use it with this time"
+msgstr "Клацніть день, щоб узяти його з цим часом"
 
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
@@ -1953,13 +1993,109 @@ msgid "Save the new row first"
 msgstr "Спершу збережіть новий рядок"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Debugging stopped"
-msgstr "Налагодження зупинено"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Debugging stopped while {}"
 msgstr "Налагодження зупинено під час кроку: {}"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The program ended without stopping in the debugger (see Output)."
 msgstr "Програма завершилася, не зупинившись у налагоджувачі (див. Вивід)."
+
+#. shown from a list of options or a message made elsewhere
+msgid "January"
+msgstr "Січень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "February"
+msgstr "Лютий"
+
+#. shown from a list of options or a message made elsewhere
+msgid "March"
+msgstr "Березень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "April"
+msgstr "Квітень"
+
+#. calendar: the month
+#. shown from a list of options or a message made elsewhere
+msgid "May"
+msgstr "Травень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "June"
+msgstr "Червень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "July"
+msgstr "Липень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "August"
+msgstr "Серпень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "September"
+msgstr "Вересень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "October"
+msgstr "Жовтень"
+
+#. shown from a list of options or a message made elsewhere
+msgid "November"
+msgstr "Листопад"
+
+#. shown from a list of options or a message made elsewhere
+msgid "December"
+msgstr "Грудень"
+
+#. calendar: Monday, as short as the column of a day allows (two letters)
+#. shown from a list of options or a message made elsewhere
+msgid "Mo"
+msgstr "Пн"
+
+#. calendar: Tuesday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Tu"
+msgstr "Вт"
+
+#. calendar: Wednesday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "We"
+msgstr "Ср"
+
+#. calendar: Thursday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Th"
+msgstr "Чт"
+
+#. calendar: Friday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Fr"
+msgstr "Пт"
+
+#. calendar: Saturday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Sa"
+msgstr "Сб"
+
+#. calendar: Sunday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Su"
+msgstr "Нд"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Previous year"
+msgstr "Попередній рік"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Previous month"
+msgstr "Попередній місяць"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Next month"
+msgstr "Наступний місяць"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Next year"
+msgstr "Наступний рік"

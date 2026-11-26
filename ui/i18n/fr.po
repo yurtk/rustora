@@ -433,6 +433,26 @@ msgid "and {} more"
 msgstr "et {} de plus"
 
 #: ui/src/app.rs
+msgid "Table: (new)"
+msgstr "Table : (nouvelle)"
+
+#: ui/src/app.rs
+msgid "Job: (new)"
+msgstr "Tâche : (nouvelle)"
+
+#: ui/src/app.rs
+msgid "Table: {}"
+msgstr "Table : {}"
+
+#: ui/src/app.rs
+msgid "Debug: {}"
+msgstr "Débogage : {}"
+
+#: ui/src/app.rs
+msgid "Job: {}"
+msgstr "Tâche : {}"
+
+#: ui/src/app.rs
 msgid "Copy value"
 msgstr "Copier la valeur"
 
@@ -447,6 +467,10 @@ msgstr "Copier avec les noms de colonnes"
 #: ui/src/app.rs
 msgid "Copy selection as CSV"
 msgstr "Copier la sélection en CSV"
+
+#: ui/src/app.rs
+msgid "Pick a date (Alt+Down)"
+msgstr "Choisir une date (Alt+Bas)"
 
 #: ui/src/app.rs
 msgid "View BLOB…"
@@ -561,6 +585,10 @@ msgstr "Afficher une ligne à la fois, comme liste de colonnes et de valeurs (Ta
 #: ui/src/app.rs
 msgid "Discard all changes"
 msgstr "Abandonner toutes les modifications"
+
+#: ui/src/app.rs
+msgid "Save ({})"
+msgstr "Enregistrer ({})"
 
 #: ui/src/app.rs
 msgid "Write the changes to the table"
@@ -743,7 +771,7 @@ msgstr "Date"
 msgid "YYYY year, YY two-digit year, MM month, DD day"
 msgstr "YYYY année, YY année sur deux chiffres, MM mois, DD jour"
 
-#: ui/src/settings.rs
+#: ui/src/settings.rs ui/src/calendar.rs
 msgid "Time"
 msgstr "Heure"
 
@@ -1226,6 +1254,10 @@ msgid "Abort the program"
 msgstr "Interrompre le programme"
 
 #: ui/src/debugger.rs
+msgid "Debugging stopped"
+msgstr "Débogage arrêté"
+
+#: ui/src/debugger.rs
 msgid "Compile with debug information"
 msgstr "Compiler avec les informations de débogage"
 
@@ -1474,6 +1506,14 @@ msgstr "Aller à la déclaration (Ctrl+Maj+B)"
 #: ui/src/outline_panel.rs
 msgid "No procedures or functions"
 msgstr "Aucune procédure ni fonction"
+
+#: ui/src/calendar.rs
+msgid "Today"
+msgstr "Aujourd’hui"
+
+#: ui/src/calendar.rs
+msgid "Click a day to use it with this time"
+msgstr "Cliquez sur un jour pour le prendre avec cette heure"
 
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
@@ -1953,13 +1993,109 @@ msgid "Save the new row first"
 msgstr "Enregistrez d'abord la nouvelle ligne"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Debugging stopped"
-msgstr "Débogage arrêté"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Debugging stopped while {}"
 msgstr "Débogage arrêté pendant : {}"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The program ended without stopping in the debugger (see Output)."
 msgstr "Le programme s'est terminé sans s'arrêter dans le débogueur (voir Sortie)."
+
+#. shown from a list of options or a message made elsewhere
+msgid "January"
+msgstr "Janvier"
+
+#. shown from a list of options or a message made elsewhere
+msgid "February"
+msgstr "Février"
+
+#. shown from a list of options or a message made elsewhere
+msgid "March"
+msgstr "Mars"
+
+#. shown from a list of options or a message made elsewhere
+msgid "April"
+msgstr "Avril"
+
+#. calendar: the month
+#. shown from a list of options or a message made elsewhere
+msgid "May"
+msgstr "Mai"
+
+#. shown from a list of options or a message made elsewhere
+msgid "June"
+msgstr "Juin"
+
+#. shown from a list of options or a message made elsewhere
+msgid "July"
+msgstr "Juillet"
+
+#. shown from a list of options or a message made elsewhere
+msgid "August"
+msgstr "Août"
+
+#. shown from a list of options or a message made elsewhere
+msgid "September"
+msgstr "Septembre"
+
+#. shown from a list of options or a message made elsewhere
+msgid "October"
+msgstr "Octobre"
+
+#. shown from a list of options or a message made elsewhere
+msgid "November"
+msgstr "Novembre"
+
+#. shown from a list of options or a message made elsewhere
+msgid "December"
+msgstr "Décembre"
+
+#. calendar: Monday, as short as the column of a day allows (two letters)
+#. shown from a list of options or a message made elsewhere
+msgid "Mo"
+msgstr "Lu"
+
+#. calendar: Tuesday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Tu"
+msgstr "Ma"
+
+#. calendar: Wednesday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "We"
+msgstr "Me"
+
+#. calendar: Thursday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Th"
+msgstr "Je"
+
+#. calendar: Friday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Fr"
+msgstr "Ve"
+
+#. calendar: Saturday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Sa"
+msgstr "Sa"
+
+#. calendar: Sunday, two letters
+#. shown from a list of options or a message made elsewhere
+msgid "Su"
+msgstr "Di"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Previous year"
+msgstr "Année précédente"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Previous month"
+msgstr "Mois précédent"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Next month"
+msgstr "Mois suivant"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Next year"
+msgstr "Année suivante"
