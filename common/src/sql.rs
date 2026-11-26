@@ -109,6 +109,18 @@ pub fn creates_view(sql: &str) -> bool { view_head(sql.trim()).is_some() }
 /// The line breaks keep a line comment at the end of the query from swallowing the rest.
 pub fn with_filter(sql: &str, filter: &str) -> String { shaped(sql, filter, "") }
 
+/// A statement without the comments (and spaces) before and after it: `-- all rows` on the line above a query, or after
+/// its `;`. Its first word then tells what it is, and its last character whether it ends with `;` or `/`.
+pub fn without_edge_comments(sql: &str) -> &str {
+    let toks = lex(sql);
+    let mut code = toks.iter().filter(|t| t.k != K::Comment);
+    match (code.next(), code.next_back()) {
+        (Some(a), Some(b)) => &sql[a.s..b.e],
+        (Some(a), None) => &sql[a.s..a.e],
+        _ => "",
+    }
+}
+
 /// A query wrapped to filter its rows with a WHERE condition and / or sort them (`order`: an ORDER BY list, such as
 /// `3 DESC`); either can be empty.
 pub fn shaped(sql: &str, filter: &str, order: &str) -> String {
@@ -251,6 +263,17 @@ pub fn single_table(sql: &str) -> Option<SingleTable> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn edge_comments() {
+        use super::without_edge_comments as w;
+        assert_eq!(w("-- all rows\nselect * from t"), "select * from t");
+        assert_eq!(w("/* a */ -- b\n  select 1 from dual; -- c\n"), "select 1 from dual;");
+        assert_eq!(w("select '--' x from dual /* y */"), "select '--' x from dual");
+        assert_eq!(w("begin\n  null; -- inside\nend;\n/\n-- after"), "begin\n  null; -- inside\nend;\n/");
+        assert_eq!(w("-- only a comment"), "");
+        assert_eq!(w("  "), "");
+    }
+
     #[test]
     fn typed_literals() {
         use crate::regional::ColKind;

@@ -654,7 +654,9 @@ pub fn run_out(c: &Connection, sql: &str, page: usize, autocommit: bool, filter:
 /// Runs a statement. A query returns its first `page` rows, and its cursor when it has more. Other statements are
 /// committed in auto-commit mode. A query's rows can be filtered and sorted (`filter`, `order`).
 pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str) -> Result<(RunResp, Option<Cursor>)> {
-    let t = sql.trim().trim_end_matches('/').trim();
+    // (comments before or after the statement would hide its first word, and its closing `;` or `/`)
+    let t = common::sql::without_edge_comments(sql).trim_end_matches('/').trim();
+    if t.is_empty() { anyhow::bail!("nothing to run: the text is only comments"); }
     let l = t.to_lowercase();
     if l.starts_with("select") || l.starts_with("with") {
         // `filter` and `order` wrap the query; its rows still come from the same table, so editing is decided on the original
