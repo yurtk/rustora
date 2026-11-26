@@ -2207,11 +2207,15 @@ fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut Hash
     rows: &[Vec<Option<String>>], (r, c): (usize, usize), kind: ColKind, new_row: bool, deleted: bool,
     (value_color, changed): (Color32, Color32)) -> bool {
     if let Some(ce) = cell.as_mut().filter(|ce| (ce.row, ce.col) == (r, c)) {
+        // numbers and dates are edited in the regional format, and stored again in the grid's own form (text in that
+        // form is taken as it is)
+        let reg = regional(ui.ctx());
+        if ce.focus { ce.text = reg.edit_text(&ce.text, kind); }
         let resp = ui.add(egui::TextEdit::singleline(&mut ce.text).text_color(value_color).desired_width(f32::INFINITY).margin(vec2(2., 0.)));
         if std::mem::take(&mut ce.focus) { resp.request_focus(); }
         else if resp.lost_focus() {
             if !ui.input(|i| i.key_pressed(Key::Escape)) {
-                let v = (!ce.text.is_empty()).then(|| ce.text.clone());
+                let v = (!ce.text.is_empty()).then(|| reg.parse(&ce.text, kind).unwrap_or_else(|| ce.text.clone()));
                 set_cell(edits, rows, r, c, v);
             }
             *cell = None;

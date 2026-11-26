@@ -1,7 +1,7 @@
 //! Regional formats for showing values in the data grid: date and time patterns and the decimal and digit-group
 //! separators. Values come from the database in one fixed form (dates as `YYYY-MM-DD HH:MI:SS`, numbers with a `.`);
-//! they are kept, edited, saved and copied as CSV in that form, and only shown (and copied as tab-separated text, for
-//! spreadsheets) in the chosen format.
+//! they are kept, saved and copied as CSV in that form, and shown (and copied as tab-separated text, for
+//! spreadsheets) and edited in the chosen format.
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -166,6 +166,150 @@ impl Regional {
     }
 }
 
+impl Regional {
+    /// A value typed in the regional format, in the grid's own form (`20.11.2026 14:05` → `2026-11-20 14:05:00`,
+    /// `1 234,5` → `1234.5`); None when it is not in that format (it is then taken as typed: the database's form
+    /// works too).
+    pub fn parse(&self, text: &str, kind: ColKind) -> Option<String> {
+        let t = text.trim();
+        match kind {
+            ColKind::Number => self.parse_number(t),
+            ColKind::Date | ColKind::Timestamp => self.parse_datetime(t, kind),
+            ColKind::Other | ColKind::Blob | ColKind::Clob => None,
+        }
+    }
+
+    /// The text a value is edited as: as shown, when it reads back as the same value; else as stored.
+    pub fn edit_text(&self, raw: &str, kind: ColKind) -> String {
+        let shown = self.show(raw, kind);
+        if shown != raw && self.parse(&shown, kind).as_deref() == Some(raw) { shown.into_owned() } else { raw.to_string() }
+    }
+
+    fn parse_number(&self, t: &str) -> Option<String> {
+        if self.decimal == "." && self.group.is_empty() { return None; }
+        let mut s = t.to_string();
+        // a space group separator may come typed as any space
+        if !self.group.is_empty() {
+            s = s.replace(&self.group, "");
+            if self.group.trim().is_empty() { s.retain(|ch| !ch.is_whitespace()); }
+        }
+        if self.decimal != "." { s = s.replace(&self.decimal, "."); }
+        let digits = s.strip_prefix(['-', '+']).unwrap_or(&s);
+        let (int, frac) = match digits.split_once('.') { Some((i, f)) => (i, f), None => (digits, "") };
+        let plain = |p: &str| p.bytes().all(|b| b.is_ascii_digit());
+        (!int.is_empty() || !frac.is_empty()).then_some(())?;
+        (plain(int) && plain(frac)).then(|| s.strip_prefix('+').unwrap_or(&s).to_string())
+    }
+
+    fn parse_datetime(&self, t: &str, kind: ColKind) -> Option<String> {
+        let mut v = Fields::default();
+        let rest = fields(&self.date, t, &mut v, &self.decimal)?;
+        let rest = rest.trim_start();
+        let rest = if rest.is_empty() || self.time.is_empty() || v.matched_time {
+            rest
+        } else {
+            // the seconds may be left out, and the whole time (midnight); what follows is then a time zone, or nothing
+            let short = self.time.replace(":SS", "").replace(":ss", "");
+            match fields(&self.time, rest, &mut v, &self.decimal).or_else(|| fields(&short, rest, &mut v, &self.decimal)) {
+                Some(r) => r,
+                None => { v.hour = None; v.minute = None; v.second = None; v.pm = None; rest }
+            }
+        };
+        let tz = rest.trim();
+        // a time zone only after a TIMESTAMP: an offset (+02:00) or a region (Europe/Kyiv, UTC)
+        let zone = tz.starts_with(['+', '-']) || tz.chars().all(|c| c.is_ascii_alphabetic() || "/_".contains(c));
+        if !tz.is_empty() && !(kind == ColKind::Timestamp && zone) { return None; }
+        let (y, mo, d) = (v.year?, v.month?, v.day?);
+        let mut h = v.hour.unwrap_or(0);
+        if let Some(pm) = v.pm {
+            if !(1..=12).contains(&h) { return None; }
+            h = h % 12 + if pm { 12 } else { 0 };
+        }
+        let (mi, s) = (v.minute.unwrap_or(0), v.second.unwrap_or(0));
+        if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || s > 59 { return None; }
+        let mut out = format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}");
+        if let Some(f) = v.fraction.clone().filter(|_| kind == ColKind::Timestamp) { out.push('.'); out.push_str(&f); }
+        else if v.fraction.is_some() { return None; } // a DATE has no fractional seconds
+        if !tz.is_empty() { out.push(' '); out.push_str(tz); }
+        Some(out)
+    }
+}
+
+/// The parts of a date and time read from text.
+#[derive(Default)]
+struct Fields {
+    year: Option<u32>,
+    month: Option<u32>,
+    day: Option<u32>,
+    hour: Option<u32>,
+    minute: Option<u32>,
+    second: Option<u32>,
+    fraction: Option<String>,
+    /// Some(true) for PM, when the pattern has AM / PM.
+    pm: Option<bool>,
+    /// The date pattern had time fields too.
+    matched_time: bool,
+}
+
+/// Reads `text` by a pattern (its tokens as in `pattern`; other characters must be there as they are, a space
+/// matching any run of spaces); returns the text after it.
+fn fields<'t>(p: &str, text: &'t str, v: &mut Fields, decimal: &str) -> Option<&'t str> {
+    const TOKENS: [&str; 11] = ["YYYY", "HH24", "HH12", "YY", "MM", "DD", "HH", "MI", "SS", "AM", "PM"];
+    let mut rest = text;
+    let mut p = p;
+    // up to `max` digits
+    let num = |rest: &mut &'t str, max: usize| -> Option<u32> {
+        let n = rest.bytes().take(max).take_while(u8::is_ascii_digit).count();
+        if n == 0 { return None; }
+        let (d, r) = rest.split_at(n);
+        *rest = r;
+        d.parse().ok()
+    };
+    'outer: while !p.is_empty() {
+        for tok in TOKENS {
+            if p.len() >= tok.len() && p[..tok.len()].eq_ignore_ascii_case(tok) {
+                p = &p[tok.len()..];
+                match tok {
+                    "YYYY" => v.year = Some(num(&mut rest, 4)?),
+                    "YY" => v.year = Some(num(&mut rest, 2).map(|y| if y < 50 { 2000 + y } else { 1900 + y })?),
+                    "MM" => v.month = Some(num(&mut rest, 2)?),
+                    "DD" => v.day = Some(num(&mut rest, 2)?),
+                    "HH24" | "HH" | "HH12" => {
+                        v.hour = Some(num(&mut rest, 2)?);
+                        v.matched_time = true;
+                    }
+                    "MI" => v.minute = Some(num(&mut rest, 2)?),
+                    "SS" => {
+                        v.second = Some(num(&mut rest, 2)?);
+                        // fractional seconds right after the seconds
+                        if let Some(r) = rest.strip_prefix(decimal).or_else(|| rest.strip_prefix('.')) {
+                            let n = r.bytes().take_while(u8::is_ascii_digit).count();
+                            if n > 0 { v.fraction = Some(r[..n].to_string()); rest = &r[n..]; }
+                        }
+                    }
+                    _ => {
+                        // AM / PM
+                        let up = rest.get(..2).map(str::to_ascii_uppercase);
+                        v.pm = Some(match up.as_deref() { Some("AM") => false, Some("PM") => true, _ => return None });
+                        rest = &rest[2..];
+                    }
+                }
+                continue 'outer;
+            }
+        }
+        let ch = p.chars().next().unwrap();
+        p = &p[ch.len_utf8()..];
+        if ch.is_whitespace() {
+            let trimmed = rest.trim_start();
+            if trimmed.len() == rest.len() { return None; }
+            rest = trimmed;
+        } else {
+            rest = rest.strip_prefix(ch)?;
+        }
+    }
+    Some(rest)
+}
+
 /// A pattern with its tokens (longest first) replaced; other characters are kept.
 fn pattern(p: &str, value: impl Fn(&str) -> Option<String>) -> String {
     const TOKENS: [&str; 11] = ["YYYY", "HH24", "HH12", "YY", "MM", "DD", "HH", "MI", "SS", "AM", "PM"];
@@ -305,5 +449,42 @@ mod tests {
         let custom = Regional { preset: Preset::Custom, date: "YY/MM/DD".into(), time: "HH24.MI".into(), ..iso };
         assert_eq!(custom.show("2026-01-02 03:04:05", ColKind::Date), "26/01/02 03.04");
         assert_eq!(custom.show("-4712-01-01 00:00:00", ColKind::Date), "-4712-01-01 00:00:00");
+    }
+
+    #[test]
+    fn typed_values() {
+        let ua = Regional { group: " ".into(), ..Regional::preset(Preset::DayMonthYearDot, None) };
+        let p = |r: &Regional, t: &str, k| r.parse(t, k);
+        assert_eq!(p(&ua, "20.11.2026 14:05:09", ColKind::Date).as_deref(), Some("2026-11-20 14:05:09"));
+        assert_eq!(p(&ua, "20.11.2026", ColKind::Date).as_deref(), Some("2026-11-20 00:00:00"));
+        assert_eq!(p(&ua, "1.2.2026 9:05", ColKind::Date).as_deref(), Some("2026-02-01 09:05:00"));
+        assert_eq!(p(&ua, "1.2.2026 9:05:00", ColKind::Date).as_deref(), Some("2026-02-01 09:05:00"));
+        assert_eq!(p(&ua, "20.11.2026 14:05:09,25", ColKind::Timestamp).as_deref(), Some("2026-11-20 14:05:09.25"));
+        assert_eq!(p(&ua, "20.11.2026 14:05:09,5 +02:00", ColKind::Timestamp).as_deref(), Some("2026-11-20 14:05:09.5 +02:00"));
+        assert_eq!(p(&ua, "2026-11-20 14:05:09", ColKind::Date), None); // as stored: taken as typed
+        assert_eq!(p(&ua, "32.11.2026", ColKind::Date), None);
+        assert_eq!(p(&ua, "20.11.2026 x", ColKind::Date), None);
+        assert_eq!(p(&ua, "1 234 567,25", ColKind::Number).as_deref(), Some("1234567.25"));
+        assert_eq!(p(&ua, "-0,5", ColKind::Number).as_deref(), Some("-0.5"));
+        assert_eq!(p(&ua, ",5", ColKind::Number).as_deref(), Some(".5"));
+        assert_eq!(p(&ua, "1,2,3", ColKind::Number), None);
+        assert_eq!(p(&ua, "abc", ColKind::Number), None);
+        let us = Regional { group: ",".into(), ..Regional::preset(Preset::MonthDayYear, None) };
+        assert_eq!(p(&us, "11/20/2026 2:05:09 PM", ColKind::Date).as_deref(), Some("2026-11-20 14:05:09"));
+        assert_eq!(p(&us, "11/20/2026 12:00:00 am", ColKind::Date).as_deref(), Some("2026-11-20 00:00:00"));
+        assert_eq!(p(&us, "1,234.5", ColKind::Number).as_deref(), Some("1234.5"));
+        assert_eq!(p(&us, "11/20/2026 2:05 PM", ColKind::Date).as_deref(), Some("2026-11-20 14:05:00"));
+        let iso = Regional::preset(Preset::Iso, None);
+        assert_eq!(p(&iso, "12.5", ColKind::Number), None); // the database's form already
+        assert_eq!(p(&iso, "2026-11-20", ColKind::Date).as_deref(), Some("2026-11-20 00:00:00"));
+        // edited as shown when that reads back the same
+        assert_eq!(ua.edit_text("2026-11-20 14:05:09", ColKind::Date), "20.11.2026 14:05:09");
+        assert_eq!(ua.edit_text("1234567.25", ColKind::Number), "1 234 567,25");
+        assert_eq!(ua.edit_text("1.5E+20", ColKind::Number), "1.5E+20");
+        let yy = Regional { preset: Preset::Custom, date: "DD.MM.YY".into(), ..ua.clone() };
+        assert_eq!(yy.edit_text("1949-01-02 00:00:00", ColKind::Date), "1949-01-02 00:00:00"); // YY: 49 reads as 2049
+        assert_eq!(yy.edit_text("1999-01-02 00:00:00", ColKind::Date), "02.01.99 00:00:00");
+        let hide = Regional { hide_midnight: true, ..ua };
+        assert_eq!(hide.edit_text("2026-11-20 00:00:00", ColKind::Date), "20.11.2026");
     }
 }

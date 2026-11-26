@@ -166,6 +166,8 @@ copied), so it is editable even without a key; tables that have no ROWID, such a
 
 - Double-click a cell (or right-click: Edit, Set NULL, Revert); changed values are shown in another color.
 - **Add row** and **Delete rows** (the rows of the selected cells) are pending, like cell edits.
+- Numbers and dates are typed in the [regional formats](#settings) (`20.11.2026 14:05:09`, `1 234,5`); the seconds or
+  the whole time can be left out (midnight). The database's own form (`2026-11-20 14:05:09`, `1234.5`) works too.
 - **Save** writes everything back in one transaction and reruns the query; **Revert** discards the changes.
 
 ## Transactions
