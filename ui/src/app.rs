@@ -2749,7 +2749,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             // keyboard moves jump straight to the cell, without the scrolling animation
             if cursor.is_some() { ui.style_mut().scroll_animation = egui::style::ScrollAnimation::none(); }
             let (rh, vprev) = (18. + ui.spacing().item_spacing.y, ui.data(|d| d.get_temp::<(f32, f32)>(vscroll)));
-            let mut vnext = None;
+            let (mut vnext, mut dragged_to) = (None, None);
             let mut tb = TableBuilder::new(ui).striped(true).resizable(true).sense(Sense::click_and_drag());
             if let Some(r) = scroll_row.take() { tb = tb.scroll_to_row(r, Some(Align::Center)); }
             else if let Some((r, _)) = cursor {
@@ -2803,7 +2803,11 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                     let mut editing = false;
                     let in_edit = cell.as_ref().is_some_and(|ce| (ce.row, ce.col) == (r, c));
                     row.set_selected(!in_edit && sel.is_some_and(|s| s.contains(r, c)));
+                    let mut slot = egui::Rect::NOTHING;
                     let (_, resp) = row.col(|ui| {
+                        // the cell's own place in this frame, up to halfway to its neighbours (the response's rect
+                        // can reach into the next row, and is the last frame's)
+                        slot = ui.max_rect().expand2(0.5 * ui.spacing().item_spacing);
                         editing = cell_content(ui, cell, edits, rows, (r, c), kind(c), new_rows.contains(&r), deleted_rows.contains(&r), (value_color, changed));
                     });
                     // press: start a selection here (Shift: extend the current one); drag: extend it to the cell under the pointer
@@ -2814,9 +2818,11 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                         });
                         *selecting = true;
                         drop_focus(&resp.ctx);
-                    } else if *selecting && pointer.is_some_and(|p| resp.rect.contains(p)) {
-                        if let Some(s) = sel.as_mut().filter(|s| s.cursor != (r, c)) {
-                            s.cursor = (r, c);
+                        resp.ctx.request_repaint();
+                    } else if *selecting && dragged_to.is_none() && pointer.is_some_and(|p| slot.contains(p)) {
+                        // (taken after the whole grid is drawn, so every cell is drawn with the same selection)
+                        dragged_to = Some((r, c));
+                        if sel.is_some_and(|s| s.cursor != (r, c)) {
                             resp.scroll_to_me(None); // reveals the next row when dragging at the edge of the view
                         }
                     }
@@ -2834,6 +2840,13 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                     cell_menu(&resp, cell, edits, rows, (r, c), kind(c), can_edit, count, &mut copy);
                 }
             }));
+            // a drag extends the selection to the cell under the pointer, drawn in the next frame
+            if let (Some(to), Some(s)) = (dragged_to, sel.as_mut()) {
+                if s.cursor != to {
+                    s.cursor = to;
+                    ui.ctx().request_repaint();
+                }
+            }
             let v = vnext.unwrap_or((body.state.clamped_offset().y, body.inner_rect.height()));
             if cursor.is_none() || vnext.is_some() { ui.data_mut(|d| d.insert_temp(vscroll, v)); }
         });
