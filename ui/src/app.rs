@@ -2121,7 +2121,7 @@ fn set_cell(edits: &mut HashMap<(usize, usize), Option<String>>, rows: &[Vec<Opt
 }
 
 /// What the grid's right-click menu copies to the clipboard.
-enum CopyWhat { Selection { headers: bool, csv: bool }, Row(usize), All }
+enum CopyWhat { Selection { headers: bool, csv: bool }, Row(usize), All, Line }
 
 /// A rectangle of result cells, (row, column): from where the selection started to where it extends.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -2189,6 +2189,16 @@ fn copy_selection_items(ui: &mut egui::Ui, count: usize, copy: &mut Option<CopyW
     if ui.add(egui::Button::new(label).shortcut_text(key)).clicked() { *copy = Some(CopyWhat::Selection { headers: false, csv: false }); ui.close(); }
     if ui.button(tr("Copy with column names")).clicked() { *copy = Some(CopyWhat::Selection { headers: true, csv: false }); ui.close(); }
     if ui.button(tr("Copy selection as CSV")).clicked() { *copy = Some(CopyWhat::Selection { headers: true, csv: true }); ui.close(); }
+    if count > 1 && ui.button(tr("Copy as one comma-separated line"))
+        .on_hover_text(tr("The values one after another, as stored (e.g. 10, 20, 30); NULLs are left out")).clicked() {
+        *copy = Some(CopyWhat::Line);
+        ui.close();
+    }
+}
+
+/// The selected values on one line, separated by commas (row by row), as stored; NULLs are left out.
+fn line_text<'a>(s: CellRange, value: impl Fn(usize, usize) -> Option<&'a str>) -> String {
+    s.rows().flat_map(|r| s.cols().map(move |c| (r, c))).filter_map(|(r, c)| value(r, c)).collect::<Vec<_>>().join(", ")
 }
 
 /// A CSV field: quoted when it holds a comma, quote, line break or edge spaces (quotes doubled); NULL is empty.
@@ -2879,6 +2889,9 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             let value = |r: usize, c: usize| shown.get(&(r, c)).map(String::as_str).or_else(|| value(r, c));
             ui.ctx().copy_text(selection_text(columns, s, headers, csv, value));
         },
+        Some(CopyWhat::Line) => if let Some(s) = *sel {
+            ui.ctx().copy_text(line_text(s, |r, c| edits.get(&(r, c)).unwrap_or(&rows[r][c]).as_deref()));
+        },
         Some(CopyWhat::Row(r)) => ui.ctx().copy_text(csv(&columns[first_col..], [shown(r)])),
         Some(CopyWhat::All) => ui.ctx().copy_text(csv(&columns[first_col..], (0..rows.len()).map(shown))),
         None => {}
@@ -3385,6 +3398,9 @@ mod tests {
         // one cell: the plain value, even with characters that would be quoted in a block
         assert_eq!(selection_text(&cols, CellRange::cell(0, 1), false, false, value), "x\ty");
         assert_eq!(selection_text(&cols, CellRange::cell(0, 2), false, false, value), "");
+        // one line: a column top to bottom, a block row by row; NULLs left out
+        assert_eq!(line_text(CellRange { anchor: (1, 0), cursor: (0, 0) }, value), "1, 2");
+        assert_eq!(line_text(range, value), "x\ty, z, w");
     }
 
     #[test]

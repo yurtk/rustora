@@ -469,6 +469,14 @@ msgid "Copy selection as CSV"
 msgstr "Copiar selección como CSV"
 
 #: ui/src/app.rs
+msgid "Copy as one comma-separated line"
+msgstr "Copiar en una línea, separado por comas"
+
+#: ui/src/app.rs
+msgid "The values one after another, as stored (e.g. 10, 20, 30); NULLs are left out"
+msgstr "Los valores uno tras otro, tal como se guardan (p. ej. 10, 20, 30); los NULL se omiten"
+
+#: ui/src/app.rs
 msgid "Pick a date (Alt+Down)"
 msgstr "Elegir una fecha (Alt+Abajo)"
 
