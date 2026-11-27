@@ -1,5 +1,5 @@
 //! Browser backend: same API as the native one, over HTTP to the `server` gateway.
-use common::{debug::*, table::TableDef, *};
+use common::{debug::*, table::{TableDef, TriggerInfo}, *};
 use serde::{de::DeserializeOwned, Serialize};
 use std::sync::{Arc, Mutex};
 
@@ -28,6 +28,12 @@ impl Backend {
         self.post("/api/columns", &ObjReq { kind: String::new(), name: table }, cb)
     }
     pub fn save(&self, r: SaveReq, cb: impl FnOnce(Result<String, String>) + Send + 'static) { self.post("/api/save", &r, cb) }
+    pub fn details(&self, r: ObjReq, cb: impl FnOnce(Result<Vec<(String, String)>, String>) + Send + 'static) {
+        self.post("/api/details", &r, cb)
+    }
+    pub fn triggers(&self, table: String, cb: impl FnOnce(Result<Vec<TriggerInfo>, String>) + Send + 'static) {
+        self.post("/api/triggers", &ObjReq { kind: "TABLE".into(), name: table }, cb)
+    }
     pub fn table(&self, name: String, cb: impl FnOnce(Result<TableDef, String>) + Send + 'static) {
         self.post("/api/table", &ObjReq { kind: "TABLE".into(), name }, cb)
     }

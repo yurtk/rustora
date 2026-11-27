@@ -22,6 +22,44 @@ pub struct TableDef {
     pub indexes: Vec<IndexDef>,
     #[serde(default)]
     pub storage: StorageDef,
+    /// The indexes backing the primary key and unique constraints: shown, but managed through the constraints.
+    #[serde(default)]
+    pub key_indexes: Vec<KeyIndex>,
+}
+
+/// An index backing a primary key or unique constraint.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+pub struct KeyIndex {
+    pub index: IndexDef,
+    /// The constraint's name, in the editor's form.
+    pub constraint: String,
+}
+
+/// A trigger on a table or view, as USER_TRIGGERS describes it, with its DDL.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+pub struct TriggerInfo {
+    /// As in the dictionary.
+    pub name: String,
+    /// `BEFORE EACH ROW`, `AFTER STATEMENT`, `INSTEAD OF`, `COMPOUND`, ...
+    pub timing: String,
+    /// `INSERT OR UPDATE OR DELETE`, ...
+    pub event: String,
+    /// `ENABLED` or `DISABLED`.
+    pub status: String,
+    /// The WHEN condition; empty when there is none.
+    pub when: String,
+    /// The object's status: `VALID` or `INVALID`.
+    pub valid: String,
+    pub ddl: String,
+}
+
+impl TriggerInfo {
+    pub fn enabled(&self) -> bool { self.status == "ENABLED" }
+
+    /// The statement that enables or disables the trigger.
+    pub fn switch_sql(&self, enable: bool) -> String {
+        format!("ALTER TRIGGER {} {}", display_name(&self.name), if enable { "ENABLE" } else { "DISABLE" })
+    }
 }
 
 /// Physical storage settings. An empty field is "not specified": a new table gets Oracle's default, and on an

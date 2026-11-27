@@ -330,7 +330,7 @@ msgstr "Nueva tabla…"
 msgid "New job…"
 msgstr "Nuevo job…"
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/table_view.rs
 msgid "Open"
 msgstr "Abrir"
 
@@ -859,7 +859,7 @@ msgstr "No existe el job {} (¿eliminado?)"
 msgid "{}: done"
 msgstr "{}: hecho"
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/table_view.rs
 msgid "Details"
 msgstr "Detalles"
 
@@ -1112,6 +1112,10 @@ msgid "Move down"
 msgstr "Bajar"
 
 #: ui/src/table_editor.rs
+msgid "Set on the Columns tab"
+msgstr "Se define en la pestaña «Columnas»"
+
+#: ui/src/table_editor.rs
 msgid "(generated)"
 msgstr "(generado)"
 
@@ -1140,6 +1144,10 @@ msgstr "Sin acción"
 #: ui/src/table_editor.rs
 msgid "Remove the constraint (drops it on Apply)"
 msgstr "Quitar la restricción (se elimina al aplicar)"
+
+#: ui/src/table_editor.rs
+msgid "Backs the constraint {}: created, changed and dropped with it"
+msgstr "Respalda la restricción {}: se crea, cambia y elimina con ella"
 
 #: ui/src/table_editor.rs
 msgid "Remove the index (drops it on Apply)"
@@ -1234,6 +1242,14 @@ msgid "Data"
 msgstr "Datos"
 
 #: ui/src/table_view.rs
+msgid "Triggers ({})"
+msgstr "Disparadores ({})"
+
+#: ui/src/table_view.rs
+msgid "Triggers"
+msgstr "Disparadores"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Abrir el editor de estructura de la tabla"
 
@@ -1244,6 +1260,22 @@ msgstr "Ejecutar este SQL: reemplaza la vista (F5)"
 #: ui/src/table_view.rs
 msgid "Discard the edits"
 msgstr "Descartar las ediciones"
+
+#: ui/src/table_view.rs
+msgid "No triggers"
+msgstr "No hay disparadores"
+
+#: ui/src/table_view.rs
+msgid "Open the trigger in an editor tab, to change and compile it"
+msgstr "Abrir el disparador en una pestaña del editor, para cambiarlo y compilarlo"
+
+#: ui/src/table_view.rs
+msgid "Yes"
+msgstr "Sí"
+
+#: ui/src/table_view.rs
+msgid "No"
+msgstr "No"
 
 #: ui/src/debugger.rs
 msgid "Debugging was started in another tab; this session ended."
@@ -1589,6 +1621,130 @@ msgid "Create"
 msgstr "Crear"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger off: ALTER TRIGGER … DISABLE"
+msgstr "Desactivar el disparador: ALTER TRIGGER … DISABLE"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger on: ALTER TRIGGER … ENABLE"
+msgstr "Activar el disparador: ALTER TRIGGER … ENABLE"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Trigger"
+msgstr "Disparador"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Event"
+msgstr "Evento"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Status"
+msgstr "Estado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Valid"
+msgstr "Válido"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Disabled"
+msgstr "Desactivado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Primary key"
+msgstr "Clave primaria"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Created"
+msgstr "Creado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last DDL"
+msgstr "Último DDL"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Text length"
+msgstr "Longitud del texto"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Read only"
+msgstr "Solo lectura"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Check option"
+msgstr "Check option"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rows"
+msgstr "Filas"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Blocks"
+msgstr "Bloques"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Empty blocks"
+msgstr "Bloques vacíos"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Average row length"
+msgstr "Longitud media de fila"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Sample size"
+msgstr "Tamaño de la muestra"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last analyzed"
+msgstr "Último análisis"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Statistics stale"
+msgstr "Estadísticas obsoletas"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Size"
+msgstr "Tamaño"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioned"
+msgstr "Particionada"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioning"
+msgstr "Particionamiento"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitions"
+msgstr "Particiones"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Temporary"
+msgstr "Temporal"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Index-organized"
+msgstr "Organizada por índice"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compression"
+msgstr "Compresión"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Row movement"
+msgstr "Movimiento de filas"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache"
+msgstr "Caché"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Nested"
+msgstr "Anidada"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Indexes"
+msgstr "Índices"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
 msgstr "Iniciar el job ahora, en segundo plano, sea cual sea su programación"
 
@@ -1663,14 +1819,6 @@ msgstr "Tipo"
 #. shown from a list of options or a message made elsewhere
 msgid "Null?"
 msgstr "¿Null?"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Yes"
-msgstr "Sí"
-
-#. shown from a list of options or a message made elsewhere
-msgid "No"
-msgstr "No"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Value"

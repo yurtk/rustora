@@ -1,5 +1,5 @@
 use anyhow::Result;
-use common::{sql::Item, table::{display_name, size_text, ColumnDef, ConKind, ConstraintDef, IndexDef, StorageDef, TableDef}, *};
+use common::{sql::Item, table::{display_name, size_text, ColumnDef, ConKind, ConstraintDef, IndexDef, KeyIndex, StorageDef, TableDef, TriggerInfo}, *};
 use oracle::sql_type::{Lob as _, ToSql};
 use common::regional::ColKind;
 use std::collections::HashMap;
@@ -333,12 +333,128 @@ pub fn table_def(c: &Connection, name: &str) -> Result<TableDef> {
         });
     }
     if columns.is_empty() { anyhow::bail!("table {name} not found"); }
-    let (constraints, key_indexes) = constraints(c, name)?;
-    let indexes = indexes(c, name, &key_indexes)?;
+    let (constraints, used) = constraints(c, name)?;
+    // the indexes the primary key and unique constraints use (an index's name may differ from its constraint's)
+    let (mut indexes, mut key_indexes) = (vec![], vec![]);
+    for index in self::indexes(c, name)? {
+        match used.iter().find(|(ix, _)| index.orig.as_deref() == Some(display_name(ix).as_str())) {
+            Some((_, constraint)) => key_indexes.push(KeyIndex { index, constraint: constraint.clone() }),
+            None => indexes.push(index),
+        }
+    }
     Ok(TableDef {
         name: display_name(name), comment, columns, pk_name: pk.first().map(|p| p.0.clone()).unwrap_or_default(),
-        constraints, indexes, storage: storage(c, name)?,
+        constraints, indexes, storage: storage(c, name)?, key_indexes,
     })
+}
+
+/// Facts about a table or view of the current user, `name` as in the dictionary, as (label, value) pairs: from
+/// USER_OBJECTS, USER_TABLES and its statistics, segments and partitioning, or USER_VIEWS. Labels are in English, to
+/// be translated where they are shown; a value is empty when the dictionary has none (a table never analyzed).
+pub fn object_details(c: &Connection, name: &str, view: bool) -> Result<Vec<(String, String)>> {
+    let mut v: Vec<(String, String)> = vec![];
+    let mut put = |label: &str, value: Option<String>| v.push((label.into(), value.unwrap_or_default().trim().to_string()));
+    const TIME: &str = "'YYYY-MM-DD HH24:MI:SS'";
+    let kind = if view { "VIEW" } else { "TABLE" };
+    let Some(o) = c.query(&format!(
+        "SELECT TO_CHAR(created, {TIME}), TO_CHAR(last_ddl_time, {TIME}), status
+           FROM user_objects WHERE object_name = :n AND object_type = :k"), &[&name, &kind])?.next().transpose()? else {
+        anyhow::bail!("{} {name} not found", kind.to_lowercase());
+    };
+    put("Name", Some(display_name(name)));
+    put("Created", o.get(0)?);
+    put("Last DDL", o.get(1)?);
+    put("Status", o.get(2)?);
+    put("Comment", c.query_as::<Option<String>>("SELECT comments FROM user_tab_comments WHERE table_name = :t", &[&name])?
+        .next().transpose()?.flatten());
+    let one = |sql: &str| -> Result<Option<String>> { Ok(c.query_as::<Option<String>>(sql, &[&name])?.next().transpose()?.flatten()) };
+    if view {
+        put("Text length", one("SELECT TO_CHAR(text_length) FROM user_views WHERE view_name = :v")?);
+        // WITH READ ONLY and WITH CHECK OPTION are constraints of types O and V
+        let yes = |t: &str| -> Result<Option<String>> {
+            Ok(Some(if one(&format!("SELECT 'Y' FROM user_constraints WHERE table_name = :v AND constraint_type = '{t}' AND ROWNUM = 1"))?
+                .is_some() { "YES" } else { "NO" }.into()))
+        };
+        put("Read only", yes("O")?);
+        put("Check option", yes("V")?);
+        put("Triggers", one("SELECT TO_CHAR(COUNT(*)) FROM user_triggers WHERE table_name = :v")?);
+        return Ok(v);
+    }
+    let t = c.query(&format!(
+        "SELECT TO_CHAR(num_rows), TO_CHAR(blocks), TO_CHAR(empty_blocks), TO_CHAR(avg_row_len), TO_CHAR(sample_size),
+                TO_CHAR(last_analyzed, {TIME}), tablespace_name, logging, partitioned, temporary, iot_type, compression,
+                TRIM(degree), row_movement, TRIM(cache), read_only, nested, duration
+           FROM user_tables WHERE table_name = :t"), &[&name])?.next().transpose()?;
+    let Some(t) = t else { return Ok(v) }; // (an object table, say)
+    let text = |i: usize| -> Result<Option<String>> { Ok(t.get::<_, Option<String>>(i)?) };
+    put("Rows", text(0)?);
+    put("Blocks", text(1)?);
+    put("Empty blocks", text(2)?);
+    put("Average row length", text(3)?);
+    put("Sample size", text(4)?);
+    put("Last analyzed", text(5)?);
+    put("Statistics stale", one("SELECT stale_stats FROM user_tab_statistics WHERE table_name = :t AND object_type = 'TABLE'")?);
+    let bytes = c.query_as::<Option<i64>>("SELECT SUM(bytes) FROM user_segments WHERE segment_name = :t AND segment_type LIKE 'TABLE%'",
+        &[&name])?.next().transpose()?.flatten();
+    put("Size", bytes.map(|b| size_shown(b as u64)));
+    put("Tablespace", text(6)?);
+    put("Logging", text(7)?);
+    let partitioned = text(8)?;
+    put("Partitioned", partitioned.clone());
+    if partitioned.as_deref() == Some("YES") {
+        if let Some(p) = c.query("SELECT partitioning_type, subpartitioning_type, TO_CHAR(partition_count) FROM user_part_tables WHERE table_name = :t",
+            &[&name])?.next().transpose()? {
+            let sub: Option<String> = p.get(1)?;
+            let how: Option<String> = p.get(0)?;
+            put("Partitioning", how.map(|h| match sub.as_deref() { Some(s) if s != "NONE" => format!("{h} / {s}"), _ => h }));
+            put("Partitions", p.get(2)?);
+        }
+    }
+    let temporary = text(9)?;
+    put("Temporary", match (temporary.as_deref(), text(17)?) {
+        (Some("Y"), Some(d)) => Some(format!("YES ({})", d.trim_start_matches("SYS$"))),
+        (Some("Y"), None) => Some("YES".into()),
+        _ => Some("NO".into()),
+    });
+    put("Index-organized", Some(if text(10)?.is_some() { "YES" } else { "NO" }.into()));
+    put("Compression", text(11)?);
+    put("Parallel degree", text(12)?);
+    put("Row movement", text(13)?);
+    put("Cache", text(14)?.map(|c| if c == "Y" { "YES".into() } else if c == "N" { "NO".into() } else { c }));
+    put("Read only", text(15)?);
+    put("Nested", text(16)?);
+    put("Indexes", one("SELECT TO_CHAR(COUNT(*)) FROM user_indexes WHERE table_name = :t")?);
+    put("Triggers", one("SELECT TO_CHAR(COUNT(*)) FROM user_triggers WHERE table_name = :t")?);
+    Ok(v)
+}
+
+/// A size in bytes, as `12.5 MB (13107200 bytes)`.
+fn size_shown(b: u64) -> String {
+    let (n, u) = [(1u64 << 30, "GB"), (1 << 20, "MB"), (1 << 10, "KB")].into_iter().find(|(m, _)| b >= *m).unwrap_or((1, ""));
+    if u.is_empty() { format!("{b} bytes") } else { format!("{:.1} {u} ({b} bytes)", b as f64 / n as f64) }
+}
+
+/// The triggers of a table or view of the current user, `name` as in the dictionary, with their DDL.
+pub fn table_triggers(c: &Connection, name: &str) -> Result<Vec<TriggerInfo>> {
+    // name, type, event, status, WHEN, object status
+    type Row = (String, Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+    let rows = c.query_as::<Row>(
+        "SELECT t.trigger_name, t.trigger_type, t.triggering_event, t.status, t.when_clause, o.status
+           FROM user_triggers t
+           LEFT JOIN user_objects o ON o.object_name = t.trigger_name AND o.object_type = 'TRIGGER'
+          WHERE t.table_name = :t AND t.base_object_type IN ('TABLE', 'VIEW')
+          ORDER BY t.trigger_name", &[&name])?;
+    let mut out = vec![];
+    for r in rows {
+        let (name, timing, event, status, when, valid) = r?;
+        // (without the privilege DBMS_METADATA needs, the trigger is listed without its DDL)
+        let ddl = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL('TRIGGER', :1) FROM dual", &[&name])
+            .map(|t| t.trim().to_string()).unwrap_or_else(|e| format!("-- {e}"));
+        let text = |v: Option<String>| v.unwrap_or_default().trim().to_string();
+        out.push(TriggerInfo { name, timing: text(timing), event: text(event), status: text(status), when: text(when),
+            valid: text(valid), ddl });
+    }
+    Ok(out)
 }
 
 /// Storage settings of a table from USER_TABLES (fields Oracle leaves NULL, e.g. with automatic segment space
@@ -371,9 +487,12 @@ fn storage(c: &Connection, table: &str) -> Result<StorageDef> {
     })
 }
 
-/// Unique, check and foreign key constraints of a table, and the names of the indexes that back its primary key
-/// and unique constraints. NOT NULL checks are left out (they are the columns' Not null flag).
-fn constraints(c: &Connection, table: &str) -> Result<(Vec<ConstraintDef>, Vec<String>)> {
+/// The name of an index backing a primary key or unique constraint, and the constraint's (in the editor's form).
+type KeyIndexName = (String, String);
+
+/// Unique, check and foreign key constraints of a table, and the indexes that back its primary key and unique
+/// constraints, each with the constraint's name. NOT NULL checks are left out (they are the columns' Not null flag).
+fn constraints(c: &Connection, table: &str) -> Result<(Vec<ConstraintDef>, Vec<KeyIndexName>)> {
     let cols = |owner: &str, name: &str| -> Result<String> {
         let v = c.query_as::<String>(
             "SELECT column_name FROM all_cons_columns WHERE owner = :o AND constraint_name = :n ORDER BY position",
@@ -390,7 +509,7 @@ fn constraints(c: &Connection, table: &str) -> Result<(Vec<ConstraintDef>, Vec<S
         let r = r?;
         let (name, kind): (String, String) = (r.get(0)?, r.get(1)?);
         let user: String = r.get(8)?;
-        if let Some(ix) = r.get::<_, Option<String>>(7)? { key_indexes.push(ix); }
+        if let Some(ix) = r.get::<_, Option<String>>(7)? { key_indexes.push((ix, display_name(&name))); }
         let mut d = ConstraintDef { orig: Some(display_name(&name)), name: display_name(&name), ..Default::default() };
         match kind.as_str() {
             "U" => { d.kind = ConKind::Unique; d.columns = cols(&user, &name)?; }
@@ -417,13 +536,13 @@ fn constraints(c: &Connection, table: &str) -> Result<(Vec<ConstraintDef>, Vec<S
     Ok((v, key_indexes))
 }
 
-/// Normal (B-tree, maybe function-based or reversed) indexes of a table, except those in `skip`.
-fn indexes(c: &Connection, table: &str, skip: &[String]) -> Result<Vec<IndexDef>> {
+/// Normal (B-tree, maybe function-based or reversed) indexes of a table.
+fn indexes(c: &Connection, table: &str) -> Result<Vec<IndexDef>> {
     let idx = c.query_as::<(String, String)>(
         "SELECT index_name, uniqueness FROM user_indexes WHERE table_name = :t AND index_type LIKE '%NORMAL%' ORDER BY index_name",
         &[&table])?.collect::<Result<Vec<_>, _>>()?;
     let mut v = vec![];
-    for (name, uniqueness) in idx.into_iter().filter(|(n, _)| !skip.contains(n)) {
+    for (name, uniqueness) in idx {
         let rows = c.query(
             "SELECT ic.column_name, ic.descend, ie.column_expression
                FROM user_ind_columns ic
@@ -695,3 +814,14 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
     Ok((RunResp::Message(format!("OK, {n} row(s) affected{note}")), None))
 }
 
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sizes() {
+        assert_eq!(super::size_shown(512), "512 bytes");
+        assert_eq!(super::size_shown(65536), "64.0 KB (65536 bytes)");
+        assert_eq!(super::size_shown(13107200), "12.5 MB (13107200 bytes)");
+        assert_eq!(super::size_shown(3 << 30), "3.0 GB (3221225472 bytes)");
+    }
+}

@@ -1,5 +1,5 @@
 //! Desktop backend: calls Oracle in-process on worker threads. No sockets are opened.
-use common::{debug::*, table::TableDef, *};
+use common::{debug::*, table::{TableDef, TriggerInfo}, *};
 use db::Connection;
 use std::{collections::HashMap, sync::{Arc, Mutex}};
 
@@ -52,6 +52,15 @@ impl Backend {
     pub fn table(&self, name: String, cb: impl FnOnce(Result<TableDef, String>) + Send + 'static) {
         let me = self.clone();
         spawn(move || { let c = me.get()?; db::table_def(&c, &name) }, cb);
+    }
+    /// Facts about a table or view (`r.kind` TABLE or VIEW), as (label, value) pairs.
+    pub fn details(&self, r: ObjReq, cb: impl FnOnce(Result<Vec<(String, String)>, String>) + Send + 'static) {
+        let me = self.clone();
+        spawn(move || { let c = me.get()?; db::object_details(&c, &r.name, r.kind == "VIEW") }, cb);
+    }
+    pub fn triggers(&self, table: String, cb: impl FnOnce(Result<Vec<TriggerInfo>, String>) + Send + 'static) {
+        let me = self.clone();
+        spawn(move || { let c = me.get()?; db::table_triggers(&c, &table) }, cb);
     }
     pub fn exec(&self, stmts: Vec<String>, cb: impl FnOnce(Result<String, String>) + Send + 'static) {
         let me = self.clone();

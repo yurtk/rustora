@@ -81,6 +81,14 @@ async fn table(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -
     let c = conn(&s, &h)?;
     blocking(move || db::table_def(&c, &r.name)).await
 }
+async fn details(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Vec<(String, String)>> {
+    let c = conn(&s, &h)?;
+    blocking(move || db::object_details(&c, &r.name, r.kind == "VIEW")).await
+}
+async fn triggers(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Vec<common::table::TriggerInfo>> {
+    let c = conn(&s, &h)?;
+    blocking(move || db::table_triggers(&c, &r.name)).await
+}
 async fn exec(State(s): State<Sessions>, h: HeaderMap, Json(stmts): Json<Vec<String>>) -> Rsp<String> {
     let c = conn(&s, &h)?;
     blocking(move || db::exec_all(&c, &stmts)).await
@@ -188,6 +196,8 @@ async fn main() {
         .route("/api/end_tx", post(end_tx))
         .route("/api/save", post(save))
         .route("/api/table", post(table))
+        .route("/api/triggers", post(triggers))
+        .route("/api/details", post(details))
         .route("/api/exec", post(exec))
         .route("/api/search", post(search))
         .route("/api/declaration", post(declaration))

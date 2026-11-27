@@ -82,8 +82,9 @@ pub fn show(ui: &mut egui::Ui, ed: &mut TableEditor, tablespaces: &[String]) -> 
         ui.horizontal(|ui| {
             let s = &mut ed.section;
             ui.selectable_value(s, Section::Columns, trf!("Columns ({})", ed.def.columns.len()));
-            ui.selectable_value(s, Section::Constraints, trf!("Constraints ({})", ed.def.constraints.len()));
-            ui.selectable_value(s, Section::Indexes, trf!("Indexes ({})", ed.def.indexes.len()));
+            let n = ed.def.constraints.len() + column_constraints(&ed.def).len();
+            ui.selectable_value(s, Section::Constraints, trf!("Constraints ({})", n));
+            ui.selectable_value(s, Section::Indexes, trf!("Indexes ({})", ed.def.indexes.len() + ed.def.key_indexes.len()));
             ui.selectable_value(s, Section::Storage, tr("Storage"));
         });
         ui.horizontal(|ui| {
@@ -198,7 +199,21 @@ fn columns(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, heigh
     if let Some(i) = swap { def.columns.swap(i, i + 1); }
 }
 
-/// Constraints grid: unique, check and foreign key constraints (the primary key is set on the columns).
+/// The constraints set on the Columns tab: the primary key (its name, its columns) and each NOT NULL column.
+fn column_constraints(def: &TableDef) -> Vec<(String, &'static str, String)> {
+    let pk: Vec<&str> = def.columns.iter().filter(|c| c.pk).map(|c| c.name.as_str()).collect();
+    let mut v = vec![];
+    if !pk.is_empty() {
+        let name = if def.pk_name.is_empty() { format!("{}_PK", dict_name(&def.name)) } else { def.pk_name.clone() };
+        v.push((name, "Primary key", pk.join(", ")));
+    }
+    // (a primary key column is NOT NULL through the key)
+    v.extend(def.columns.iter().filter(|c| !c.nullable && !c.pk).map(|c| (String::new(), "Not null", c.name.clone())));
+    v
+}
+
+/// Constraints grid: unique, check and foreign key constraints, after the primary key and NOT NULL ones, which are
+/// shown but set on the Columns tab.
 fn constraints(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, height: f32, changed: Color32) {
     let mut remove = None;
     egui::ScrollArea::both().id_salt("constraints").max_height(height).show(ui, |ui| {
@@ -206,6 +221,15 @@ fn constraints(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, h
             for h in ["Name", "Type", "Columns", "Condition", "References", "Ref. columns", "On delete"] { ui.strong(tr(h)); }
             ui.strong("");
             ui.end_row();
+            let tip = tr("Set on the Columns tab");
+            for (name, kind, cols) in column_constraints(def) {
+                ui.label(name).on_hover_text(tip);
+                ui.label(tr(kind)).on_hover_text(tip);
+                ui.label(cols).on_hover_text(tip);
+                for _ in 0..4 { ui.weak("—"); }
+                ui.weak("").on_hover_text(tip);
+                ui.end_row();
+            }
             for (i, c) in def.constraints.iter_mut().enumerate() {
                 let before = c.orig.as_deref().and_then(|n| orig?.constraints.iter().find(|o| o.orig.as_deref() == Some(n)));
                 let k = (orig.is_some() && before != Some(c)).then_some(changed);
@@ -243,7 +267,8 @@ fn constraints(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, h
     if let Some(i) = remove { def.constraints.remove(i); }
 }
 
-/// Indexes grid (indexes backing the primary key and unique constraints are not listed).
+/// Indexes grid; the indexes backing the primary key and unique constraints come first, shown but managed through
+/// the constraints.
 fn indexes(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, height: f32, changed: Color32) {
     let mut remove = None;
     egui::ScrollArea::both().id_salt("indexes").max_height(height).show(ui, |ui| {
@@ -251,6 +276,14 @@ fn indexes(ui: &mut egui::Ui, orig: Option<&TableDef>, def: &mut TableDef, heigh
             for h in ["Name", "Unique", "Columns / expressions"] { ui.strong(tr(h)); }
             ui.strong("");
             ui.end_row();
+            for k in &def.key_indexes {
+                let tip = trf!("Backs the constraint {}: created, changed and dropped with it", k.constraint);
+                ui.label(&k.index.name).on_hover_text(&tip);
+                ui.add_enabled(false, egui::Checkbox::without_text(&mut k.index.unique.clone())).on_disabled_hover_text(&tip);
+                ui.label(&k.index.columns).on_hover_text(&tip);
+                ui.weak(&k.constraint).on_hover_text(&tip);
+                ui.end_row();
+            }
             for (i, x) in def.indexes.iter_mut().enumerate() {
                 let before = x.orig.as_deref().and_then(|n| orig?.indexes.iter().find(|o| o.orig.as_deref() == Some(n)));
                 let k = (orig.is_some() && before != Some(x)).then_some(changed);

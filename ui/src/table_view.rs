@@ -1,14 +1,15 @@
-//! A table's or view's tab, opened by double-clicking it in the object browser: its Columns, Data and SQL (DDL)
-//! sections, each loaded when first shown. The Data section is the result grid of the tab itself, drawn by the app.
-//! A view's SQL can be edited and applied (CREATE OR REPLACE VIEW); a table's is read-only.
+//! A table's or view's tab, opened by double-clicking it in the object browser: its Columns, Data, Triggers, Details
+//! (row count, size, statistics, ...) and SQL (DDL) sections, each loaded when first shown. The Data section is the result grid of the tab itself, drawn by the app.
+//! A view's SQL can be edited and applied (CREATE OR REPLACE VIEW); a table's is read-only. Triggers can be enabled,
+//! disabled and opened in an editor of their own.
 
-use crate::i18n::tr;
-use common::table::TableDef;
+use crate::i18n::{tr, trf};
+use common::table::{TableDef, TriggerInfo};
 use eframe::egui::{self, RichText};
 use egui_extras::{Column, TableBuilder};
 
 #[derive(PartialEq, Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
-pub enum Section { Columns, Data, Sql }
+pub enum Section { Columns, Data, Triggers, Details, Sql }
 
 pub struct TableView {
     /// The table's name, as in the dictionary.
@@ -18,6 +19,13 @@ pub struct TableView {
     pub section: Section,
     columns: Option<Result<TableDef, String>>,
     ddl: Option<Result<String, String>>,
+    triggers: Option<Result<Vec<TriggerInfo>, String>>,
+    /// (label, value) pairs, labels in English.
+    details: Option<Result<Vec<(String, String)>, String>>,
+    /// The trigger whose DDL is shown, by name (kept across a reload).
+    trigger: Option<String>,
+    /// How the last Enable or Disable went.
+    switched: Option<Result<String, String>>,
     /// A view's SQL as loaded or last applied, to tell whether it has been edited.
     ddl_saved: String,
     /// The edited SQL is being run.
@@ -30,17 +38,42 @@ pub struct TableView {
     loading: bool,
 }
 
-pub enum Action { None, Load, Edit, /** Run a view's edited SQL. */ Apply(String), /** Interrupt it. */ Stop }
+pub enum Action {
+    None, Load, Edit, /** Run a view's edited SQL. */ Apply(String), /** Interrupt it. */ Stop,
+    /** Enable or disable a trigger: the statement. */ Switch(String), /** Open a trigger in an editor tab. */ OpenTrigger(String),
+}
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, section: Section::Columns, columns: None, ddl: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
             data_started: false, loading: false }
     }
 
     pub fn columns_loaded(&mut self, r: Result<TableDef, String>) {
         self.columns = Some(r);
         self.loading = false;
+    }
+
+    pub fn triggers_loaded(&mut self, r: Result<Vec<TriggerInfo>, String>) {
+        // the shown trigger stays shown; otherwise the first one
+        if let Ok(list) = &r {
+            if !self.trigger.as_ref().is_some_and(|n| list.iter().any(|t| &t.name == n)) {
+                self.trigger = list.first().map(|t| t.name.clone());
+            }
+        }
+        self.triggers = Some(r);
+        self.loading = false;
+    }
+
+    pub fn details_loaded(&mut self, r: Result<Vec<(String, String)>, String>) {
+        self.details = Some(r);
+        self.loading = false;
+    }
+
+    /// An Enable or Disable has been run; the triggers are loaded again.
+    pub fn switch_done(&mut self, r: Result<String, String>) {
+        self.switched = Some(r);
+        self.triggers = None;
     }
 
     pub fn ddl_loaded(&mut self, r: Result<String, String>) {
@@ -82,6 +115,8 @@ impl TableView {
         match self.section {
             Section::Columns => self.columns.is_none() && !self.loading,
             Section::Sql => self.ddl.is_none() && !self.loading,
+            Section::Triggers => self.triggers.is_none() && !self.loading,
+            Section::Details => self.details.is_none() && !self.loading,
             Section::Data => !self.data_started,
         }
     }
@@ -93,6 +128,9 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
     ui.horizontal(|ui| {
         ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
         ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
+        let triggers = match &v.triggers { Some(Ok(t)) => trf!("Triggers ({})", t.len()), _ => tr("Triggers").to_string() };
+        ui.selectable_value(&mut v.section, Section::Triggers, triggers);
+        ui.selectable_value(&mut v.section, Section::Details, tr("Details"));
         ui.selectable_value(&mut v.section, Section::Sql, "SQL");
         ui.separator();
         if ui.button(tr("Refresh")).on_hover_text(tr("Load this section again (F5)")).clicked() { action = Action::Load; }
@@ -116,9 +154,20 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
     action
 }
 
-/// The Columns or SQL section. A view's SQL is edited with `edit_view`: the app's SQL editor.
-pub fn body(ui: &mut egui::Ui, v: &mut TableView, edit_view: impl FnOnce(&mut egui::Ui, &mut String)) {
+/// The Columns, Triggers, Details or SQL section. A view's SQL is edited with `edit_view`: the app's SQL editor.
+pub fn body(ui: &mut egui::Ui, v: &mut TableView, edit_view: impl FnOnce(&mut egui::Ui, &mut String)) -> Action {
+    let mut action = Action::None;
     match v.section {
+        Section::Triggers => match &v.triggers {
+            Some(Ok(list)) => action = triggers(ui, list, &mut v.trigger, &v.switched),
+            Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, e); }
+            None => { ui.weak(tr("Loading…")); }
+        },
+        Section::Details => match &v.details {
+            Some(Ok(list)) => details(ui, list),
+            Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, e); }
+            None => { ui.weak(tr("Loading…")); }
+        },
         Section::Columns => match &v.columns {
             Some(Ok(def)) => columns(ui, def),
             Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, e); }
@@ -140,6 +189,78 @@ pub fn body(ui: &mut egui::Ui, v: &mut TableView, edit_view: impl FnOnce(&mut eg
         }
         Section::Data => {}
     }
+    action
+}
+
+/// Name and value pairs, as the dictionary has them; a value it has none for (statistics never gathered) is a dash.
+fn details(ui: &mut egui::Ui, list: &[(String, String)]) {
+    egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
+        egui::Grid::new("details").striped(true).num_columns(2).spacing([24., 4.]).show(ui, |ui| {
+            for (label, value) in list {
+                ui.strong(tr(label));
+                if value.is_empty() { ui.weak("—"); } else { ui.add(egui::Label::new(value).selectable(true)); }
+                ui.end_row();
+            }
+        });
+    });
+}
+
+/// The triggers, the selected one's DDL below them, and Enable / Disable and Open for it.
+fn triggers(ui: &mut egui::Ui, list: &[TriggerInfo], shown: &mut Option<String>, switched: &Option<Result<String, String>>) -> Action {
+    let mut action = Action::None;
+    if list.is_empty() {
+        ui.weak(tr("No triggers"));
+        return action;
+    }
+    let sel = list.iter().find(|t| shown.as_ref() == Some(&t.name));
+    ui.horizontal(|ui| {
+        let Some(t) = sel else { return };
+        let label = tr(if t.enabled() { "Disable" } else { "Enable" });
+        let tip = tr(if t.enabled() { "Switch the trigger off: ALTER TRIGGER … DISABLE" } else { "Switch the trigger on: ALTER TRIGGER … ENABLE" });
+        if ui.button(label).on_hover_text(tip).clicked() { action = Action::Switch(t.switch_sql(!t.enabled())); }
+        if ui.button(tr("Open")).on_hover_text(tr("Open the trigger in an editor tab, to change and compile it")).clicked() {
+            action = Action::OpenTrigger(t.name.clone());
+        }
+        match switched {
+            Some(Ok(m)) => { ui.label(m); }
+            Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, e); }
+            None => {}
+        }
+    });
+    let (warn, weak) = (ui.visuals().warn_fg_color, ui.visuals().weak_text_color());
+    // the list takes up to a third of the height, the DDL the rest
+    let list_height = (ui.available_height() / 3.).clamp(60., 20. + 18. * list.len() as f32);
+    ui.push_id("triggers", |ui| {
+        let mut tb = TableBuilder::new(ui).striped(true).resizable(true).sense(egui::Sense::click()).max_scroll_height(list_height)
+            .min_scrolled_height(0.).vscroll(true);
+        for w in [210., 160., 210., 80., 70.] { tb = tb.column(Column::initial(w).clip(true)); }
+        tb = tb.column(Column::remainder().at_least(150.).clip(true));
+        tb.header(20., |mut h| {
+            for name in ["Trigger", "Type", "Event", "Status", "Valid"].map(tr) {
+                h.col(|ui| { ui.strong(name); });
+            }
+            h.col(|ui| { ui.strong("WHEN"); }); // the SQL keyword, as the condition is SQL
+        })
+        .body(|body| body.rows(18., list.len(), |mut row| {
+            let t = &list[row.index()];
+            row.set_selected(shown.as_ref() == Some(&t.name));
+            let off = |text: &str, on: bool| if on { RichText::new(text) } else { RichText::new(text).color(weak) };
+            row.col(|ui| { ui.label(off(&t.name, t.enabled())); });
+            row.col(|ui| { ui.label(off(&t.timing, t.enabled())); });
+            row.col(|ui| { ui.label(off(&t.event, t.enabled())); });
+            row.col(|ui| { ui.label(tr(if t.enabled() { "Enabled" } else { "Disabled" })); });
+            row.col(|ui| {
+                if t.valid == "VALID" { ui.label(tr("Yes")); } else { ui.colored_label(warn, tr("No")); }
+            });
+            row.col(|ui| { ui.label(RichText::new(&t.when).monospace()); });
+            let r = row.response();
+            if r.clicked() { *shown = Some(t.name.clone()); }
+            if r.double_clicked() { action = Action::OpenTrigger(t.name.clone()); }
+        }));
+    });
+    ui.separator();
+    if let Some(t) = sel { ddl(ui, &t.ddl); }
+    action
 }
 
 fn columns(ui: &mut egui::Ui, def: &TableDef) {
@@ -204,6 +325,27 @@ mod tests {
     }
 
     #[test]
+    fn triggers_keep_the_shown_one() {
+        let t = |name: &str, status: &str| TriggerInfo { name: name.into(), status: status.into(), ..Default::default() };
+        let mut v = TableView::new("EMP".into(), false);
+        v.section = Section::Triggers;
+        assert!(v.needs_load());
+        v.loading();
+        v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED"), t("EMP_BU", "ENABLED")]));
+        assert_eq!(v.trigger.as_deref(), Some("EMP_BI")); // the first one, at first
+        v.trigger = Some("EMP_BU".into());
+        assert_eq!(v.triggers.as_ref().unwrap().as_ref().unwrap()[1].switch_sql(false), "ALTER TRIGGER EMP_BU DISABLE");
+        v.switch_done(Ok("done".into()));
+        assert!(v.needs_load()); // loaded again, with the new status
+        v.loading();
+        v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED"), t("EMP_BU", "DISABLED")]));
+        assert_eq!(v.trigger.as_deref(), Some("EMP_BU"));
+        v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED")])); // dropped meanwhile
+        assert_eq!(v.trigger.as_deref(), Some("EMP_BI"));
+        assert!(t("x", "DISABLED").switch_sql(true).ends_with("x\" ENABLE"));
+    }
+
+    #[test]
     fn sections_load_once_when_first_shown() {
         let mut v = TableView::new("EMP".into(), false);
         assert!(v.needs_load()); // Columns, on opening
@@ -219,6 +361,11 @@ mod tests {
         assert!(v.needs_load());
         v.loading();
         v.ddl_loaded(Ok("CREATE TABLE EMP".into()));
+        assert!(!v.needs_load());
+        v.section = Section::Details;
+        assert!(v.needs_load());
+        v.loading();
+        v.details_loaded(Ok(vec![("Rows".into(), "14".into())]));
         assert!(!v.needs_load());
     }
 }

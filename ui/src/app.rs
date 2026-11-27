@@ -50,6 +50,9 @@ enum Msg {
     JobDone(u64, String, Result<RunOut, String>),
     TableViewColumns(u64, Result<TableDef, String>),
     TableViewDdl(u64, Result<SourceResp, String>),
+    TableViewTriggers(u64, Result<Vec<common::table::TriggerInfo>, String>),
+    TriggerSwitched(u64, Result<String, String>),
+    TableViewDetails(u64, Result<Vec<(String, String)>, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
     ViewApplied(u64, String, Result<RunOut, String>),
     /// The edited view was created under a temporary name to check it (tab, the SQL, the temporary view, outcome).
@@ -915,6 +918,11 @@ impl App {
                 let req = ObjReq { kind: if view { "VIEW" } else { "TABLE" }.into(), name };
                 self.backend.source(req, self.cb(ctx, move |r| Msg::TableViewDdl(id, r)));
             }
+            table_view::Section::Triggers => self.backend.triggers(name, self.cb(ctx, move |r| Msg::TableViewTriggers(id, r))),
+            table_view::Section::Details => {
+                let req = ObjReq { kind: if view { "VIEW" } else { "TABLE" }.into(), name };
+                self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
+            }
             table_view::Section::Data => self.run_tab(ctx, i),
         }
     }
@@ -1075,6 +1083,19 @@ impl App {
             },
             Msg::TableViewDdl(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
                 v.ddl_loaded(r.map(|s| s.text));
+            },
+            Msg::TableViewDetails(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
+                v.details_loaded(r.map_err(|e| crate::i18n::tr_msg(&e)));
+            },
+            Msg::TableViewTriggers(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
+                v.triggers_loaded(r);
+            },
+            // the triggers are loaded again, with the new status
+            Msg::TriggerSwitched(id, r) => if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+                if let Some(v) = self.tabs[i].table_view.as_mut() { v.switch_done(r.map_err(|e| crate::i18n::tr_msg(&e))); }
+                if self.tabs[i].table_view.as_ref().is_some_and(|v| v.section == table_view::Section::Triggers) {
+                    self.load_table_view(ctx, i);
+                }
             },
             Msg::ViewChecked(id, sent, name, r) => match r {
                 Ok(_) => self.backend.run(format!("DROP VIEW {name}"), 1, None, self.autocommit, Default::default(),
@@ -1607,11 +1628,12 @@ impl eframe::App for App {
                     } else {
                         // a view's SQL in the SQL editor: line numbers, completion, find / replace, formatter, ...
                         let (ac, find, cols, names) = (&mut t.ac, &mut t.find, &self.cols, &self.names);
-                        table_view::body(ui, v, |ui, text| {
+                        let a = table_view::body(ui, v, |ui, text| {
                             let d;
                             (want_cols, d, _) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find, false);
                             declaration = d.map(|(n, _)| (n, None));
                         });
+                        if !matches!(a, table_view::Action::None) { view_action = Some((active, a)); }
                     }
                 });
             } else if let Some(t) = self.tabs.get_mut(active).filter(|t| t.job.is_some()) {
@@ -1773,6 +1795,26 @@ impl eframe::App for App {
                 if let Some(v) = self.tabs[i].table_view.as_mut() { v.apply_done(sql, Err(tr("Not connected").into())); }
             }
             Some((_, table_view::Action::Stop)) => self.backend.cancel(),
+            Some((i, table_view::Action::Switch(sql))) => {
+                let id = self.tabs[i].id;
+                if self.connected {
+                    self.backend.exec(vec![sql], self.cb(ctx, move |r| Msg::TriggerSwitched(id, r)));
+                } else if let Some(v) = self.tabs[i].table_view.as_mut() {
+                    v.switch_done(Err(tr("Not connected").into()));
+                }
+            }
+            // as from the object browser: an editor tab where F5 compiles it
+            Some((_, table_view::Action::OpenTrigger(name))) => {
+                let title = format!("TRIGGER: {name}");
+                match self.tabs.iter().position(|t| t.title == title && t.is_sql_editor()) {
+                    Some(i) => sel = Some(i),
+                    None if self.connected => {
+                        let b = ObjReq { kind: "TRIGGER".into(), name: name.clone() };
+                        self.backend.source(b, self.cb(ctx, move |r| Msg::Source("TRIGGER".into(), name, r)));
+                    }
+                    None => self.status = tr("Not connected").into(),
+                }
+            }
             _ => {}
         }
         if let Some(i) = sel { self.active = i; }

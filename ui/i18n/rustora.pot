@@ -330,7 +330,7 @@ msgstr ""
 msgid "New job…"
 msgstr ""
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/table_view.rs
 msgid "Open"
 msgstr ""
 
@@ -859,7 +859,7 @@ msgstr ""
 msgid "{}: done"
 msgstr ""
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/table_view.rs
 msgid "Details"
 msgstr ""
 
@@ -1112,6 +1112,10 @@ msgid "Move down"
 msgstr ""
 
 #: ui/src/table_editor.rs
+msgid "Set on the Columns tab"
+msgstr ""
+
+#: ui/src/table_editor.rs
 msgid "(generated)"
 msgstr ""
 
@@ -1139,6 +1143,10 @@ msgstr ""
 
 #: ui/src/table_editor.rs
 msgid "Remove the constraint (drops it on Apply)"
+msgstr ""
+
+#: ui/src/table_editor.rs
+msgid "Backs the constraint {}: created, changed and dropped with it"
 msgstr ""
 
 #: ui/src/table_editor.rs
@@ -1234,6 +1242,14 @@ msgid "Data"
 msgstr ""
 
 #: ui/src/table_view.rs
+msgid "Triggers ({})"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Triggers"
+msgstr ""
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr ""
 
@@ -1243,6 +1259,22 @@ msgstr ""
 
 #: ui/src/table_view.rs
 msgid "Discard the edits"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "No triggers"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Open the trigger in an editor tab, to change and compile it"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Yes"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "No"
 msgstr ""
 
 #: ui/src/debugger.rs
@@ -1589,6 +1621,130 @@ msgid "Create"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger off: ALTER TRIGGER … DISABLE"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger on: ALTER TRIGGER … ENABLE"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Trigger"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Event"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Status"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Valid"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Disabled"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Primary key"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Created"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last DDL"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Text length"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Read only"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Check option"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rows"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Blocks"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Empty blocks"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Average row length"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Sample size"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last analyzed"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Statistics stale"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Size"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioned"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioning"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitions"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Temporary"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Index-organized"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compression"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Row movement"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Nested"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Indexes"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
 msgstr ""
 
@@ -1662,14 +1818,6 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Null?"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
-msgid "Yes"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
-msgid "No"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

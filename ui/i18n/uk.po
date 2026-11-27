@@ -330,7 +330,7 @@ msgstr "Нова таблиця…"
 msgid "New job…"
 msgstr "Нове завдання…"
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/table_view.rs
 msgid "Open"
 msgstr "Відкрити"
 
@@ -859,7 +859,7 @@ msgstr "Завдання {} немає (видалено?)"
 msgid "{}: done"
 msgstr "{}: виконано"
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/table_view.rs
 msgid "Details"
 msgstr "Подробиці"
 
@@ -1112,6 +1112,10 @@ msgid "Move down"
 msgstr "Вниз"
 
 #: ui/src/table_editor.rs
+msgid "Set on the Columns tab"
+msgstr "Задається на вкладці «Стовпці»"
+
+#: ui/src/table_editor.rs
 msgid "(generated)"
 msgstr "(генерується)"
 
@@ -1140,6 +1144,10 @@ msgstr "Без дії"
 #: ui/src/table_editor.rs
 msgid "Remove the constraint (drops it on Apply)"
 msgstr "Прибрати обмеження (видаляється під час застосування)"
+
+#: ui/src/table_editor.rs
+msgid "Backs the constraint {}: created, changed and dropped with it"
+msgstr "Обслуговує обмеження {}: створюється, змінюється й видаляється разом із ним"
 
 #: ui/src/table_editor.rs
 msgid "Remove the index (drops it on Apply)"
@@ -1234,6 +1242,14 @@ msgid "Data"
 msgstr "Дані"
 
 #: ui/src/table_view.rs
+msgid "Triggers ({})"
+msgstr "Тригери ({})"
+
+#: ui/src/table_view.rs
+msgid "Triggers"
+msgstr "Тригери"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Відкрити редактор структури таблиці"
 
@@ -1244,6 +1260,22 @@ msgstr "Виконати цей SQL: він замінить подання (F5)
 #: ui/src/table_view.rs
 msgid "Discard the edits"
 msgstr "Відкинути редагування"
+
+#: ui/src/table_view.rs
+msgid "No triggers"
+msgstr "Немає тригерів"
+
+#: ui/src/table_view.rs
+msgid "Open the trigger in an editor tab, to change and compile it"
+msgstr "Відкрити тригер у вкладці редактора, щоб змінити й скомпілювати його"
+
+#: ui/src/table_view.rs
+msgid "Yes"
+msgstr "Так"
+
+#: ui/src/table_view.rs
+msgid "No"
+msgstr "Ні"
 
 #: ui/src/debugger.rs
 msgid "Debugging was started in another tab; this session ended."
@@ -1589,6 +1621,130 @@ msgid "Create"
 msgstr "Створити"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger off: ALTER TRIGGER … DISABLE"
+msgstr "Вимкнути тригер: ALTER TRIGGER … DISABLE"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger on: ALTER TRIGGER … ENABLE"
+msgstr "Увімкнути тригер: ALTER TRIGGER … ENABLE"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Trigger"
+msgstr "Тригер"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Event"
+msgstr "Подія"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Status"
+msgstr "Стан"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Valid"
+msgstr "Дійсний"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Disabled"
+msgstr "Вимкнено"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Primary key"
+msgstr "Первинний ключ"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Created"
+msgstr "Створено"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last DDL"
+msgstr "Останній DDL"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Text length"
+msgstr "Довжина тексту"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Read only"
+msgstr "Лише читання"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Check option"
+msgstr "Check option"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rows"
+msgstr "Рядків"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Blocks"
+msgstr "Блоків"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Empty blocks"
+msgstr "Порожніх блоків"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Average row length"
+msgstr "Середня довжина рядка"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Sample size"
+msgstr "Розмір вибірки"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last analyzed"
+msgstr "Останній аналіз"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Statistics stale"
+msgstr "Статистика застаріла"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Size"
+msgstr "Розмір"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioned"
+msgstr "Секціонована"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioning"
+msgstr "Секціонування"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitions"
+msgstr "Секцій"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Temporary"
+msgstr "Тимчасова"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Index-organized"
+msgstr "Індексно-організована"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compression"
+msgstr "Стиснення"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Row movement"
+msgstr "Переміщення рядків"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache"
+msgstr "Кеш"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Nested"
+msgstr "Вкладена"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Indexes"
+msgstr "Індекси"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
 msgstr "Запустити завдання зараз, у фоні, незалежно від розкладу"
 
@@ -1663,14 +1819,6 @@ msgstr "Тип"
 #. shown from a list of options or a message made elsewhere
 msgid "Null?"
 msgstr "Null?"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Yes"
-msgstr "Так"
-
-#. shown from a list of options or a message made elsewhere
-msgid "No"
-msgstr "Ні"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Value"

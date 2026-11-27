@@ -35,7 +35,7 @@ debug PL/SQL. It is a single self-contained program and also runs in the browser
 - **BLOB and CLOB viewer**: images, text (UTF-8, UTF-16 and European code pages, editable, long CLOB texts too) and
   hex, read on demand, with Save to file.
 - **Data editing**: edit cells, add and delete rows, and save everything in one transaction.
-- **Object browser**: tables and views with Columns / Data / SQL tabs; DDL and source of other objects, edited and
+- **Object browser**: tables and views with Columns / Data / Triggers / Details / SQL tabs; DDL and source of other objects, edited and
   compiled in place.
 - **Table editor**: columns, constraints, indexes and storage, with a preview of the DDL.
 - **PL/SQL debugger**: breakpoints, stepping, watches, call stack and DBMS_OUTPUT, through Oracle's DBMS_DEBUG

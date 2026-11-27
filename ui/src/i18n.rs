@@ -299,6 +299,13 @@ mod tests {
         "Month/Day/Year (11/20/2026)", "Custom", "None (1234567)", "Space (1 234 567)", "Non-breaking space (1 234 567)",
         "Comma (1,234,567)", "Period (1.234.567)", "Apostrophe (1'234'567)", "Other",
         "Run now", "Enable", "Disable", "Stop", "Drop", "Create", "Apply",
+        "Switch the trigger off: ALTER TRIGGER … DISABLE", "Switch the trigger on: ALTER TRIGGER … ENABLE", "Trigger", "Event",
+        "Status", "Valid", "Disabled", "Primary key",
+        // a table's or view's Details, named in db::object_details
+        "Name", "Created", "Last DDL", "Comment", "Text length", "Read only", "Check option", "Triggers", "Rows", "Blocks",
+        "Empty blocks", "Average row length", "Sample size", "Last analyzed", "Statistics stale", "Size", "Tablespace",
+        "Logging", "Partitioned", "Partitioning", "Partitions", "Temporary", "Index-organized", "Compression",
+        "Parallel degree", "Row movement", "Cache", "Nested", "Indexes",
         "Start the job now, in the background, whatever its schedule", "Stop scheduling the job", "Schedule the job",
         "Stop the running job", "Commit or roll back first: scheduler calls commit the open transaction",
         "Every 15 minutes", "Every hour", "Every day at 02:00", "Working days at 08:00", "Every Sunday at 23:00",

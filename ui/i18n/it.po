@@ -330,7 +330,7 @@ msgstr "Nuova tabella…"
 msgid "New job…"
 msgstr "Nuovo job…"
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/table_view.rs
 msgid "Open"
 msgstr "Apri"
 
@@ -859,7 +859,7 @@ msgstr "Il job {} non esiste (eliminato?)"
 msgid "{}: done"
 msgstr "{}: fatto"
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/table_view.rs
 msgid "Details"
 msgstr "Dettagli"
 
@@ -1112,6 +1112,10 @@ msgid "Move down"
 msgstr "Sposta giù"
 
 #: ui/src/table_editor.rs
+msgid "Set on the Columns tab"
+msgstr "Si imposta nella scheda «Colonne»"
+
+#: ui/src/table_editor.rs
 msgid "(generated)"
 msgstr "(generato)"
 
@@ -1140,6 +1144,10 @@ msgstr "Nessuna azione"
 #: ui/src/table_editor.rs
 msgid "Remove the constraint (drops it on Apply)"
 msgstr "Rimuovi il vincolo (eliminato con Applica)"
+
+#: ui/src/table_editor.rs
+msgid "Backs the constraint {}: created, changed and dropped with it"
+msgstr "Serve il vincolo {}: creato, modificato ed eliminato con esso"
 
 #: ui/src/table_editor.rs
 msgid "Remove the index (drops it on Apply)"
@@ -1234,6 +1242,14 @@ msgid "Data"
 msgstr "Dati"
 
 #: ui/src/table_view.rs
+msgid "Triggers ({})"
+msgstr "Trigger ({})"
+
+#: ui/src/table_view.rs
+msgid "Triggers"
+msgstr "Trigger"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Apri l'editor della struttura della tabella"
 
@@ -1244,6 +1260,22 @@ msgstr "Esegui questo SQL: sostituisce la vista (F5)"
 #: ui/src/table_view.rs
 msgid "Discard the edits"
 msgstr "Scarta le modifiche"
+
+#: ui/src/table_view.rs
+msgid "No triggers"
+msgstr "Nessun trigger"
+
+#: ui/src/table_view.rs
+msgid "Open the trigger in an editor tab, to change and compile it"
+msgstr "Apri il trigger in una scheda dell’editor, per modificarlo e compilarlo"
+
+#: ui/src/table_view.rs
+msgid "Yes"
+msgstr "Sì"
+
+#: ui/src/table_view.rs
+msgid "No"
+msgstr "No"
 
 #: ui/src/debugger.rs
 msgid "Debugging was started in another tab; this session ended."
@@ -1589,6 +1621,130 @@ msgid "Create"
 msgstr "Crea"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger off: ALTER TRIGGER … DISABLE"
+msgstr "Disattiva il trigger: ALTER TRIGGER … DISABLE"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Switch the trigger on: ALTER TRIGGER … ENABLE"
+msgstr "Attiva il trigger: ALTER TRIGGER … ENABLE"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Trigger"
+msgstr "Trigger"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Event"
+msgstr "Evento"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Status"
+msgstr "Stato"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Valid"
+msgstr "Valido"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Disabled"
+msgstr "Disattivato"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Primary key"
+msgstr "Chiave primaria"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Created"
+msgstr "Creato"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last DDL"
+msgstr "Ultimo DDL"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Text length"
+msgstr "Lunghezza del testo"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Read only"
+msgstr "Sola lettura"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Check option"
+msgstr "Check option"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rows"
+msgstr "Righe"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Blocks"
+msgstr "Blocchi"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Empty blocks"
+msgstr "Blocchi vuoti"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Average row length"
+msgstr "Lunghezza media della riga"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Sample size"
+msgstr "Dimensione del campione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last analyzed"
+msgstr "Ultima analisi"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Statistics stale"
+msgstr "Statistiche obsolete"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Size"
+msgstr "Dimensione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioned"
+msgstr "Partizionata"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitioning"
+msgstr "Partizionamento"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partitions"
+msgstr "Partizioni"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Temporary"
+msgstr "Temporanea"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Index-organized"
+msgstr "Organizzata a indice"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compression"
+msgstr "Compressione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Row movement"
+msgstr "Spostamento delle righe"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache"
+msgstr "Cache"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Nested"
+msgstr "Nidificata"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Indexes"
+msgstr "Indici"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
 msgstr "Avvia il job ora, in background, indipendentemente dalla pianificazione"
 
@@ -1663,14 +1819,6 @@ msgstr "Tipo"
 #. shown from a list of options or a message made elsewhere
 msgid "Null?"
 msgstr "Null?"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Yes"
-msgstr "Sì"
-
-#. shown from a list of options or a message made elsewhere
-msgid "No"
-msgstr "No"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Value"

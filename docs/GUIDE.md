@@ -41,12 +41,20 @@ local storage on the web).
 
 Pick an object type, then double-click an object:
 
-- **Tables and views** open a tab with **Columns**, **Data** and **SQL** sections. A view's data is read-only; its SQL
+- **Tables and views** open a tab with **Columns**, **Data**, **Triggers**, **Details** and **SQL** sections. A view's data is read-only; its SQL
   can be edited in the SQL editor (line numbers, completion, find / replace, formatter): **Apply** or F5 runs it to
   replace the view, **Revert** discards the edits. Before replacing the view, Apply checks the edited SQL: it creates
   the view under a temporary name without FORCE, then drops it. If the query has an error (a missing table or
   column, a syntax error), Oracle refuses that temporary view, the error is shown, and the view stays as it was,
   instead of being replaced by an invalid one.
+  **Triggers** lists the triggers on the table or view: type, event, status, whether it is valid, and its WHEN
+  condition, with the selected trigger's DDL below. **Disable** / **Enable** switches the selected trigger off or on
+  (ALTER TRIGGER); **Open** (or a double-click) opens it in an editor tab, where F5 compiles it.
+  **Details** shows what the dictionary has on it: when it was created and last changed, its status and comment; for
+  a table also the number of rows, blocks, average row length and when statistics were last gathered (these come
+  from the statistics, so they are empty or out of date until DBMS_STATS has run), the size of its segments,
+  tablespace, partitioning, compression, logging and the like; for a view whether it is read-only or has a check
+  option.
 - **Scheduler jobs** (JOB) open a tab with **Details**, **Run log** and **SQL** sections; see
   [Scheduler jobs](#scheduler-jobs). Programs (PROGRAM) and schedules (SCHEDULE) open the DBMS_SCHEDULER calls that
   create them.
@@ -74,7 +82,7 @@ loop record, type, or a procedure or function of the package) is selected where 
 scope, so a procedure's own variable before a package-level one with the same name, and the specification's globals
 from the body; `r.sal` goes to `r`. **Back** (Alt+Left, the "◀ Back" button above the editor, or the right-click menu)
 returns to where you were, also from a tab that "Open declaration" or the outline went to; it goes back step by step.
-Other names are looked up in the database: your own tables and views open in their Columns / Data / SQL tab, as from
+Other names are looked up in the database: your own tables and views open in their Columns / Data / Triggers / Details / SQL tab, as from
 the object browser; other objects open their DDL (a package's or type's specification) in a new tab, and for a package
 member it jumps to the member. Names are resolved by Oracle (DBMS_UTILITY.NAME_RESOLVE); objects of other users open as plain SQL tabs.
 
@@ -185,8 +193,10 @@ editor edits:
 
 - the table name and comment;
 - columns: primary key, name, type, not null, default, comment;
-- unique, check and foreign key constraints;
-- indexes: columns or expressions, ASC / DESC, unique;
+- unique, check and foreign key constraints (the primary key and NOT NULL constraints are listed there too, but set
+  on the columns);
+- indexes: columns or expressions, ASC / DESC, unique (the indexes of the primary key and unique constraints are
+  listed too, but managed through the constraints);
 - storage (Storage tab): compression, parallel degree, tablespace, PCTFREE / PCTUSED, logging, INITRANS, buffer mode,
   freelists and extents.
 
