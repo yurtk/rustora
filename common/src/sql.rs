@@ -131,6 +131,30 @@ pub fn bind_names(sql: &str) -> Vec<String> {
     names
 }
 
+/// The bracket next to the cursor (`cursor` and the result are character positions): the one just before it, else
+/// the one just after it, and its partner, None when it has none. Brackets in strings, comments and quoted names do
+/// not count.
+pub fn bracket_pair(text: &str, cursor: usize) -> Option<(usize, Option<usize>)> {
+    let is_bracket = |c: char| c == '(' || c == ')';
+    let mut chars = text.chars().skip(cursor.saturating_sub(1));
+    let (before, after) = if cursor == 0 { (None, chars.next()) } else { (chars.next(), chars.next()) };
+    let at = if before.is_some_and(is_bracket) { cursor - 1 } else if after.is_some_and(is_bracket) { cursor } else { return None };
+    // brackets as code (not in strings or comments), by byte position
+    let toks = lex(text);
+    let brackets: Vec<(usize, bool)> = toks.iter().filter(|t| t.k == K::Punct && is_bracket(text[t.s..].chars().next().unwrap_or(' ')))
+        .map(|t| (t.s, &text[t.s..t.e] == "(")).collect();
+    let byte = text.char_indices().nth(at).map(|(b, _)| b)?;
+    let k = brackets.iter().position(|&(b, _)| b == byte)?;
+    let mut depth = 0i32;
+    let partner = if brackets[k].1 {
+        brackets[k + 1..].iter().find(|&&(_, open)| { depth += if open { 1 } else { -1 }; depth < 0 })
+    } else {
+        brackets[..k].iter().rev().find(|&&(_, open)| { depth += if open { -1 } else { 1 }; depth < 0 })
+    };
+    let char_at = |b: usize| text[..b].chars().count();
+    Some((at, partner.map(|&(b, _)| char_at(b))))
+}
+
 /// A statement without the comments (and spaces) before and after it: `-- all rows` on the line above a query, or after
 /// its `;`. Its first word then tells what it is, and its last character whether it ends with `;` or `/`.
 pub fn without_edge_comments(sql: &str) -> &str {
@@ -285,7 +309,21 @@ pub fn single_table(sql: &str) -> Option<SingleTable> {
 
 #[cfg(test)]
 mod tests {
-    use super::bind_names;
+    use super::{bind_names, bracket_pair};
+
+    #[test]
+    fn brackets() {
+        let t = "f(a, (b), ')') -- (";
+        assert_eq!(bracket_pair(t, 2), Some((1, Some(13)))); // after "f("
+        assert_eq!(bracket_pair(t, 1), Some((1, Some(13)))); // before it
+        assert_eq!(bracket_pair(t, 14), Some((13, Some(1))));
+        assert_eq!(bracket_pair(t, 6), Some((5, Some(7))));
+        assert_eq!(bracket_pair(t, 4), None); // no bracket next to the cursor
+        assert_eq!(bracket_pair(t, 11), None); // in a string
+        assert_eq!(bracket_pair(t, 18), None); // in a comment
+        assert_eq!(bracket_pair("(a", 1), Some((0, None)));
+        assert_eq!(bracket_pair("ї(а)", 2), Some((1, Some(3)))); // character positions, not bytes
+    }
 
     #[test]
     fn binds() {

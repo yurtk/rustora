@@ -103,6 +103,9 @@ member to go to it; the member the cursor is in is highlighted. **⇄** (or Ctrl
 member's declaration in the specification to its body and back, overloads matched by their order. Ctrl+Shift+O puts
 the cursor in the outline's filter: type part of a name and press Enter to go to the first match.
 
+**Brackets.** When the cursor is next to a bracket, it and its partner are boxed; a bracket without a partner is
+boxed in red. Brackets in strings and comments are left out.
+
 **Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
 Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.
 

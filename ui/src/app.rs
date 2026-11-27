@@ -3204,6 +3204,21 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                 let alpha = if selected == Some((a, b)) { 140 } else { 60 };
                 ui.painter().rect_filled(r, 2., Color32::from_rgba_unmultiplied(255, 170, 0, alpha));
             }
+            // the bracket next to the cursor and its partner, boxed; one without a partner in red
+            let cursor = o.state.cursor.char_range().filter(|r| r.is_empty() && o.response.has_focus()).map(|r| r.primary.index.0);
+            if let Some((at, partner)) = cursor.and_then(|c| common::sql::bracket_pair(text, c)) {
+                let (fill, stroke) = match partner {
+                    Some(_) if dark => (Color32::from_rgba_unmultiplied(120, 170, 255, 45), Color32::from_rgb(120, 170, 255)),
+                    Some(_) => (Color32::from_rgba_unmultiplied(0, 90, 220, 30), Color32::from_rgb(0, 90, 220)),
+                    None => (Color32::from_rgba_unmultiplied(230, 40, 40, 50), Color32::from_rgb(230, 40, 40)),
+                };
+                for c in std::iter::once(at).chain(partner) {
+                    let (p, q) = (o.galley.pos_from_cursor(CCursor::new(c)), o.galley.pos_from_cursor(CCursor::new(c + 1)));
+                    let r = egui::Rect::from_min_max(p.min, pos2(q.max.x, p.max.y)).translate(o.galley_pos.to_vec2());
+                    if !r.intersects(clip) { continue; }
+                    ui.painter().rect(r.expand2(vec2(0.5, 0.)), 2., fill, egui::Stroke::new(1., stroke), egui::StrokeKind::Inside);
+                }
+            }
             if let Some(c) = scroll_to {
                 let r = o.galley.pos_from_cursor(CCursor::new(c)).translate(o.galley_pos.to_vec2());
                 if std::mem::take(&mut find.scroll_top) {
