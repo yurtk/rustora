@@ -343,6 +343,10 @@ msgid "Object browser"
 msgstr "Explorador de objetos"
 
 #: ui/src/app.rs
+msgid "Refresh: read the list from the database again"
+msgstr "Actualizar: volver a leer la lista de la base de datos"
+
+#: ui/src/app.rs
 msgid "Clear the filter"
 msgstr "Borrar el filtro"
 

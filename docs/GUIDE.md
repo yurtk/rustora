@@ -39,7 +39,9 @@ local storage on the web).
 
 ## Object browser
 
-Pick an object type, then double-click an object:
+Pick an object type, then double-click an object. The list is read again when you pick a type, after a statement
+or script from the SQL editor changes the database, and after RustOra's own changes (table editor, Drop…, New view…);
+the **⟳** button at the right of the type reads it again for changes made elsewhere (another tool or session).
 
 - **Tables and views** open a tab with **Columns**, **Data**, **Triggers**, **Details** and **SQL** sections. A view's data is read-only; its SQL
   can be edited in the SQL editor (line numbers, completion, find / replace, formatter): **Apply** or F5 runs it to

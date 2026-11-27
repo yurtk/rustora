@@ -1323,6 +1323,7 @@ impl App {
                 if ddl {
                     self.cols.clear(); // DDL may have changed table columns, or tables
                     self.load_names(ctx);
+                    self.refresh(ctx); // and objects may have come or gone
                 }
             }
             Msg::ScriptStep(id, r) => {
@@ -1363,6 +1364,7 @@ impl App {
                     if ddl {
                         self.cols.clear(); // DDL may have changed tables or their columns
                         self.load_names(ctx);
+                        self.refresh(ctx); // and objects may have come or gone
                     }
                 } else {
                     self.script_step(ctx, i);
@@ -1678,10 +1680,19 @@ impl eframe::App for App {
                 do_connect = ui.button(tr("Connect")).clicked() || pw || cs;
             } else {
                 ui.label(RichText::new(tr("Object browser")).strong());
-                egui::ComboBox::from_id_salt("kind").height(400.).selected_text(KINDS[self.kind]).show_ui(ui, |ui| {
-                    for (i, k) in KINDS.iter().enumerate() {
-                        if ui.selectable_value(&mut self.kind, i, *k).clicked() { do_refresh = true; }
-                    }
+                ui.horizontal(|ui| {
+                    egui::ComboBox::from_id_salt("kind").height(400.).selected_text(KINDS[self.kind]).show_ui(ui, |ui| {
+                        for (i, k) in KINDS.iter().enumerate() {
+                            if ui.selectable_value(&mut self.kind, i, *k).clicked() { do_refresh = true; }
+                        }
+                    });
+                    // objects created, changed or dropped elsewhere (another tool or session) show up on a refresh;
+                    // at the right end of the row (⟳ is in egui's built-in icon font)
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if ui.small_button("⟳").on_hover_text(tr("Refresh: read the list from the database again")).clicked() {
+                            do_refresh = true;
+                        }
+                    });
                 });
                 // the ✖ clears the filter (shown only when there is text); the field takes the rest of the row
                 let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
