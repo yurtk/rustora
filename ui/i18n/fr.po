@@ -274,7 +274,7 @@ msgstr "Annuler et fermer"
 msgid "Close"
 msgstr "Fermer"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -909,7 +909,7 @@ msgstr "Supprimer"
 msgid "Loading…"
 msgstr "Chargement…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
 msgid "Name"
 msgstr "Nom"
 
@@ -1595,6 +1595,27 @@ msgstr "Les données de la vue restent dans ses tables, mais la vue elle-même n
 msgid "Are you sure you want to drop the table {}?"
 msgstr "Voulez-vous vraiment supprimer la table {} ?"
 
+#: ui/src/bind_dialog.rs
+msgid "Enter bind values"
+msgstr "Saisir les valeurs des variables"
+
+#: ui/src/bind_dialog.rs
+msgid "Values are passed as text; Oracle converts them to the type they are compared with."
+msgstr "Les valeurs sont transmises comme du texte ; Oracle les convertit dans le type auquel elles sont comparées."
+
+#: ui/src/bind_dialog.rs
+msgid "Value"
+msgstr "Valeur"
+
+#: ui/src/bind_dialog.rs
+msgid "Bind NULL instead of a value"
+msgstr "Lier NULL au lieu d’une valeur"
+
+#. debugger button: run to the next breakpoint
+#: ui/src/bind_dialog.rs
+msgid "Run"
+msgstr "Exécuter"
+
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
 msgstr "ISO 8601 (2026-11-20)"
@@ -1893,10 +1914,6 @@ msgid "Null?"
 msgstr "Null ?"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Value"
-msgstr "Valeur"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Sort ascending"
 msgstr "Trier par ordre croissant"
 
@@ -1915,11 +1932,6 @@ msgstr "Pas à pas principal"
 #. shown from a list of options or a message made elsewhere
 msgid "Step out"
 msgstr "Pas à pas sortant"
-
-#. debugger button: run to the next breakpoint
-#. shown from a list of options or a message made elsewhere
-msgid "Run"
-msgstr "Exécuter"
 
 #. shown from a list of options or a message made elsewhere
 msgid "To the next breakpoint or the end (F9)"

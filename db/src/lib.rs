@@ -765,14 +765,19 @@ pub fn end_tx(c: &Connection, commit: bool) -> Result<()> {
 }
 
 /// Runs a statement (committing it in auto-commit mode) and reports whether a transaction is open afterwards.
-pub fn run_out(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str) -> Result<(RunOut, Option<Cursor>)> {
-    let (resp, cur) = run(c, sql, page, autocommit, filter, order)?;
+pub fn run_out(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str, binds: &Binds)
+    -> Result<(RunOut, Option<Cursor>)> {
+    let (resp, cur) = run(c, sql, page, autocommit, filter, order, binds)?;
     Ok((RunOut { resp, open_tx: open_tx(c)? }, cur))
 }
 
 /// Runs a statement. A query returns its first `page` rows, and its cursor when it has more. Other statements are
-/// committed in auto-commit mode. A query's rows can be filtered and sorted (`filter`, `order`).
-pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str) -> Result<(RunResp, Option<Cursor>)> {
+/// committed in auto-commit mode. A query's rows can be filtered and sorted (`filter`, `order`). `binds` gives the
+/// values of its bind variables, by name.
+pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str, binds: &Binds)
+    -> Result<(RunResp, Option<Cursor>)> {
+    let named: Vec<(&str, &dyn oracle::sql_type::ToSql)> =
+        binds.iter().map(|(n, v)| (n.as_str(), v as &dyn oracle::sql_type::ToSql)).collect();
     // (comments before or after the statement would hide its first word, and its closing `;` or `/`)
     let t = common::sql::without_edge_comments(sql).trim_end_matches('/').trim();
     if t.is_empty() { anyhow::bail!("nothing to run: the text is only comments"); }
@@ -782,7 +787,7 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
         let filtered = (!filter.trim().is_empty() || !order.trim().is_empty()).then(|| common::sql::shaped(t, filter, order));
         // LOBs as locators (by default they come as their whole content): a BLOB is read only when it is viewed
         let rs = c.statement(filtered.as_deref().unwrap_or_else(|| t.trim_end_matches(';'))).lob_locator().build()?
-            .into_result_set::<oracle::Row>(&[])?;
+            .into_result_set_named::<oracle::Row>(&named)?;
         let columns: Vec<String> = rs.column_info().iter().map(|ci| ci.name().to_string()).collect();
         let types: Vec<ColKind> = rs.column_info().iter().map(|ci| col_kind(ci.oracle_type())).collect();
         let blobs = types.iter().map(|k| *k == ColKind::Blob).collect();
@@ -798,7 +803,7 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
     let is_unit = head.starts_with("declare") || head.starts_with("begin")
         || (head.starts_with("create") && !common::sql::creates_view(t)
             && ["procedure", "function", "package", "trigger", "type"].iter().any(|k| head.contains(k)));
-    let stmt = c.execute(if is_unit { t } else { t.trim_end_matches(';') }, &[])?;
+    let stmt = c.execute_named(if is_unit { t } else { t.trim_end_matches(';') }, &named)?;
     let n = stmt.row_count().unwrap_or(0);
     if autocommit { c.commit()?; }
     if head.starts_with("create") && is_unit {

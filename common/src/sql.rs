@@ -109,6 +109,28 @@ pub fn creates_view(sql: &str) -> bool { view_head(sql.trim()).is_some() }
 /// The line breaks keep a line comment at the end of the query from swallowing the rest.
 pub fn with_filter(sql: &str, filter: &str) -> String { shaped(sql, filter, "") }
 
+/// The bind variables of a statement (`:name`, `:1`, `:"Name"`), each once, in the order they first appear; names
+/// that differ only in case are one variable, as in Oracle. Strings, comments and `:=` are not binds; nor is anything
+/// in CREATE statements, where `:NEW` and `:OLD` are a trigger's rows and binds cannot be given anyway.
+pub fn bind_names(sql: &str) -> Vec<String> {
+    let toks = lex(sql);
+    let first = toks.iter().find(|t| t.k != K::Comment);
+    if first.is_some_and(|t| t.k == K::Ident && sql[t.s..t.e].eq_ignore_ascii_case("CREATE")) { return vec![]; }
+    let text = |t: &Tok| &sql[t.s..t.e];
+    let mut names: Vec<String> = vec![];
+    for (i, t) in toks.iter().enumerate() {
+        if t.k != K::Punct || text(t) != ":" { continue; }
+        let Some(n) = toks.get(i + 1).filter(|n| n.s == t.e && matches!(n.k, K::Ident | K::Num | K::Quoted)) else { continue };
+        // a name or another colon right before it: not a bind (`x::y`, `a:b`)
+        let before = i.checked_sub(1).map(|j| &toks[j]).filter(|b| b.e == t.s);
+        if before.is_some_and(|b| matches!(b.k, K::Ident | K::Num | K::Quoted) || text(b) == ":") { continue; }
+        let name = text(n);
+        let key = |x: &str| if x.starts_with('"') { x.to_string() } else { x.to_uppercase() };
+        if !names.iter().any(|m| key(m) == key(name)) { names.push(name.to_string()); }
+    }
+    names
+}
+
 /// A statement without the comments (and spaces) before and after it: `-- all rows` on the line above a query, or after
 /// its `;`. Its first word then tells what it is, and its last character whether it ends with `;` or `/`.
 pub fn without_edge_comments(sql: &str) -> &str {
@@ -263,6 +285,18 @@ pub fn single_table(sql: &str) -> Option<SingleTable> {
 
 #[cfg(test)]
 mod tests {
+    use super::bind_names;
+
+    #[test]
+    fn binds() {
+        assert_eq!(bind_names("select * from t where a = :p_id and b in (:1, :P_ID) and c = ':not' -- :no\n and d = :\"Mixed\""),
+            vec!["p_id", "1", "\"Mixed\""]);
+        assert_eq!(bind_names("begin x := :val; end;"), vec!["val"]);
+        assert_eq!(bind_names("-- trigger\ncreate trigger t before insert on e for each row begin :new.id := 1; end;"), Vec::<String>::new());
+        assert_eq!(bind_names("select to_char(sysdate, 'HH24:MI') from dual"), Vec::<String>::new());
+        assert_eq!(bind_names("select a from t where b = :b /* :c */"), vec!["b"]);
+    }
+
     #[test]
     fn edge_comments() {
         use super::without_edge_comments as w;

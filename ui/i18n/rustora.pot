@@ -274,7 +274,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
 msgid "Cancel"
 msgstr ""
 
@@ -909,7 +909,7 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
 msgid "Name"
 msgstr ""
 
@@ -1595,6 +1595,27 @@ msgstr ""
 msgid "Are you sure you want to drop the table {}?"
 msgstr ""
 
+#: ui/src/bind_dialog.rs
+msgid "Enter bind values"
+msgstr ""
+
+#: ui/src/bind_dialog.rs
+msgid "Values are passed as text; Oracle converts them to the type they are compared with."
+msgstr ""
+
+#: ui/src/bind_dialog.rs
+msgid "Value"
+msgstr ""
+
+#: ui/src/bind_dialog.rs
+msgid "Bind NULL instead of a value"
+msgstr ""
+
+#. debugger button: run to the next breakpoint
+#: ui/src/bind_dialog.rs
+msgid "Run"
+msgstr ""
+
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
 msgstr ""
@@ -1893,10 +1914,6 @@ msgid "Null?"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
-msgid "Value"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
 msgid "Sort ascending"
 msgstr ""
 
@@ -1914,11 +1931,6 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Step out"
-msgstr ""
-
-#. debugger button: run to the next breakpoint
-#. shown from a list of options or a message made elsewhere
-msgid "Run"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

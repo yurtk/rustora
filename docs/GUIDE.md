@@ -71,6 +71,13 @@ dropped view cannot be restored). Like all DDL, it commits an open transaction.
 
 In a SQL tab, **F5** runs the statement: a SELECT shows a grid; DDL, DML and PL/SQL are executed.
 
+**Bind variables.** A statement with bind variables (`:p_id`, `:1`) first asks for their values; a value left empty is
+an empty string (NULL for Oracle), and the NULL box binds NULL whatever the field holds. Values are passed as text, and
+Oracle converts them to the type they are compared with (dates in the session's date format). They are remembered by
+name, also after logging out, quitting or a crash (they are saved with RustOra's settings as soon as you click Run, as
+plain text): the next run offers them again, and sorting or filtering the result reuses them. `:NEW` and
+`:OLD` in a trigger being created are not bind variables and are not asked for.
+
 **Completion.** After two letters of a table name (after FROM, JOIN, INTO, UPDATE, USING or a comma in the FROM list)
 the editor offers your tables and views. Column names are offered for the tables of the statement, after `alias.` or
 while typing in a column position. Oracle's built-in SQL functions (`NVL`, `TO_CHAR`, `TRUNC`, `LISTAGG`, `ROW_NUMBER`…)

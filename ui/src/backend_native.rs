@@ -102,12 +102,18 @@ impl Backend {
         std::thread::spawn(move || d.stop());
     }
     /// Runs a statement; a query returns `page` rows and, with `cursor`, keeps the rest for `fetch`.
-    pub fn run(&self, sql: String, page: usize, cursor: Option<u64>, autocommit: bool, (filter, order): (String, String), cb: impl FnOnce(Result<RunOut, String>) + Send + 'static) {
+    pub fn run(&self, sql: String, page: usize, cursor: Option<u64>, autocommit: bool, shape: (String, String), cb: impl FnOnce(Result<RunOut, String>) + Send + 'static) {
+        self.run_binds(sql, Binds::new(), page, cursor, autocommit, shape, cb)
+    }
+    /// Runs a statement with values for its bind variables.
+    #[allow(clippy::too_many_arguments)]
+    pub fn run_binds(&self, sql: String, binds: Binds, page: usize, cursor: Option<u64>, autocommit: bool, (filter, order): (String, String),
+        cb: impl FnOnce(Result<RunOut, String>) + Send + 'static) {
         let me = self.clone();
         spawn(move || {
             if let Some(id) = cursor { me.cursors.lock().unwrap().remove(&id); }
             let c = me.get()?;
-            let (resp, cur) = db::run_out(&c, &sql, page, autocommit, &filter, &order)?;
+            let (resp, cur) = db::run_out(&c, &sql, page, autocommit, &filter, &order, &binds)?;
             if let (Some(id), Some(cur)) = (cursor, cur) { me.cursors.lock().unwrap().insert(id, cur); }
             Ok(resp)
         }, cb);

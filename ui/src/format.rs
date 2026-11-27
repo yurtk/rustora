@@ -2,6 +2,10 @@
 //! right-aligned on a "river" (SELECT / FROM / WHERE ...), one list item / condition per line, and PL/SQL blocks
 //! (DECLARE, BEGIN, EXCEPTION, IF, LOOP, CASE, subprogram bodies) indented by nesting. Comments and string literals
 //! are kept as they are, and blank lines between statements are preserved.
+//!
+//! To keep deep queries from drifting far to the right: a subquery that would start right of SUBQUERY_COL starts on
+//! the next line, just indented; and a long condition in parentheses has its AND / OR one per line, as does a long
+//! CASE expression its WHEN / ELSE.
 
 use crate::app::KW;
 use common::sql::{lex, K};
@@ -10,6 +14,12 @@ const IND: usize = 2;
 /// Width of the river: clause keywords end at query start + RIVER, their content starts one column later.
 const RIVER: usize = 6;
 const OPS: &[&str] = &[":=", "||", "<=", ">=", "<>", "!=", "=>", "..", "**", "^="];
+/// A subquery whose SELECT would start right of this column starts on the next line instead.
+const SUBQUERY_COL: usize = 30;
+/// Conditions in parentheses and CASE expressions longer than this (written on one line) are broken up.
+const LONG: usize = 60;
+/// In a long CASE, a THEN whose WHEN line would end right of this column goes on a line of its own.
+const WIDTH: usize = 80;
 /// Clause keywords that start a new line inside a query.
 const CLAUSES: &[&str] = &[
     "SELECT", "FROM", "WHERE", "GROUP", "ORDER", "HAVING", "UNION", "INTERSECT", "MINUS", "EXCEPT", "CONNECT", "START",
@@ -33,7 +43,9 @@ const JOIN_MODS: &[&str] = &["LEFT", "RIGHT", "FULL", "INNER", "CROSS", "OUTER",
 #[derive(PartialEq)]
 enum B { Decl, Body, If, Loop, Case, Arm }
 
-struct Paren { q: Option<usize>, list: Option<usize> }
+/// An open parenthesis: the start column of a query in it, the indent of a list one item a line (CREATE TABLE), and
+/// the column of a long condition in it, where its AND / OR go.
+struct Paren { q: Option<usize>, list: Option<usize>, cond: Option<usize> }
 
 struct Tk<'a> { k: K, s: &'a str, start: usize, end: usize, gap: usize }
 
@@ -47,8 +59,8 @@ struct F {
     /// Start column of the top-level query of the current statement.
     q: Option<usize>,
     clause: String,
-    /// Paren depths of open CASE expressions.
-    cases: Vec<usize>,
+    /// Open CASE expressions: their paren depth, and for a long one its column (WHEN / ELSE go below it).
+    cases: Vec<(usize, Option<usize>)>,
     stmt_start: bool,
     stmt_words: Vec<String>,
     /// Inside a PROCEDURE / FUNCTION / PACKAGE header: its IS / AS opens a declaration section.
@@ -134,6 +146,23 @@ fn tokens(text: &str) -> Vec<Tk<'_>> {
     v
 }
 
+/// The length of the tokens from `from` up to the one that `end` says closes them (nesting counted by `open`), as
+/// written on one line, and whether a SELECT is among them.
+fn span(toks: &[Tk], from: usize, open: impl Fn(&Tk) -> bool, end: impl Fn(&Tk) -> bool) -> (usize, bool) {
+    let (mut depth, mut len, mut select) = (0usize, 0usize, false);
+    for t in &toks[from..] {
+        if end(t) {
+            if depth == 0 { break; }
+            depth -= 1;
+        } else if open(t) {
+            depth += 1;
+        }
+        len += t.s.chars().count() + 1;
+        select |= t.k == K::Ident && t.s.eq_ignore_ascii_case("SELECT");
+    }
+    (len, select)
+}
+
 /// Formats SQL / PL-SQL source.
 pub fn format(text: &str) -> String {
     let toks = tokens(text);
@@ -172,7 +201,8 @@ pub fn format(text: &str) -> String {
         let u = if t.k == K::Ident { t.s.to_uppercase() } else { t.s.to_string() };
         let w = if t.k == K::Ident && KW.contains(&u.as_str()) { u.clone() } else { t.s.to_string() };
         let ss = std::mem::replace(&mut f.stmt_start, false);
-        let in_case = f.cases.last() == Some(&f.parens.len());
+        let in_case = f.cases.last().is_some_and(|c| c.0 == f.parens.len());
+        let case_col = f.cases.last().and_then(|c| c.1).filter(|_| in_case);
         let cq = f.cur_q();
         let space = f.space(t, &w);
         if t.k == K::Ident && f.stmt_words.len() < 8 { f.stmt_words.push(u.clone()); }
@@ -191,15 +221,20 @@ pub fn format(text: &str) -> String {
                 "(" => {
                     let list = f.parens.is_empty() && f.stmt_words.first().is_some_and(|w| w == "CREATE")
                         && f.stmt_words.iter().any(|w| w == "TABLE") && !f.stmt_words.iter().any(|w| w == "AS");
+                    // a condition in parentheses: after WHERE, AND, OR, NOT, another one's "(" ...
+                    let group = cq.is_some() && CONDS.contains(&f.clause.as_str())
+                        && (matches!(prev.as_str(), "(" | "WHERE" | "AND" | "OR" | "NOT" | "ON" | "HAVING" | "WHEN") || prev.is_empty());
                     f.emit(t, "(", space);
                     let list = list.then(|| f.line_indent());
-                    f.parens.push(Paren { q: None, list });
+                    let cond = group.then(|| span(&toks, i, |t| t.s == "(", |t| t.s == ")"))
+                        .filter(|&(len, select)| len > LONG || select).map(|_| f.col());
+                    f.parens.push(Paren { q: None, list, cond });
                     if let Some(n) = list { f.nl_at(n + IND); }
                 }
                 ")" => {
                     if let Some(n) = f.parens.pop().and_then(|p| p.list) { f.nl_at(n); }
                     let depth = f.parens.len();
-                    f.cases.retain(|&c| c <= depth);
+                    f.cases.retain(|c| c.0 <= depth);
                     f.emit(t, ")", false);
                 }
                 ";" => {
@@ -245,7 +280,30 @@ pub fn format(text: &str) -> String {
                 f.emit(t, &w, space);
                 f.stmt();
             }
-            "END" if in_case => { f.cases.pop(); f.emit(t, &w, space); }
+            "END" if in_case => {
+                if let Some(c) = case_col { f.nl_at(c); }
+                f.cases.pop();
+                f.emit(t, &w, space);
+            }
+            "THEN" if case_col.is_some() => {
+                // the arm up to the next WHEN / ELSE / END of this CASE
+                let mut depth = 0usize;
+                let arm: usize = toks[i..].iter().take_while(|t| {
+                    let k = if t.k == K::Ident { t.s.to_uppercase() } else { String::new() };
+                    match k.as_str() {
+                        "CASE" => { depth += 1; true }
+                        "END" if depth > 0 => { depth -= 1; true }
+                        "WHEN" | "ELSE" | "END" => depth > 0,
+                        _ => true,
+                    }
+                }).map(|t| t.s.chars().count() + 1).sum();
+                if f.col() + 5 + arm > WIDTH { f.nl_at(case_col.unwrap() + 2 * IND); }
+                f.emit(t, &w, space);
+            }
+            "WHEN" | "ELSE" if case_col.is_some() => {
+                f.nl_at(case_col.unwrap() + IND);
+                f.emit(t, &w, space);
+            }
             "END" => {
                 let nu = up(i);
                 f.pop_arm();
@@ -280,7 +338,13 @@ pub fn format(text: &str) -> String {
                 f.stmt();
             }
             "CASE" if ss => { f.emit(t, &w, space); f.blocks.push(B::Case); }
-            "CASE" => { f.emit(t, &w, space); f.cases.push(f.parens.len()); }
+            "CASE" => {
+                f.emit(t, &w, space);
+                let (len, _) = span(&toks, i, |t| t.k == K::Ident && t.s.eq_ignore_ascii_case("CASE"),
+                    |t| t.k == K::Ident && t.s.eq_ignore_ascii_case("END"));
+                let col = (len > LONG).then(|| f.col() - w.chars().count());
+                f.cases.push((f.parens.len(), col));
+            }
             "LOOP" if f.parens.is_empty() && !in_case => {
                 f.emit(t, &w, space);
                 f.blocks.push(B::Loop);
@@ -299,6 +363,12 @@ pub fn format(text: &str) -> String {
             // Start of a query / DML statement: its first column is the base of the river.
             "SELECT" | "WITH" if cq.is_none() => {
                 if !ss && f.parens.is_empty() && matches!(prev.as_str(), "AS" | "IS") { f.nl(); }
+                // a subquery far to the right starts on the next line, indented from the line it is in (or from the
+                // content of the query around it)
+                if prev == "(" && f.col() > SUBQUERY_COL {
+                    let outer = f.parens.iter().rev().skip(1).find_map(|p| p.q).or(f.q).map_or(0, |q| q + RIVER + 1);
+                    f.nl_at(f.line_indent().max(outer) + IND);
+                }
                 f.emit(t, &w, space);
                 f.set_q(f.col() - w.chars().count());
                 f.clause = u;
@@ -322,6 +392,14 @@ pub fn format(text: &str) -> String {
                 f.emit(t, &w, space);
                 f.clause = u;
                 f.between = false;
+            }
+            "AND" | "OR" if !in_case && f.parens.last().is_some_and(|p| p.cond.is_some()) => {
+                if u == "AND" && std::mem::take(&mut f.between) {
+                    f.emit(t, &w, space);
+                } else {
+                    f.nl_at(f.parens.last().and_then(|p| p.cond).unwrap());
+                    f.emit(t, &w, space);
+                }
             }
             "AND" | "OR" if cq.is_some() && !in_case && CONDS.contains(&f.clause.as_str()) => {
                 if u == "AND" && std::mem::take(&mut f.between) {
@@ -458,6 +536,38 @@ SELECT b
  WHERE c LIKE 'x%'
  ORDER BY 1;
 ");
+        assert_eq!(format(&once), once);
+    }
+
+    #[test]
+    fn compact_deep_queries() {
+        let q = "select a, case when x != substr(code, 1, 4) then :p || ' => ' || substr(code, 1, 4) || ' (changed)' else null end note \
+            from t where t.kind = 1 and substr(t.code, 1, 4) in (select m.id from m where (m.id = :p or m.code in (select code from m2 \
+            where code = m.code and id = :p) or m.id in (select h.id from h where (h.tab = 'M' and h.col = 'CODE' and h.val = :e))) \
+            and m.deleted = 0)";
+        let once = format(q);
+        assert_eq!(once, "\
+SELECT a,
+       CASE
+         WHEN x != substr(code, 1, 4)
+           THEN :p || ' => ' || substr(code, 1, 4) || ' (changed)'
+         ELSE NULL
+       END note
+  FROM t
+ WHERE t.kind = 1
+   AND substr(t.code, 1, 4) IN (
+         SELECT m.id
+           FROM m
+          WHERE (m.id = :p
+                 OR m.code IN (
+                   SELECT code
+                     FROM m2
+                    WHERE code = m.code
+                      AND id = :p)
+                 OR m.id IN (SELECT h.id
+                               FROM h
+                              WHERE (h.tab = 'M' AND h.col = 'CODE' AND h.val = :e)))
+            AND m.deleted = 0)");
         assert_eq!(format(&once), once);
     }
 

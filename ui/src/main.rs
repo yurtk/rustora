@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod about;
+mod bind_dialog;
 mod blob_view;
 mod calendar;
 mod app;

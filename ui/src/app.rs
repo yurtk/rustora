@@ -612,6 +612,11 @@ pub struct App {
     session_owner: Option<String>,
     /// The Drop dialog of a table, from the object browser's menu.
     drop_table: Option<crate::drop_table::DropTable>,
+    /// Bind variables' values entered this session, and the dialog asking for them before a run.
+    bind_values: crate::bind_dialog::Remembered,
+    bind_ask: Option<crate::bind_dialog::BindAsk>,
+    /// New bind values to write to disk at once (otherwise the app's state is saved only every 30 s and on exit).
+    bind_values_changed: bool,
 }
 
 /// The editor's file commands.
@@ -638,6 +643,8 @@ impl App {
         }
         cc.egui_ctx.set_theme(theme);
         let sessions = cc.storage.and_then(|st| eframe::get_value::<HashMap<String, Session>>(st, "sessions")).unwrap_or_default();
+        // bind variables' values, kept across runs of the app
+        let bind_values = cc.storage.and_then(|st| eframe::get_value(st, "bind_values")).unwrap_or_default();
         // "From the system" formats follow the system's current locale
         let locale = crate::settings::system_locale();
         let regional = cc.storage.and_then(|st| eframe::get_value::<Regional>(st, "regional")).unwrap_or_default()
@@ -646,7 +653,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None,
+            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -859,7 +866,23 @@ impl App {
         // the sort column by its position in the wrapping query (SELECT * keeps the result's columns)
         let order = t.order.map_or(String::new(), |(c, desc)| format!("{} {}", c + 1, if desc { "DESC" } else { "ASC" }));
         let (id, sql, filter) = (t.id, t.sql.clone(), t.filter.clone());
-        self.backend.run(sql, self.page_size, Some(id), self.autocommit, (filter, order), self.cb(ctx, move |r| Msg::Run(id, r)));
+        // bind variables get the values entered for them (asked before the run), NULL when there are none
+        let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values);
+        self.backend.run_binds(sql, binds, self.page_size, Some(id), self.autocommit, (filter, order), self.cb(ctx, move |r| Msg::Run(id, r)));
+    }
+
+    /// Runs an editor tab's statement (Run, F5): first asks for its bind variables' values, if it has any.
+    fn start_run(&mut self, ctx: &egui::Context, i: usize, asked: bool) {
+        let names = common::sql::bind_names(&self.tabs[i].sql);
+        if !asked && !names.is_empty() {
+            self.bind_ask = Some(crate::bind_dialog::BindAsk::new(self.tabs[i].id, names, &self.bind_values));
+            return;
+        }
+        // a different query starts without the previous one's filter
+        let t = &mut self.tabs[i];
+        if t.sql != t.last_run_sql { t.filter.clear(); t.order = None; }
+        t.last_run_sql = t.sql.clone();
+        self.run_tab(ctx, i);
     }
 
     /// Opens a table's or view's Columns / Data / SQL tab, or shows it if it is open already.
@@ -1366,9 +1389,10 @@ impl eframe::App for App {
         if let Some(owner) = &self.session_owner { self.sessions.insert(owner.clone(), self.session()); }
         eframe::set_value(storage, "sessions", &self.sessions);
         eframe::set_value(storage, "regional", &self.regional);
+        eframe::set_value(storage, "bind_values", &self.bind_values);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
         let msgs = std::mem::take(&mut *self.inbox.lock().unwrap());
         for m in msgs { self.handle(ctx, m); }
@@ -2040,12 +2064,26 @@ impl eframe::App for App {
             }
         }
         let run = run && self.tabs.get(self.active).is_some_and(|t| t.is_sql_editor());
-        if run && self.connected {
-            // a different query starts without the previous one's filter
-            let t = &mut self.tabs[self.active];
-            if t.sql != t.last_run_sql { t.filter.clear(); t.order = None; }
-            t.last_run_sql = t.sql.clone();
-            self.run_tab(ctx, self.active);
+        if run && self.connected && self.bind_ask.is_none() { self.start_run(ctx, self.active, false); }
+        if let Some(a) = self.bind_ask.as_mut() {
+            match crate::bind_dialog::show(ctx, a) {
+                Some(true) => {
+                    a.remember(&mut self.bind_values);
+                    self.bind_values_changed = true;
+                    let tab = a.tab;
+                    self.bind_ask = None;
+                    if let Some(i) = self.tabs.iter().position(|t| t.id == tab).filter(|_| self.connected) { self.start_run(ctx, i, true); }
+                }
+                Some(false) => self.bind_ask = None,
+                None => {}
+            }
+        }
+        // written at once, so that they survive a crash or power loss too
+        if std::mem::take(&mut self.bind_values_changed) {
+            if let Some(st) = frame.storage_mut() {
+                eframe::set_value(st, "bind_values", &self.bind_values);
+                st.flush();
+            }
         }
     }
 }

@@ -42,7 +42,12 @@ pub struct RunReq {
     /// For a query: an ORDER BY list for its rows (`2 DESC`); empty to keep the query's own order.
     #[serde(default)]
     pub order: String,
+    /// Values of the statement's bind variables, by name (as written after the colon); None is NULL.
+    #[serde(default)]
+    pub binds: Binds,
 }
+/// Bind variables' values by name; None is NULL.
+pub type Binds = Vec<(String, Option<String>)>;
 fn default_page() -> usize { 500 }
 fn yes() -> bool { true }
 

@@ -274,7 +274,7 @@ msgstr "Rollback e chiudi"
 msgid "Close"
 msgstr "Chiudi"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -909,7 +909,7 @@ msgstr "Elimina"
 msgid "Loading…"
 msgstr "Caricamento…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
 msgid "Name"
 msgstr "Nome"
 
@@ -1595,6 +1595,27 @@ msgstr "I dati della vista restano nelle sue tabelle, ma la vista stessa non si 
 msgid "Are you sure you want to drop the table {}?"
 msgstr "Eliminare davvero la tabella {}?"
 
+#: ui/src/bind_dialog.rs
+msgid "Enter bind values"
+msgstr "Inserisci i valori delle variabili"
+
+#: ui/src/bind_dialog.rs
+msgid "Values are passed as text; Oracle converts them to the type they are compared with."
+msgstr "I valori sono passati come testo; Oracle li converte nel tipo con cui vengono confrontati."
+
+#: ui/src/bind_dialog.rs
+msgid "Value"
+msgstr "Valore"
+
+#: ui/src/bind_dialog.rs
+msgid "Bind NULL instead of a value"
+msgstr "Associa NULL invece di un valore"
+
+#. debugger button: run to the next breakpoint
+#: ui/src/bind_dialog.rs
+msgid "Run"
+msgstr "Esegui"
+
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
 msgstr "ISO 8601 (2026-11-20)"
@@ -1893,10 +1914,6 @@ msgid "Null?"
 msgstr "Null?"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Value"
-msgstr "Valore"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Sort ascending"
 msgstr "Ordina in modo crescente"
 
@@ -1915,11 +1932,6 @@ msgstr "Passo sopra"
 #. shown from a list of options or a message made elsewhere
 msgid "Step out"
 msgstr "Passo fuori"
-
-#. debugger button: run to the next breakpoint
-#. shown from a list of options or a message made elsewhere
-msgid "Run"
-msgstr "Esegui"
 
 #. shown from a list of options or a message made elsewhere
 msgid "To the next breakpoint or the end (F9)"

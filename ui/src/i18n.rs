@@ -255,6 +255,7 @@ mod tests {
             ("files.rs", include_str!("files.rs")), ("outline_panel.rs", include_str!("outline_panel.rs")),
             ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")), ("calendar.rs", include_str!("calendar.rs")),
             ("drop_table.rs", include_str!("drop_table.rs")),
+            ("bind_dialog.rs", include_str!("bind_dialog.rs")),
         ];
         let mut v = vec![];
         for (file, src) in sources {
