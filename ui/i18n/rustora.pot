@@ -179,6 +179,14 @@ msgid " · fetch took {}"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "View {} dropped"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Table {} dropped"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "The statements before it were applied (DDL commits at once); Reload shows the current structure."
 msgstr ""
 
@@ -266,7 +274,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
 msgid "Cancel"
 msgstr ""
 
@@ -340,6 +348,11 @@ msgstr ""
 
 #: ui/src/app.rs ui/src/table_view.rs
 msgid "Edit table…"
+msgstr ""
+
+#. button: deletes a scheduler job, after asking
+#: ui/src/app.rs ui/src/job_view.rs
+msgid "Drop…"
 msgstr ""
 
 #: ui/src/app.rs
@@ -672,7 +685,7 @@ msgid "Remove the filter"
 msgstr ""
 
 #. button: run the changes in the database
-#: ui/src/app.rs ui/src/table_view.rs ui/src/blob_view.rs
+#: ui/src/app.rs ui/src/table_view.rs ui/src/blob_view.rs ui/src/drop_table.rs
 msgid "Apply"
 msgstr ""
 
@@ -875,11 +888,6 @@ msgstr ""
 msgid "Load this section again (F5)"
 msgstr ""
 
-#. button: deletes a scheduler job, after asking
-#: ui/src/job_view.rs
-msgid "Drop…"
-msgstr ""
-
 #: ui/src/job_view.rs
 msgid "Delete the job"
 msgstr ""
@@ -893,7 +901,7 @@ msgid "The job is deleted; its run log stays until the scheduler purges it. This
 msgstr ""
 
 #. button: deletes a scheduler job (DBMS_SCHEDULER.DROP_JOB)
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/drop_table.rs
 msgid "Drop"
 msgstr ""
 
@@ -901,7 +909,7 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: ui/src/job_view.rs ui/src/table_editor.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
 msgid "Name"
 msgstr ""
 
@@ -1555,6 +1563,38 @@ msgstr ""
 msgid "Click a day to use it with this time"
 msgstr ""
 
+#: ui/src/drop_table.rs
+msgid "Prompts"
+msgstr ""
+
+#: ui/src/drop_table.rs
+msgid "Owner"
+msgstr ""
+
+#: ui/src/drop_table.rs
+msgid "Cascade constraints"
+msgstr ""
+
+#: ui/src/drop_table.rs
+msgid "Purge"
+msgstr ""
+
+#: ui/src/drop_table.rs
+msgid "Drop at once, not into the recycle bin (FLASHBACK TABLE cannot bring it back)"
+msgstr ""
+
+#: ui/src/drop_table.rs
+msgid "Are you sure you want to drop the view {}?"
+msgstr ""
+
+#: ui/src/drop_table.rs
+msgid "The view's data stays in its tables, but the view itself cannot be restored."
+msgstr ""
+
+#: ui/src/drop_table.rs
+msgid "Are you sure you want to drop the table {}?"
+msgstr ""
+
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
 msgstr ""
@@ -1650,6 +1690,38 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Primary key"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Its data is lost: this cannot be undone."
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "It goes to the recycle bin, from where FLASHBACK TABLE can restore it."
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "DROP VIEW commits the open transaction."
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "DROP TABLE commits the open transaction."
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Drop the view (DROP VIEW)"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Drop the table (DROP TABLE)"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Also drop the foreign keys that refer to this view's primary or unique key"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Also drop the foreign keys of other tables that refer to this one"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

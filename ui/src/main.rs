@@ -8,6 +8,7 @@ mod app;
 mod clipboard;
 mod complete;
 mod debugger;
+mod drop_table;
 mod files;
 mod format;
 mod i18n;

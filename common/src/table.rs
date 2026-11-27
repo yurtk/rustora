@@ -89,6 +89,23 @@ pub struct StorageDef {
     pub pct_increase: String,
 }
 
+/// `DROP TABLE` for a table named as in the dictionary, with CASCADE CONSTRAINTS (the foreign keys of other tables
+/// that refer to it) and PURGE (not into the recycle bin).
+pub fn drop_table_sql(name: &str, cascade: bool, purge: bool) -> String {
+    let mut s = format!("DROP TABLE {}", display_name(name));
+    if cascade { s += " CASCADE CONSTRAINTS"; }
+    if purge { s += " PURGE"; }
+    s
+}
+
+/// `DROP VIEW` for a view named as in the dictionary, with CASCADE CONSTRAINTS (the foreign keys that refer to the
+/// view's own constraints). A view has no PURGE: it does not go to the recycle bin.
+pub fn drop_view_sql(name: &str, cascade: bool) -> String {
+    let mut s = format!("DROP VIEW {}", display_name(name));
+    if cascade { s += " CASCADE CONSTRAINTS"; }
+    s
+}
+
 /// Bytes of a size written as `65536`, `64K`, `1M`, `2G` or `1T`.
 pub fn size_bytes(s: &str) -> Option<u64> {
     let s = s.trim().to_uppercase();
@@ -467,6 +484,15 @@ pub fn ddl(orig: Option<&TableDef>, t: &TableDef) -> Result<Vec<String>, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn drop_table() {
+        assert_eq!(drop_table_sql("EMP", false, false), "DROP TABLE EMP");
+        assert_eq!(drop_table_sql("EMP", true, true), "DROP TABLE EMP CASCADE CONSTRAINTS PURGE");
+        assert_eq!(drop_table_sql("Mixed Case", false, true), "DROP TABLE \"Mixed Case\" PURGE");
+        assert_eq!(drop_view_sql("EMP_V", false), "DROP VIEW EMP_V");
+        assert_eq!(drop_view_sql("EMP_V", true), "DROP VIEW EMP_V CASCADE CONSTRAINTS");
+    }
 
     fn col(name: &str, ty: &str, pk: bool) -> ColumnDef {
         ColumnDef { orig: None, name: name.into(), data_type: ty.into(), nullable: !pk, pk, ..Default::default() }

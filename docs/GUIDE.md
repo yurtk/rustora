@@ -61,8 +61,11 @@ Pick an object type, then double-click an object:
 - **Other objects** open their DDL or source (via DBMS_METADATA). Edit it and press F5 to compile; compile errors come
   from USER_ERRORS.
 
-Right-click a table for **Edit table…** / **New table…** (see [Table editor](#table-editor)), and a program unit for
-**Debug…** (see [PL/SQL debugger](#plsql-debugger)).
+Right-click a table for **Edit table…** / **New table…** (see [Table editor](#table-editor)), a table or view for
+**Drop…**, and a program unit for **Debug…** (see [PL/SQL debugger](#plsql-debugger)). **Drop…** asks first and shows
+the statement on its SQL tab: **Cascade constraints** also drops the foreign keys of other tables that refer to it, and
+for a table **Purge** drops it at once instead of into the recycle bin (from where FLASHBACK TABLE can restore it; a
+dropped view cannot be restored). Like all DDL, it commits an open transaction.
 
 ## SQL editor
 

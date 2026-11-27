@@ -254,6 +254,7 @@ mod tests {
             ("about.rs", include_str!("about.rs")), ("blob_view.rs", include_str!("blob_view.rs")), ("source_search.rs", include_str!("source_search.rs")),
             ("files.rs", include_str!("files.rs")), ("outline_panel.rs", include_str!("outline_panel.rs")),
             ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")), ("calendar.rs", include_str!("calendar.rs")),
+            ("drop_table.rs", include_str!("drop_table.rs")),
         ];
         let mut v = vec![];
         for (file, src) in sources {
@@ -301,6 +302,10 @@ mod tests {
         "Run now", "Enable", "Disable", "Stop", "Drop", "Create", "Apply",
         "Switch the trigger off: ALTER TRIGGER … DISABLE", "Switch the trigger on: ALTER TRIGGER … ENABLE", "Trigger", "Event",
         "Status", "Valid", "Disabled", "Primary key",
+        "Its data is lost: this cannot be undone.", "It goes to the recycle bin, from where FLASHBACK TABLE can restore it.",
+        "DROP VIEW commits the open transaction.", "DROP TABLE commits the open transaction.", "Drop the view (DROP VIEW)",
+        "Drop the table (DROP TABLE)", "Also drop the foreign keys that refer to this view's primary or unique key",
+        "Also drop the foreign keys of other tables that refer to this one",
         // a table's or view's Details, named in db::object_details
         "Name", "Created", "Last DDL", "Comment", "Text length", "Read only", "Check option", "Triggers", "Rows", "Blocks",
         "Empty blocks", "Average row length", "Sample size", "Last analyzed", "Statistics stale", "Size", "Tablespace",

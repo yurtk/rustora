@@ -53,6 +53,8 @@ enum Msg {
     TableViewTriggers(u64, Result<Vec<common::table::TriggerInfo>, String>),
     TriggerSwitched(u64, Result<String, String>),
     TableViewDetails(u64, Result<Vec<(String, String)>, String>),
+    /// A table or view (true) has been dropped, or not.
+    TableDropped(String, bool, Result<String, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
     ViewApplied(u64, String, Result<RunOut, String>),
     /// The edited view was created under a temporary name to check it (tab, the SQL, the temporary view, outcome).
@@ -202,6 +204,13 @@ pub(crate) fn default_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
 
 /// A dialog with a default button has closed: the next one focuses its own.
 pub(crate) fn dialog_closed(ctx: &egui::Context) { ctx.data_mut(|d| d.remove::<bool>(default_focus_id())); }
+
+/// The schema a login works in: the user, or with a proxy login (`proxy[schema]`) the schema in brackets; upper-cased
+/// unless it is in double quotes.
+fn schema_of(user: &str) -> String {
+    let u = user.split_once('[').map_or(user, |(_, s)| s.trim_end_matches(']')).trim();
+    if u.len() >= 2 && u.starts_with('"') && u.ends_with('"') { u[1..u.len() - 1].to_string() } else { u.to_uppercase() }
+}
 
 /// A query's run time: "0.42 s", "12.3 s", "2 min 05 s".
 fn duration(secs: f64) -> String {
@@ -601,6 +610,8 @@ pub struct App {
     /// Remembered sessions by login (`session_key`), and the login the open tabs belong to.
     sessions: HashMap<String, Session>,
     session_owner: Option<String>,
+    /// The Drop dialog of a table, from the object browser's menu.
+    drop_table: Option<crate::drop_table::DropTable>,
 }
 
 /// The editor's file commands.
@@ -635,7 +646,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None,
+            sessions, session_owner: None, drop_table: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -1275,6 +1286,24 @@ impl App {
                     }
                 }
             },
+            Msg::TableDropped(name, view, r) => {
+                self.open_tx = false; // DDL commits, even when it fails
+                match r {
+                    Ok(_) => {
+                        self.drop_table = None;
+                        crate::app::dialog_closed(ctx);
+                        let name = common::table::display_name(&name);
+                        self.status = if view { trf!("View {} dropped", name) } else { trf!("Table {} dropped", name) };
+                        self.cols.clear();
+                        self.load_names(ctx);
+                        self.refresh(ctx);
+                    }
+                    Err(e) => if let Some(d) = self.drop_table.as_mut() {
+                        d.busy = false;
+                        d.error = Some(crate::i18n::tr_msg(&e).to_string());
+                    },
+                }
+            }
             Msg::Applied(id, name, r) => {
                 let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e });
                 self.cols.clear(); // column names may have changed
@@ -1363,6 +1392,7 @@ impl eframe::App for App {
         let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
+        let mut drop_table = None::<(String, bool)>; // a table or view (true) to open the Drop dialog for
         let mut table_action = table_editor::Action::None;
         let (mut open_search, mut search_action) = (false, source_search::Action::None);
         let (mut debug, mut debug_action) = (None::<String>, debugger::Action::None);
@@ -1543,6 +1573,10 @@ impl eframe::App for App {
                             if tables {
                                 if ui.button(tr("Edit table…")).clicked() { edit_table = Some(Some(n.clone())); ui.close(); }
                                 if ui.button(tr("New table…")).clicked() { edit_table = Some(None); ui.close(); }
+                            }
+                            if queryable {
+                                let tip = tr(if views { "Drop the view (DROP VIEW)" } else { "Drop the table (DROP TABLE)" });
+                                if ui.button(tr("Drop…")).on_hover_text(tip).clicked() { drop_table = Some((n.clone(), views)); ui.close(); }
                             }
                             if ui.button(tr("View DDL")).clicked() { open = Some(n.clone()); ui.close(); }
                             if DEBUGGABLE.contains(&KINDS[self.kind]) && ui.button(tr("Debug…")).clicked() { debug = Some(n.clone()); ui.close(); }
@@ -1853,6 +1887,22 @@ impl eframe::App for App {
             if let Some(yes) = answer {
                 self.close_ask = None;
                 if yes { self.close_tab(i); }
+            }
+        }
+        if let Some((name, view)) = drop_table {
+            self.drop_table = Some(crate::drop_table::DropTable::new(schema_of(&self.login.user), name, view));
+        }
+        if let Some(d) = self.drop_table.as_mut() {
+            match crate::drop_table::show(ctx, d, self.connected && self.open_tx) {
+                Some(crate::drop_table::Answer::Drop(sql)) if self.connected => {
+                    d.busy = true;
+                    d.error = None;
+                    let (name, view) = (d.name.clone(), d.view);
+                    self.backend.exec(vec![sql], self.cb(ctx, move |r| Msg::TableDropped(name, view, r)));
+                }
+                Some(crate::drop_table::Answer::Drop(_)) => d.error = Some(tr("Not connected").into()),
+                Some(crate::drop_table::Answer::Cancel) => self.drop_table = None,
+                None => {}
             }
         }
         if self.connected {
@@ -3303,6 +3353,14 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn schema_of_login() {
+        use super::schema_of;
+        assert_eq!(schema_of("kub"), "KUB");
+        assert_eq!(schema_of("admin[hr]"), "HR");
+        assert_eq!(schema_of("\"MixedCase\""), "MixedCase");
+    }
+
     #[test]
     fn sessions_round_trip() {
         use super::{session_key, SavedTab, Session};

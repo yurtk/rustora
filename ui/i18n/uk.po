@@ -179,6 +179,14 @@ msgid " · fetch took {}"
 msgstr " · вибірка тривала {}"
 
 #: ui/src/app.rs
+msgid "View {} dropped"
+msgstr "Подання {} видалено"
+
+#: ui/src/app.rs
+msgid "Table {} dropped"
+msgstr "Таблицю {} видалено"
+
+#: ui/src/app.rs
 msgid "The statements before it were applied (DDL commits at once); Reload shows the current structure."
 msgstr "Інструкції перед нею застосовано (DDL фіксується одразу); «Перезавантажити» покаже поточну структуру."
 
@@ -266,7 +274,7 @@ msgstr "Відкотити й закрити"
 msgid "Close"
 msgstr "Закрити"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
 msgid "Cancel"
 msgstr "Скасувати"
 
@@ -341,6 +349,11 @@ msgstr "Запит даних"
 #: ui/src/app.rs ui/src/table_view.rs
 msgid "Edit table…"
 msgstr "Редагувати таблицю…"
+
+#. button: deletes a scheduler job, after asking
+#: ui/src/app.rs ui/src/job_view.rs
+msgid "Drop…"
+msgstr "Видалити…"
 
 #: ui/src/app.rs
 msgid "View DDL"
@@ -672,7 +685,7 @@ msgid "Remove the filter"
 msgstr "Прибрати фільтр"
 
 #. button: run the changes in the database
-#: ui/src/app.rs ui/src/table_view.rs ui/src/blob_view.rs
+#: ui/src/app.rs ui/src/table_view.rs ui/src/blob_view.rs ui/src/drop_table.rs
 msgid "Apply"
 msgstr "Застосувати"
 
@@ -875,11 +888,6 @@ msgstr "Оновити"
 msgid "Load this section again (F5)"
 msgstr "Завантажити цей розділ ще раз (F5)"
 
-#. button: deletes a scheduler job, after asking
-#: ui/src/job_view.rs
-msgid "Drop…"
-msgstr "Видалити…"
-
 #: ui/src/job_view.rs
 msgid "Delete the job"
 msgstr "Видалити завдання"
@@ -893,7 +901,7 @@ msgid "The job is deleted; its run log stays until the scheduler purges it. This
 msgstr "Завдання буде видалено; його журнал запусків лишається, доки планувальник його не очистить. Це неможливо скасувати."
 
 #. button: deletes a scheduler job (DBMS_SCHEDULER.DROP_JOB)
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/drop_table.rs
 msgid "Drop"
 msgstr "Видалити"
 
@@ -901,7 +909,7 @@ msgstr "Видалити"
 msgid "Loading…"
 msgstr "Завантаження…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs
 msgid "Name"
 msgstr "Назва"
 
@@ -1555,6 +1563,38 @@ msgstr "Сьогодні"
 msgid "Click a day to use it with this time"
 msgstr "Клацніть день, щоб узяти його з цим часом"
 
+#: ui/src/drop_table.rs
+msgid "Prompts"
+msgstr "Параметри"
+
+#: ui/src/drop_table.rs
+msgid "Owner"
+msgstr "Власник"
+
+#: ui/src/drop_table.rs
+msgid "Cascade constraints"
+msgstr "Каскадно видалити обмеження"
+
+#: ui/src/drop_table.rs
+msgid "Purge"
+msgstr "Purge (без кошика)"
+
+#: ui/src/drop_table.rs
+msgid "Drop at once, not into the recycle bin (FLASHBACK TABLE cannot bring it back)"
+msgstr "Видалити одразу, а не в кошик (FLASHBACK TABLE не зможе її повернути)"
+
+#: ui/src/drop_table.rs
+msgid "Are you sure you want to drop the view {}?"
+msgstr "Ви впевнені, що хочете видалити подання {}?"
+
+#: ui/src/drop_table.rs
+msgid "The view's data stays in its tables, but the view itself cannot be restored."
+msgstr "Дані подання лишаються в його таблицях, але саме подання відновити не можна."
+
+#: ui/src/drop_table.rs
+msgid "Are you sure you want to drop the table {}?"
+msgstr "Ви впевнені, що хочете видалити таблицю {}?"
+
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
 msgstr "ISO 8601 (2026-11-20)"
@@ -1651,6 +1691,38 @@ msgstr "Вимкнено"
 #. shown from a list of options or a message made elsewhere
 msgid "Primary key"
 msgstr "Первинний ключ"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Its data is lost: this cannot be undone."
+msgstr "Її дані буде втрачено: це не можна скасувати."
+
+#. shown from a list of options or a message made elsewhere
+msgid "It goes to the recycle bin, from where FLASHBACK TABLE can restore it."
+msgstr "Вона потрапить у кошик, звідки її можна відновити FLASHBACK TABLE."
+
+#. shown from a list of options or a message made elsewhere
+msgid "DROP VIEW commits the open transaction."
+msgstr "DROP VIEW фіксує відкриту транзакцію."
+
+#. shown from a list of options or a message made elsewhere
+msgid "DROP TABLE commits the open transaction."
+msgstr "DROP TABLE фіксує відкриту транзакцію."
+
+#. shown from a list of options or a message made elsewhere
+msgid "Drop the view (DROP VIEW)"
+msgstr "Видалити подання (DROP VIEW)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Drop the table (DROP TABLE)"
+msgstr "Видалити таблицю (DROP TABLE)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Also drop the foreign keys that refer to this view's primary or unique key"
+msgstr "Також видалити зовнішні ключі, що посилаються на первинний або унікальний ключ цього подання"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Also drop the foreign keys of other tables that refer to this one"
+msgstr "Також видалити зовнішні ключі інших таблиць, що посилаються на цю"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Created"
