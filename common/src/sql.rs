@@ -102,6 +102,17 @@ pub fn view_check(ddl: &str, tmp: &str) -> Option<(String, String)> {
     Some((format!("CREATE NOFORCE VIEW {name}{}", &ddl[rest..]), name))
 }
 
+/// The view `ddl` creates: its schema, if one is written, and name, as in the dictionary.
+pub fn view_name(ddl: &str) -> Option<(Option<String>, String)> {
+    let ddl = ddl.trim();
+    let (schema, end) = view_head(ddl)?;
+    let toks = lex(&ddl[..end]);
+    let last = toks.last()?;
+    let dict = |t: &Tok| norm(ddl, t);
+    let schema = schema.and_then(|_| toks.iter().rev().filter(|t| matches!(t.k, K::Ident | K::Quoted)).nth(1).map(dict));
+    Some((schema, dict(last)))
+}
+
 /// Whether `sql` creates or replaces a view.
 pub fn creates_view(sql: &str) -> bool { view_head(sql.trim()).is_some() }
 
@@ -153,6 +164,60 @@ pub fn bracket_pair(text: &str, cursor: usize) -> Option<(usize, Option<usize>)>
     };
     let char_at = |b: usize| text[..b].chars().count();
     Some((at, partner.map(|&(b, _)| char_at(b))))
+}
+
+/// The statements of a script, as byte ranges of `text`, without the comments between them. A SQL statement ends at
+/// its `;` (which the range includes); a PL/SQL block or unit (DECLARE, BEGIN, CREATE PROCEDURE / FUNCTION / PACKAGE
+/// / TRIGGER / TYPE), whose code has `;` of its own, ends at a `/` alone on a line (which the range leaves out), as
+/// in SQL*Plus. A statement left open at the end of the text ends there.
+pub fn split_script(text: &str) -> Vec<std::ops::Range<usize>> {
+    let toks = lex(text);
+    let word = |t: &Tok| (t.k == K::Ident).then(|| text[t.s..t.e].to_uppercase());
+    let alone = |t: &Tok| {
+        let a = text[..t.s].rfind('\n').map_or(0, |n| n + 1);
+        let z = text[t.e..].find('\n').map_or(text.len(), |n| t.e + n);
+        text[a..t.s].trim().is_empty() && text[t.e..z].trim().is_empty()
+    };
+    // whether the statement starting at token i is PL/SQL
+    let is_unit = |i: usize| {
+        let words: Vec<String> = toks[i..].iter().filter(|t| t.k != K::Comment).take(5).map_while(word).collect();
+        let w = |k: usize| words.get(k).map_or("", String::as_str);
+        match w(0) {
+            "DECLARE" | "BEGIN" => true,
+            "CREATE" => {
+                let mut k = 1;
+                while matches!(w(k), "OR" | "REPLACE" | "EDITIONABLE" | "NONEDITIONABLE") { k += 1; }
+                matches!(w(k), "PROCEDURE" | "FUNCTION" | "PACKAGE" | "TRIGGER" | "TYPE" | "LIBRARY")
+            }
+            _ => false,
+        }
+    };
+    let (mut out, mut start, mut unit, mut last_end) = (vec![], None::<usize>, false, 0);
+    for (i, t) in toks.iter().enumerate() {
+        if t.k == K::Comment { continue; }
+        let s = &text[t.s..t.e];
+        if t.k == K::Punct && s == "/" && alone(t) {
+            if let Some(a) = start.take() { out.push(a..last_end); }
+            continue;
+        }
+        if start.is_none() {
+            start = Some(t.s);
+            unit = is_unit(i);
+        }
+        last_end = t.e;
+        if t.k == K::Punct && s == ";" && !unit {
+            out.push(start.take().unwrap()..t.e);
+        }
+    }
+    if let Some(a) = start { out.push(a..last_end); }
+    out
+}
+
+/// The statement of a script the cursor (a byte position) is in: the last one starting at or before it, else the
+/// first one.
+pub fn statement_at(text: &str, cursor: usize) -> Option<std::ops::Range<usize>> {
+    let all = split_script(text);
+    all.iter().rev().find(|r| r.start <= cursor).or(all.first()).cloned()
 }
 
 /// A statement without the comments (and spaces) before and after it: `-- all rows` on the line above a query, or after
@@ -309,7 +374,32 @@ pub fn single_table(sql: &str) -> Option<SingleTable> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bind_names, bracket_pair};
+    use super::{bind_names, bracket_pair, split_script, statement_at, view_name};
+
+    #[test]
+    fn scripts() {
+        let t = "-- head\ncreate view v as select 1 a from dual;\n\ncomment on table v is 'x; y';\n\
+            begin\n  null;\nend;\n/\ncreate or replace procedure p is begin null; end p;\n/\nselect 2 from dual -- no ;\n";
+        let parts: Vec<&str> = split_script(t).into_iter().map(|r| &t[r]).collect();
+        assert_eq!(parts, vec!["create view v as select 1 a from dual;", "comment on table v is 'x; y';",
+            "begin\n  null;\nend;", "create or replace procedure p is begin null; end p;", "select 2 from dual"]);
+        // a statement without its ; before a /
+        assert_eq!(split_script("select 1 from dual\n/\n").len(), 1);
+        // a division is not a /
+        assert_eq!(split_script("select 4 / 2 from dual;").len(), 1);
+        assert!(split_script("-- only a comment\n").is_empty());
+        let at = |c: usize| statement_at(t, c).map(|r| &t[r]);
+        assert_eq!(at(0), Some("create view v as select 1 a from dual;")); // in the comment before the first one
+        assert_eq!(at(t.find("comment on").unwrap() + 3), Some("comment on table v is 'x; y';"));
+        assert_eq!(at(t.find("x; y").unwrap() + 6), Some("comment on table v is 'x; y';")); // after its ;
+    }
+
+    #[test]
+    fn view_names() {
+        assert_eq!(view_name("create or replace view emp_v as select 1 a from dual"), Some((None, "EMP_V".into())));
+        assert_eq!(view_name("CREATE VIEW hr.\"Emp V\" (a) AS SELECT 1 FROM dual"), Some((Some("HR".into()), "Emp V".into())));
+        assert_eq!(view_name("select 1 from dual"), None);
+    }
 
     #[test]
     fn brackets() {

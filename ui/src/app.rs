@@ -55,6 +55,8 @@ enum Msg {
     TableViewDetails(u64, Result<Vec<(String, String)>, String>),
     /// A table or view (true) has been dropped, or not.
     TableDropped(String, bool, Result<String, String>),
+    /// A statement of a script has run: the tab, and its result.
+    ScriptStep(u64, Result<RunOut, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
     ViewApplied(u64, String, Result<RunOut, String>),
     /// The edited view was created under a temporary name to check it (tab, the SQL, the temporary view, outcome).
@@ -139,6 +141,8 @@ fn default_page_size() -> usize { DEFAULT_PAGE_SIZE }
 
 /// Set (in egui's temporary data) when a result's Stop button is clicked; the app then interrupts the statement.
 const STOP_REQUEST: &str = "stop_request";
+/// Set by the editor when Ctrl+Enter asks to run the statement at the cursor.
+const RUN_AT_CURSOR: &str = "run_at_cursor";
 
 /// "Fetch all" stops at this many rows in the grid.
 pub(crate) const FETCH_ALL_CAP: usize = 100_000;
@@ -278,6 +282,24 @@ struct Tab {
     outline: outline_panel::OutlineCache,
     /// Put the cursor in the outline's filter on the next frame.
     outline_focus: bool,
+    /// A script being run (F5 with several statements), and the log of the last one: a line per statement, true for
+    /// an error.
+    script: Option<Script>,
+    script_log: Vec<(bool, String)>,
+    /// The statement run instead of the whole text (Ctrl+Enter: the one at the cursor); also used by reruns.
+    run_text: Option<String>,
+}
+
+/// A script being run, one statement after another.
+struct Script {
+    /// The statements, with the line each starts on.
+    stmts: Vec<(String, usize)>,
+    /// The one running.
+    next: usize,
+    /// When the script started (egui time, seconds).
+    started: f64,
+    /// A statement changed the database's objects: names and columns are read again at the end.
+    ddl: bool,
 }
 
 impl Tab {
@@ -287,6 +309,7 @@ impl Tab {
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
             filter: String::new(), order: None, focus_filter: false, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
+            script: None, script_log: vec![], run_text: None,
         }
     }
 
@@ -683,7 +706,11 @@ impl App {
     fn session(&self) -> Session {
         let mut s = Session::default();
         for (i, t) in self.tabs.iter().enumerate() {
-            let saved = if let Some(v) = &t.table_view {
+            let saved = if let Some(v) = t.table_view.as_ref().filter(|v| v.is_new()) {
+                // a view not created yet: its SQL, in a SQL tab
+                let sql = v.sql_text().unwrap_or_default();
+                Some(SavedTab::Sql { title: t.title.clone(), sql, saved_sql: String::new(), is_object: false, file_name: None, file_path: None, crlf: false })
+            } else if let Some(v) = &t.table_view {
                 Some(SavedTab::Object { name: v.name.clone(), view: v.view, section: v.section, filter: t.filter.clone(), order: t.order })
             } else if let Some(ed) = &t.table {
                 // a table being loaded is known by its title only
@@ -865,24 +892,71 @@ impl App {
         t.run_started = Some(ctx.input(|i| i.time));
         // the sort column by its position in the wrapping query (SELECT * keeps the result's columns)
         let order = t.order.map_or(String::new(), |(c, desc)| format!("{} {}", c + 1, if desc { "DESC" } else { "ASC" }));
-        let (id, sql, filter) = (t.id, t.sql.clone(), t.filter.clone());
+        let (id, sql, filter) = (t.id, t.run_text.clone().unwrap_or_else(|| t.sql.clone()), t.filter.clone());
         // bind variables get the values entered for them (asked before the run), NULL when there are none
         let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values);
         self.backend.run_binds(sql, binds, self.page_size, Some(id), self.autocommit, (filter, order), self.cb(ctx, move |r| Msg::Run(id, r)));
     }
 
-    /// Runs an editor tab's statement (Run, F5): first asks for its bind variables' values, if it has any.
-    fn start_run(&mut self, ctx: &egui::Context, i: usize, asked: bool) {
-        let names = common::sql::bind_names(&self.tabs[i].sql);
+    /// Runs an editor tab's statement: Run (F5, Ctrl+Enter) the one at the cursor, Run script (Shift+F5, `script`) all
+    /// of them, one after another. Text with one statement runs as it is either way. First asks for the values of bind
+    /// variables, if there are any.
+    fn start_run(&mut self, ctx: &egui::Context, i: usize, script: bool, asked: bool) {
+        let t = &self.tabs[i];
+        // (a database object's source is compiled whole: a package body's procedures are no statements of a script)
+        let parts = if t.is_object { vec![] } else { common::sql::split_script(&t.sql) };
+        let script = script && parts.len() > 1;
+        let one = (!script && parts.len() > 1).then(|| {
+            let cursor = TextEditState::load(ctx, egui::Id::unique(("editor", t.id))).and_then(|s| s.cursor.char_range())
+                .map_or(0, |r| byte_at(&t.sql, r.primary.index.0));
+            common::sql::statement_at(&t.sql, cursor).map(|r| t.sql[r].to_string())
+        }).flatten();
+        let texts: Vec<&str> = match &one {
+            Some(s) => vec![s.as_str()],
+            None if script => parts.iter().map(|r| &t.sql[r.clone()]).collect(),
+            None => vec![t.sql.as_str()],
+        };
+        let mut names: Vec<String> = vec![];
+        for n in texts.iter().flat_map(|s| common::sql::bind_names(s)) {
+            if !names.iter().any(|m| m.eq_ignore_ascii_case(&n)) { names.push(n); }
+        }
         if !asked && !names.is_empty() {
-            self.bind_ask = Some(crate::bind_dialog::BindAsk::new(self.tabs[i].id, names, &self.bind_values));
+            self.bind_ask = Some(crate::bind_dialog::BindAsk::new(t.id, names, &self.bind_values, script));
+            return;
+        }
+        if script {
+            let stmts = parts.iter().map(|r| (t.sql[r.clone()].to_string(), t.sql[..r.start].matches('\n').count() + 1)).collect();
+            let t = &mut self.tabs[i];
+            t.script = Some(Script { stmts, next: 0, started: ctx.input(|i| i.time), ddl: false });
+            t.script_log.clear();
+            t.result = None;
+            t.status_error = None;
+            t.run_text = None;
+            t.grid_shown = true;
+            self.script_step(ctx, i);
             return;
         }
         // a different query starts without the previous one's filter
         let t = &mut self.tabs[i];
-        if t.sql != t.last_run_sql { t.filter.clear(); t.order = None; }
-        t.last_run_sql = t.sql.clone();
+        t.run_text = one;
+        let run = t.run_text.clone().unwrap_or_else(|| t.sql.clone());
+        if run != t.last_run_sql { t.filter.clear(); t.order = None; }
+        t.last_run_sql = run;
+        t.script_log.clear();
         self.run_tab(ctx, i);
+    }
+
+    /// Runs the next statement of tab `i`'s script.
+    fn script_step(&mut self, ctx: &egui::Context, i: usize) {
+        let page = self.page_size;
+        let t = &mut self.tabs[i];
+        let Some(s) = &t.script else { return };
+        let (sql, n) = (s.stmts[s.next].0.clone(), s.stmts.len());
+        t.status = trf!("Running statement {} of {}…", s.next + 1, n);
+        t.run_started = Some(ctx.input(|i| i.time));
+        let id = t.id;
+        let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values);
+        self.backend.run_binds(sql, binds, page, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::ScriptStep(id, r)));
     }
 
     /// Opens a table's or view's Columns / Data / SQL tab, or shows it if it is open already.
@@ -943,7 +1017,7 @@ impl App {
     fn load_table_view(&mut self, ctx: &egui::Context, i: usize) {
         if !self.connected { return; }
         let id = self.tabs[i].id;
-        let Some(v) = self.tabs[i].table_view.as_mut() else { return };
+        let Some(v) = self.tabs[i].table_view.as_mut().filter(|v| !v.is_new()) else { return };
         v.loading();
         let (section, name, view) = (v.section, v.name.clone(), v.view);
         match section {
@@ -1151,8 +1225,22 @@ impl App {
                     self.cols.clear(); // the view's columns may have changed
                     self.load_names(ctx);
                 }
-                if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
-                    v.apply_done(sent, r);
+                let created = r.is_ok();
+                if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                    let name = common::sql::view_name(&sent).map(|(_, n)| n);
+                    if let Some(v) = t.table_view.as_mut() {
+                        let new = v.is_new();
+                        v.apply_done(sent, r);
+                        // a new view: the tab is now the view's, with all its sections
+                        if let (true, true, Some(name)) = (new, created, name) {
+                            v.created(name.clone());
+                            t.sql = format!("select * from {}", common::table::display_name(&name));
+                            t.saved_sql = t.sql.clone();
+                            self.status = trf!("View {} created", common::table::display_name(&name));
+                            t.title = name;
+                            if KINDS[self.kind] == "VIEW" { self.refresh(ctx); }
+                        }
+                    }
                 }
             }
             // your own tables and views open in their Columns / Data / SQL tab, as from the object browser
@@ -1235,6 +1323,49 @@ impl App {
                 if ddl {
                     self.cols.clear(); // DDL may have changed table columns, or tables
                     self.load_names(ctx);
+                }
+            }
+            Msg::ScriptStep(id, r) => {
+                let now = ctx.input(|i| i.time);
+                let r = r.map(|o| { self.open_tx = o.open_tx; o.resp })
+                    .map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { crate::i18n::tr_msg(&e).to_string() });
+                let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
+                let t = &mut self.tabs[i];
+                let Some(s) = t.script.as_mut() else { return };
+                let took = t.run_started.take().map_or(0., |a| now - a);
+                let (sql, line) = &s.stmts[s.next];
+                // the statement's first line, shortened
+                let head: String = sql.lines().next().unwrap_or("").chars().take(70).collect();
+                let head = if head.chars().count() < sql.trim_end().chars().count() { format!("{head}…") } else { head };
+                let n = s.stmts.len();
+                let failed = r.is_err();
+                let what = match r {
+                    Ok(RunResp::Message(m)) => { s.ddl = true; m }
+                    Ok(RunResp::Rows { rows, more, .. }) =>
+                        if more { trf!("{}+ rows (only a count here: Run shows a query's rows)", rows.len()) } else { trf!("{} row(s)", rows.len()) },
+                    Err(e) => e,
+                };
+                t.script_log.push((failed, trf!("{}. line {}: {} — {} ({})", s.next + 1, line, head, what, duration(took))));
+                s.next += 1;
+                let stop = std::mem::take(&mut t.stop);
+                let total = duration(now - s.started);
+                if failed || stop || s.next == n {
+                    let (done, ddl) = (s.next - usize::from(failed), s.ddl);
+                    t.script = None;
+                    if failed {
+                        set_error(&mut t.status, &mut t.status_error, trf!("Script stopped at statement {} of {}: {} ran", done + 1, n, done));
+                    } else if stop {
+                        t.status = trf!("Script stopped after statement {} of {}", done, n);
+                    } else {
+                        t.status = trf!("Script done: {} statements", n);
+                    }
+                    t.status += &trf!(" · took {}", total);
+                    if ddl {
+                        self.cols.clear(); // DDL may have changed tables or their columns
+                        self.load_names(ctx);
+                    }
+                } else {
+                    self.script_step(ctx, i);
                 }
             }
             Msg::Fetched(id, r) => if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
@@ -1413,6 +1544,7 @@ impl eframe::App for App {
         let (mut do_connect, mut do_refresh, mut open) = (false, false, None::<String>);
         let mut query = None::<String>; // a table or view to SELECT * FROM in a new tab
         let mut open_table = None::<(String, bool)>;
+        let mut new_view = false;
         let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
@@ -1576,6 +1708,7 @@ impl eframe::App for App {
                         open_search = true;
                     }
                     if tables && ui.button(tr("New table…")).clicked() { edit_table = Some(None); }
+                    if views && ui.button(tr("New view…")).clicked() { new_view = true; }
                     if jobs && ui.button(tr("New job…")).clicked() { open_job = Some(None); }
                 });
                 egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1598,6 +1731,7 @@ impl eframe::App for App {
                                 if ui.button(tr("Edit table…")).clicked() { edit_table = Some(Some(n.clone())); ui.close(); }
                                 if ui.button(tr("New table…")).clicked() { edit_table = Some(None); ui.close(); }
                             }
+                            if views && ui.button(tr("New view…")).clicked() { new_view = true; ui.close(); }
                             if queryable {
                                 let tip = tr(if views { "Drop the view (DROP VIEW)" } else { "Drop the table (DROP TABLE)" });
                                 if ui.button(tr("Drop…")).on_hover_text(tip).clicked() { drop_table = Some((n.clone(), views)); ui.close(); }
@@ -1611,7 +1745,9 @@ impl eframe::App for App {
         });
 
         let mut close = None::<usize>;
-        let (mut run, mut sel, mut new_tab) = (ctx.input(|i| i.key_pressed(egui::Key::F5)), None, false);
+        // F5 runs the statement at the cursor, Shift+F5 the whole text as a script
+        let (f5, shift) = ctx.input(|i| (i.key_pressed(egui::Key::F5), i.modifiers.shift));
+        let (mut run, mut run_script, mut sel, mut new_tab) = (f5 && !shift, f5 && shift, None, false);
         let mut want_cols = vec![];
         // a name to open the definition of, and the place to come back to
         let mut declaration = None::<(String, Option<(u64, (usize, usize))>)>;
@@ -1718,7 +1854,12 @@ impl eframe::App for App {
                 table_action = ui.push_id(("table", id), |ui| table_editor::show(ui, ed, &self.tablespaces)).inner;
             } else if let Some(t) = self.tabs.get_mut(self.active) {
                 ui.horizontal(|ui| {
-                    if ui.button(tr(if t.is_object { "Compile (F5)" } else { "Run (F5)" })).clicked() { run = true; }
+                    let tip = tr(if t.is_object { "Compile the object's source" } else { "Run the statement at the cursor (also Ctrl+Enter)" });
+                    if ui.button(tr(if t.is_object { "Compile (F5)" } else { "Run (F5)" })).on_hover_text(tip).clicked() { run = true; }
+                    if !t.is_object && ui.button(tr("Run script (Shift+F5)"))
+                        .on_hover_text(tr("Run all the statements, one after another, with a log; stops at the first error")).clicked() {
+                        run_script = true;
+                    }
                     ui.separator();
                     if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL file in a new tab (Ctrl+O)")).clicked() { file_cmd = Some(FileCmd::Open); }
                     let save_tip = match &t.file_path {
@@ -1968,6 +2109,10 @@ impl eframe::App for App {
             self.backend.declaration(name, self.cb(ctx, Msg::Declared));
         }
         if let Some((name, view)) = open_table { self.open_table_view(name, view); }
+        if new_view {
+            self.add_tab("View: (new)".into(), String::new(), false);
+            self.tabs.last_mut().unwrap().table_view = Some(TableView::new_view());
+        }
         if let Some(name) = open_job { self.open_job(name); }
         if let Some(name) = query {
             self.add_tab(name.clone(), format!("select * from {}", common::table::display_name(&name)), false);
@@ -2064,15 +2209,22 @@ impl eframe::App for App {
             }
         }
         let run = run && self.tabs.get(self.active).is_some_and(|t| t.is_sql_editor());
-        if run && self.connected && self.bind_ask.is_none() { self.start_run(ctx, self.active, false); }
+        // Ctrl+Enter in the editor runs the statement at the cursor, as F5 does
+        let run = run || ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique(RUN_AT_CURSOR))).is_some();
+        let busy = self.tabs.get(self.active).is_some_and(|t| t.script.is_some() || t.run_started.is_some());
+        let editor = self.tabs.get(self.active).is_some_and(|t| t.is_sql_editor());
+        if (run || run_script) && editor && self.connected && self.bind_ask.is_none() && !busy {
+            self.start_run(ctx, self.active, run_script, false);
+        }
         if let Some(a) = self.bind_ask.as_mut() {
             match crate::bind_dialog::show(ctx, a) {
                 Some(true) => {
                     a.remember(&mut self.bind_values);
                     self.bind_values_changed = true;
                     let tab = a.tab;
+                    let script = a.script;
                     self.bind_ask = None;
-                    if let Some(i) = self.tabs.iter().position(|t| t.id == tab).filter(|_| self.connected) { self.start_run(ctx, i, true); }
+                    if let Some(i) = self.tabs.iter().position(|t| t.id == tab).filter(|_| self.connected) { self.start_run(ctx, i, script, true); }
                 }
                 Some(false) => self.bind_ask = None,
                 None => {}
@@ -2206,6 +2358,7 @@ fn unsaved_summary(tabs: &[Tab]) -> Vec<String> {
 fn shown_title(title: &str) -> String {
     match title {
         "Table: (new)" => tr("Table: (new)").to_string(),
+        "View: (new)" => tr("View: (new)").to_string(),
         "Job: (new)" => tr("Job: (new)").to_string(),
         _ => if let Some(n) = title.strip_prefix("Table: ") { trf!("Table: {}", n) }
             else if let Some(n) = title.strip_prefix("Debug: ") { trf!("Debug: {}", n) }
@@ -2657,7 +2810,7 @@ fn column_menu(ui: &mut egui::Ui, name: &str, c: usize, kind: ColKind, order: Op
 /// WHERE condition. Add row and Delete rows are pending changes, like edits, until Save. Returns whether Save was clicked,
 /// how many more rows to fetch, and whether to rerun the query.
 fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, Option<usize>, bool) {
-    let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, .. } = t;
+    let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, script_log, .. } = t;
     let (mut save, mut fetch, mut rerun) = (false, None, false);
     let pending = change_count(edits, new_rows, deleted_rows);
     // The bar: Record and the status at the left, the actions after them, the selection's size and the page size at
@@ -2781,6 +2934,17 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                 }
             }
         });
+    }
+    if result.is_none() && !script_log.is_empty() {
+        // a script's log: a line per statement, the failed one in the error color
+        let err = ui.visuals().error_fg_color;
+        egui::ScrollArea::both().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+            for (failed, line) in script_log.iter() {
+                let text = RichText::new(line).monospace();
+                ui.add(egui::Label::new(if *failed { text.color(err) } else { text }).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
+            }
+        });
+        return (save, fetch, rerun);
     }
     let Some(RunResp::Rows { columns, rows, edit, types, .. }) = result else { return (save, fetch, rerun) };
     let kind = |c: usize| types.get(c).copied().unwrap_or_default();
@@ -3157,12 +3321,16 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         st.store(&ctx, id);
         ctx.memory_mut(|m| m.request_focus(id));
     }
+    let mut run_here = false;
     if ctx.memory(|m| m.has_focus(id)) {
         let n = if ac.active { ac.items.len() } else { 0 };
         ctx.input_mut(|i| {
             (page, shift) = page_keys(i);
             trigger = i.consume_key(Modifiers::CTRL, Key::Space);
             fmt = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F);
+            // Ctrl+Enter: run the statement at the cursor (taken before the TextEdit, which would add a line). Only
+            // noted here: the context is locked while its input is (reading the editor's state would wait forever).
+            run_here = i.consume_key(Modifiers::COMMAND, Key::Enter);
             if n > 0 {
                 if i.consume_key(Modifiers::NONE, Key::ArrowDown) { ac.sel = (ac.sel + 1) % n; ac.scroll = true; }
                 if i.consume_key(Modifiers::NONE, Key::ArrowUp) { ac.sel = (ac.sel + n - 1) % n; ac.scroll = true; }
@@ -3170,6 +3338,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             }
         });
     }
+    if run_here { ctx.data_mut(|d| d.insert_temp(egui::Id::unique(RUN_AT_CURSOR), true)); }
     // Replace the word typed so far with the chosen column or function, before the TextEdit lays the text out.
     if let Some((ins, _)) = accept.and_then(|k| ac.items.get(k)).cloned() {
         if let Some(mut st) = TextEditState::load(&ctx, id) {

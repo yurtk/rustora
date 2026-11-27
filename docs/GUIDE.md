@@ -47,6 +47,9 @@ Pick an object type, then double-click an object:
   the view under a temporary name without FORCE, then drops it. If the query has an error (a missing table or
   column, a syntax error), Oracle refuses that temporary view, the error is shown, and the view stays as it was,
   instead of being replaced by an invalid one.
+  **New view…** (a button, and in a view's right-click menu, with the VIEW type chosen) opens a tab with only the SQL
+  section, holding a CREATE OR REPLACE VIEW to complete; **Create** or F5 checks it the same way and creates the
+  view, and the tab then becomes the view's tab with all its sections.
   **Triggers** lists the triggers on the table or view: type, event, status, whether it is valid, and its WHEN
   condition, with the selected trigger's DDL below. **Disable** / **Enable** switches the selected trigger off or on
   (ALTER TRIGGER); **Open** (or a double-click) opens it in an editor tab, where F5 compiles it.
@@ -69,7 +72,15 @@ dropped view cannot be restored). Like all DDL, it commits an open transaction.
 
 ## SQL editor
 
-In a SQL tab, **F5** runs the statement: a SELECT shows a grid; DDL, DML and PL/SQL are executed.
+In a SQL tab, **Run** (F5, or Ctrl+Enter) runs the statement: a SELECT shows a grid; DDL, DML and PL/SQL are
+executed. When the editor holds several statements, it runs the one at the cursor (or the last one before it).
+
+**Scripts.** **Run script** (Shift+F5) runs all the statements, one after another, and shows a log below, a line per
+statement (its line number, its start, the result and the time); it stops at the first error, shown in red. A SQL
+statement ends at its `;`; a PL/SQL block or unit (DECLARE, BEGIN, CREATE PROCEDURE / FUNCTION / PACKAGE / TRIGGER /
+TYPE) ends at a `/` alone on a line, as in SQL*Plus. Comments between statements are skipped. A query in a script only
+reports how many rows it returns. Stop interrupts the running statement and ends the script. A database object's
+source (opened from the object browser) is compiled whole, not split.
 
 **Bind variables.** A statement with bind variables (`:p_id`, `:1`) first asks for their values; a value left empty is
 an empty string (NULL for Oracle), and the NULL box binds NULL whatever the field holds. Values are passed as text, and

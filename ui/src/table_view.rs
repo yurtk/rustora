@@ -16,6 +16,8 @@ pub struct TableView {
     pub name: String,
     /// A view: no structure editor, and the SQL section shows CREATE VIEW.
     pub view: bool,
+    /// A view not created yet: only its SQL section, which Create (Apply) runs.
+    new: bool,
     pub section: Section,
     columns: Option<Result<TableDef, String>>,
     ddl: Option<Result<String, String>>,
@@ -45,8 +47,28 @@ pub enum Action {
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
             data_started: false, loading: false }
+    }
+
+    /// A view to create: its SQL section with a CREATE VIEW to complete.
+    pub fn new_view() -> Self {
+        let mut v = Self::new(String::new(), true);
+        v.new = true;
+        v.section = Section::Sql;
+        v.ddl = Some(Ok("CREATE OR REPLACE VIEW new_view AS\nSELECT *\n  FROM dual".into()));
+        v
+    }
+
+    pub fn is_new(&self) -> bool { self.new }
+
+    /// The SQL section's text, when it has been loaded (or typed).
+    pub fn sql_text(&self) -> Option<String> { self.ddl.clone()?.ok() }
+
+    /// The new view has been created under `name` (as in the dictionary): the tab is now that view's.
+    pub fn created(&mut self, name: String) {
+        self.name = name;
+        self.new = false;
     }
 
     pub fn columns_loaded(&mut self, r: Result<TableDef, String>) {
@@ -112,6 +134,7 @@ impl TableView {
     }
 
     fn needs_load(&self) -> bool {
+        if self.new { return false; }
         match self.section {
             Section::Columns => self.columns.is_none() && !self.loading,
             Section::Sql => self.ddl.is_none() && !self.loading,
@@ -126,6 +149,20 @@ impl TableView {
 pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
     let mut action = Action::None;
     ui.horizontal(|ui| {
+        if v.new {
+            // only the SQL, until the view exists
+            ui.selectable_value(&mut v.section, Section::Sql, "SQL");
+            ui.separator();
+            if ui.add_enabled(v.edited() && !v.applying, egui::Button::new(tr("Create")))
+                .on_hover_text(tr("Run this SQL: it creates the view (F5)")).clicked() {
+                if let Some(sql) = v.apply() { action = Action::Apply(sql); }
+            }
+            if v.applying {
+                ui.spinner();
+                if ui.button(tr("Stop")).on_hover_text(tr("Interrupt the running statement")).clicked() { action = Action::Stop; }
+            }
+            return;
+        }
         ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
         ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
         let triggers = match &v.triggers { Some(Ok(t)) => trf!("Triggers ({})", t.len()), _ => tr("Triggers").to_string() };
@@ -343,6 +380,22 @@ mod tests {
         v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED")])); // dropped meanwhile
         assert_eq!(v.trigger.as_deref(), Some("EMP_BI"));
         assert!(t("x", "DISABLED").switch_sql(true).ends_with("x\" ENABLE"));
+    }
+
+    #[test]
+    fn new_view() {
+        let mut v = TableView::new_view();
+        assert!(v.is_new() && v.section == Section::Sql && !v.needs_load());
+        assert!(v.edited()); // the template is there to be run
+        let sent = v.apply().unwrap();
+        v.apply_done(sent.clone(), Err("ORA-00942".into()));
+        assert!(v.is_new() && v.edited()); // not created: the SQL stays to be fixed
+        let sent = v.apply().unwrap();
+        v.apply_done(sent, Ok("done".into()));
+        v.created("NEW_VIEW".into());
+        assert!(!v.is_new() && !v.edited() && v.name == "NEW_VIEW");
+        v.section = Section::Columns;
+        assert!(v.needs_load()); // now a view like any other
     }
 
     #[test]

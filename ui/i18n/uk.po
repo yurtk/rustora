@@ -131,6 +131,10 @@ msgid "Running…"
 msgstr "Виконується…"
 
 #: ui/src/app.rs
+msgid "Running statement {} of {}…"
+msgstr "Виконується оператор {} з {}…"
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr "Підключено"
 
@@ -159,12 +163,36 @@ msgid "Not applied, the view would have errors: {}"
 msgstr "Не застосовано, подання матиме помилки: {}"
 
 #: ui/src/app.rs
+msgid "View {} created"
+msgstr "Подання {} створено"
+
+#: ui/src/app.rs
 msgid "Opened {} {}"
 msgstr "Відкрито {} {}"
 
 #: ui/src/app.rs
 msgid " · took {}"
 msgstr " · тривало {}"
+
+#: ui/src/app.rs
+msgid "{}+ rows (only a count here: Run shows a query's rows)"
+msgstr "{}+ рядків (тут лише кількість: «Виконати» показує рядки запиту)"
+
+#: ui/src/app.rs
+msgid "{}. line {}: {} — {} ({})"
+msgstr "{}. рядок {}: {} — {} ({})"
+
+#: ui/src/app.rs
+msgid "Script stopped at statement {} of {}: {} ran"
+msgstr "Скрипт зупинено на операторі {} з {}: виконано {}"
+
+#: ui/src/app.rs
+msgid "Script stopped after statement {} of {}"
+msgstr "Скрипт зупинено після оператора {} з {}"
+
+#: ui/src/app.rs
+msgid "Script done: {} statements"
+msgstr "Скрипт виконано: операторів {}"
 
 #: ui/src/app.rs
 msgid "Fetch cancelled"
@@ -335,6 +363,10 @@ msgid "New table…"
 msgstr "Нова таблиця…"
 
 #: ui/src/app.rs
+msgid "New view…"
+msgstr "Нове подання…"
+
+#: ui/src/app.rs
 msgid "New job…"
 msgstr "Нове завдання…"
 
@@ -362,6 +394,14 @@ msgstr "Показати DDL"
 #: ui/src/app.rs
 msgid "Debug…"
 msgstr "Налагодити…"
+
+#: ui/src/app.rs
+msgid "Run script (Shift+F5)"
+msgstr "Виконати скрипт (Shift+F5)"
+
+#: ui/src/app.rs
+msgid "Run all the statements, one after another, with a log; stops at the first error"
+msgstr "Виконати всі оператори по черзі, з журналом; зупиняється на першій помилці"
 
 #: ui/src/app.rs
 msgid "Open…"
@@ -448,6 +488,10 @@ msgstr "і ще {}"
 #: ui/src/app.rs
 msgid "Table: (new)"
 msgstr "Таблиця: (нова)"
+
+#: ui/src/app.rs
+msgid "View: (new)"
+msgstr "Подання: (нове)"
 
 #: ui/src/app.rs
 msgid "Job: (new)"
@@ -1242,6 +1286,14 @@ msgid "bytes"
 msgstr "байти"
 
 #: ui/src/table_view.rs
+msgid "Create"
+msgstr "Створити"
+
+#: ui/src/table_view.rs
+msgid "Run this SQL: it creates the view (F5)"
+msgstr "Виконати цей SQL: він створює подання (F5)"
+
+#: ui/src/table_view.rs
 msgid "Columns"
 msgstr "Стовпці"
 
@@ -1678,10 +1730,6 @@ msgid "Disable"
 msgstr "Вимкнути"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Create"
-msgstr "Створити"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Switch the trigger off: ALTER TRIGGER … DISABLE"
 msgstr "Вимкнути тригер: ALTER TRIGGER … DISABLE"
 
@@ -1736,6 +1784,14 @@ msgstr "Видалити подання (DROP VIEW)"
 #. shown from a list of options or a message made elsewhere
 msgid "Drop the table (DROP TABLE)"
 msgstr "Видалити таблицю (DROP TABLE)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compile the object's source"
+msgstr "Скомпілювати код об’єкта"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Run the statement at the cursor (also Ctrl+Enter)"
+msgstr "Виконати оператор під курсором (також Ctrl+Enter)"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"

@@ -14,8 +14,9 @@ pub type Remembered = HashMap<String, (String, bool)>;
 fn key(name: &str) -> String { if name.starts_with('"') { name.to_string() } else { name.to_uppercase() } }
 
 pub struct BindAsk {
-    /// The tab whose statement waits for the values.
+    /// The tab whose statement waits for the values, and whether it runs as a script.
     pub tab: u64,
+    pub script: bool,
     /// Name (as written), value, NULL.
     rows: Vec<(String, String, bool)>,
     /// The first field still has to take the focus.
@@ -23,12 +24,12 @@ pub struct BindAsk {
 }
 
 impl BindAsk {
-    pub fn new(tab: u64, names: Vec<String>, remembered: &Remembered) -> Self {
+    pub fn new(tab: u64, names: Vec<String>, remembered: &Remembered, script: bool) -> Self {
         let rows = names.into_iter().map(|n| {
             let (v, null) = remembered.get(&key(&n)).cloned().unwrap_or_default();
             (n, v, null)
         }).collect();
-        Self { tab, rows, focus: true }
+        Self { tab, script, rows, focus: true }
     }
 
     /// Keeps the entered values for the next time.
@@ -88,13 +89,13 @@ mod tests {
     #[test]
     fn remembered_values() {
         let mut mem = Remembered::new();
-        let mut a = BindAsk::new(1, vec!["p_id".into(), "\"Mixed\"".into()], &mem);
+        let mut a = BindAsk::new(1, vec!["p_id".into(), "\"Mixed\"".into()], &mem, false);
         a.rows[0].1 = "42".into();
         a.rows[1].2 = true;
         a.remember(&mut mem);
         // the same names, written in another case, get the same values
         assert_eq!(binds(vec!["P_ID".into(), "\"Mixed\"".into(), "other".into()], &mem),
             vec![("P_ID".into(), Some("42".into())), ("Mixed".into(), None), ("other".into(), None)]);
-        assert_eq!(BindAsk::new(2, vec!["P_Id".into()], &mem).rows[0].1, "42");
+        assert_eq!(BindAsk::new(2, vec!["P_Id".into()], &mem, false).rows[0].1, "42");
     }
 }

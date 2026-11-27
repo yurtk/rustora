@@ -305,7 +305,8 @@ mod tests {
         "Status", "Valid", "Disabled", "Primary key",
         "Its data is lost: this cannot be undone.", "It goes to the recycle bin, from where FLASHBACK TABLE can restore it.",
         "DROP VIEW commits the open transaction.", "DROP TABLE commits the open transaction.", "Drop the view (DROP VIEW)",
-        "Drop the table (DROP TABLE)", "Also drop the foreign keys that refer to this view's primary or unique key",
+        "Drop the table (DROP TABLE)", "Compile the object's source",
+        "Run the statement at the cursor (also Ctrl+Enter)", "Also drop the foreign keys that refer to this view's primary or unique key",
         "Also drop the foreign keys of other tables that refer to this one",
         // a table's or view's Details, named in db::object_details
         "Name", "Created", "Last DDL", "Comment", "Text length", "Read only", "Check option", "Triggers", "Rows", "Blocks",

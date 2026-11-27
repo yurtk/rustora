@@ -131,6 +131,10 @@ msgid "Running…"
 msgstr "Wird ausgeführt…"
 
 #: ui/src/app.rs
+msgid "Running statement {} of {}…"
+msgstr "Anweisung {} von {} läuft…"
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr "Verbunden"
 
@@ -159,12 +163,36 @@ msgid "Not applied, the view would have errors: {}"
 msgstr "Nicht angewendet, die View hätte Fehler: {}"
 
 #: ui/src/app.rs
+msgid "View {} created"
+msgstr "View {} angelegt"
+
+#: ui/src/app.rs
 msgid "Opened {} {}"
 msgstr "{} {} geöffnet"
 
 #: ui/src/app.rs
 msgid " · took {}"
 msgstr " · Dauer {}"
+
+#: ui/src/app.rs
+msgid "{}+ rows (only a count here: Run shows a query's rows)"
+msgstr "{}+ Zeilen (hier nur die Anzahl: „Ausführen“ zeigt die Zeilen einer Abfrage)"
+
+#: ui/src/app.rs
+msgid "{}. line {}: {} — {} ({})"
+msgstr "{}. Zeile {}: {} — {} ({})"
+
+#: ui/src/app.rs
+msgid "Script stopped at statement {} of {}: {} ran"
+msgstr "Skript bei Anweisung {} von {} angehalten: {} ausgeführt"
+
+#: ui/src/app.rs
+msgid "Script stopped after statement {} of {}"
+msgstr "Skript nach Anweisung {} von {} angehalten"
+
+#: ui/src/app.rs
+msgid "Script done: {} statements"
+msgstr "Skript fertig: {} Anweisungen"
 
 #: ui/src/app.rs
 msgid "Fetch cancelled"
@@ -335,6 +363,10 @@ msgid "New table…"
 msgstr "Neue Tabelle…"
 
 #: ui/src/app.rs
+msgid "New view…"
+msgstr "Neue View…"
+
+#: ui/src/app.rs
 msgid "New job…"
 msgstr "Neuer Job…"
 
@@ -362,6 +394,14 @@ msgstr "DDL anzeigen"
 #: ui/src/app.rs
 msgid "Debug…"
 msgstr "Debuggen…"
+
+#: ui/src/app.rs
+msgid "Run script (Shift+F5)"
+msgstr "Skript ausführen (Umschalt+F5)"
+
+#: ui/src/app.rs
+msgid "Run all the statements, one after another, with a log; stops at the first error"
+msgstr "Alle Anweisungen nacheinander ausführen, mit Protokoll; hält beim ersten Fehler an"
 
 #: ui/src/app.rs
 msgid "Open…"
@@ -448,6 +488,10 @@ msgstr "und {} weitere"
 #: ui/src/app.rs
 msgid "Table: (new)"
 msgstr "Tabelle: (neu)"
+
+#: ui/src/app.rs
+msgid "View: (new)"
+msgstr "View: (neu)"
 
 #: ui/src/app.rs
 msgid "Job: (new)"
@@ -1242,6 +1286,14 @@ msgid "bytes"
 msgstr "Bytes"
 
 #: ui/src/table_view.rs
+msgid "Create"
+msgstr "Erstellen"
+
+#: ui/src/table_view.rs
+msgid "Run this SQL: it creates the view (F5)"
+msgstr "Dieses SQL ausführen: es legt die View an (F5)"
+
+#: ui/src/table_view.rs
 msgid "Columns"
 msgstr "Spalten"
 
@@ -1678,10 +1730,6 @@ msgid "Disable"
 msgstr "Deaktivieren"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Create"
-msgstr "Erstellen"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Switch the trigger off: ALTER TRIGGER … DISABLE"
 msgstr "Den Trigger ausschalten: ALTER TRIGGER … DISABLE"
 
@@ -1736,6 +1784,14 @@ msgstr "Die View löschen (DROP VIEW)"
 #. shown from a list of options or a message made elsewhere
 msgid "Drop the table (DROP TABLE)"
 msgstr "Die Tabelle löschen (DROP TABLE)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compile the object's source"
+msgstr "Den Quelltext des Objekts kompilieren"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Run the statement at the cursor (also Ctrl+Enter)"
+msgstr "Die Anweisung am Cursor ausführen (auch Strg+Enter)"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
