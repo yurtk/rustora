@@ -155,6 +155,18 @@ pub enum RunResp {
     Rows { columns: Vec<String>, rows: Vec<Vec<Option<String>>>, edit: Option<EditInfo>, #[serde(default)] more: bool,
         #[serde(default)] types: Vec<regional::ColKind> },
     Message(String),
+    /// A PL/SQL unit was created (or replaced), and compiled: its errors and warnings, none when it compiled cleanly.
+    Compiled(Vec<CompileError>),
+}
+
+/// An error or warning of compiling a PL/SQL unit (a row of ALL_ERRORS): where it is in the unit's stored source (line
+/// and column from 1, see `sql::created_unit`), and its message (`PLS-00201: identifier 'X' must be declared`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CompileError {
+    pub line: usize,
+    pub position: usize,
+    pub text: String,
+    pub warning: bool,
 }
 
 /// How the rows of a query result map to rows of a table.

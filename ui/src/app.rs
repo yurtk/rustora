@@ -298,12 +298,71 @@ struct Tab {
     script_log: Vec<(bool, String)>,
     /// The statement run instead of the whole text (Ctrl+Enter: the one at the cursor); also used by reruns.
     run_text: Option<String>,
+    /// Where the source of the PL/SQL unit being created starts in the text (line and column from 0), to put its
+    /// compile errors on the editor's lines; None when the statement run creates none.
+    unit_at: Option<(usize, usize)>,
+    /// The errors and warnings of the last compile, marked in the editor and listed under it.
+    compile_errors: Vec<ErrorMark>,
 }
+
+/// A compile error or warning, at its place in the editor's text (line and column from 0, the column in chars).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ErrorMark {
+    line: usize,
+    col: usize,
+    text: String,
+    warning: bool,
+}
+
+impl ErrorMark {
+    /// `e` (placed in the unit's source) in a text where that source starts at `unit_at`.
+    fn new(e: &common::CompileError, unit_at: (usize, usize)) -> Self {
+        let line = e.line.max(1) - 1;
+        // (the unit's first line starts where its keyword is; its other lines are the text's lines as they are)
+        let col = if line == 0 { unit_at.1 } else { 0 } + e.position.max(1) - 1;
+        Self { line: unit_at.0 + line, col, text: e.text.clone(), warning: e.warning }
+    }
+
+    /// The char range it marks in `text` (whose `line_starts` are given): the word at its place, or one character (the
+    /// line's text when the place is past its end).
+    fn range(&self, text: &str, starts: &[(usize, usize)]) -> (usize, usize) {
+        let Some(&(b, start)) = starts.get(self.line) else { return (0, 0) };
+        let line: Vec<char> = text[b..].split('\n').next().unwrap_or("").chars().collect();
+        if self.col >= line.len() {
+            let lead = line.iter().take_while(|c| c.is_whitespace()).count();
+            return (start + lead.min(line.len()), start + line.len().max(lead + 1));
+        }
+        let word = |c: &char| c.is_alphanumeric() || "_$#".contains(*c);
+        let end = if word(&line[self.col]) { self.col + line[self.col..].iter().take_while(|c| word(c)).count() } else { self.col + 1 };
+        (start + self.col, start + end)
+    }
+}
+
+/// Where each line of `text` starts: its byte and char index.
+fn line_starts(text: &str) -> Vec<(usize, usize)> {
+    let mut v = vec![(0, 0)];
+    v.extend(text.char_indices().enumerate().filter(|(_, (_, c))| *c == '\n').map(|(k, (b, _))| (b + 1, k + 1)));
+    v
+}
+
+/// The status of a compile: its errors (and warnings) counted.
+fn compile_status(errors: &[ErrorMark]) -> (String, bool) {
+    let n = errors.iter().filter(|e| !e.warning).count();
+    let w = errors.len() - n;
+    match (n, w) {
+        (0, 0) => (tr("Compiled successfully").to_string(), false),
+        (0, w) => (trf!("Compiled with warnings: {}", w), false),
+        (n, 0) => (trf!("Compiled with errors: {}", n), true),
+        (n, w) => (trf!("Compiled with errors: {}, warnings: {}", n, w), true),
+    }
+}
+
+/// A statement of a script: its text, the line it starts on, and where the source of the PL/SQL unit it creates starts.
+type ScriptStmt = (String, usize, Option<(usize, usize)>);
 
 /// A script being run, one statement after another.
 struct Script {
-    /// The statements, with the line each starts on.
-    stmts: Vec<(String, usize)>,
+    stmts: Vec<ScriptStmt>,
     /// The one running.
     next: usize,
     /// When the script started (egui time, seconds).
@@ -319,7 +378,7 @@ impl Tab {
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
             filter: String::new(), order: None, focus_filter: false, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
-            script: None, script_log: vec![], run_text: None,
+            script: None, script_log: vec![], run_text: None, unit_at: None, compile_errors: vec![],
         }
     }
 
@@ -928,10 +987,10 @@ impl App {
         let one = (!script && parts.len() > 1).then(|| {
             let cursor = TextEditState::load(ctx, egui::Id::unique(("editor", t.id))).and_then(|s| s.cursor.char_range())
                 .map_or(0, |r| byte_at(&t.sql, r.primary.index.0));
-            common::sql::statement_at(&t.sql, cursor).map(|r| t.sql[r].to_string())
+            common::sql::statement_at(&t.sql, cursor).map(|r| (r.start, t.sql[r].to_string()))
         }).flatten();
         let texts: Vec<&str> = match &one {
-            Some(s) => vec![s.as_str()],
+            Some((_, s)) => vec![s.as_str()],
             None if script => parts.iter().map(|r| &t.sql[r.clone()]).collect(),
             None => vec![t.sql.as_str()],
         };
@@ -944,8 +1003,13 @@ impl App {
             return;
         }
         if script {
-            let stmts = parts.iter().map(|r| (t.sql[r.clone()].to_string(), t.sql[..r.start].matches('\n').count() + 1)).collect();
+            // (a unit's compile errors are put on the lines of the text: where its source starts there)
+            let stmts = parts.iter().map(|r| {
+                let unit = common::sql::created_unit(&t.sql[r.clone()]).map(|u| common::sql::line_col(&t.sql, r.start + u.at));
+                (t.sql[r.clone()].to_string(), t.sql[..r.start].matches('\n').count() + 1, unit)
+            }).collect();
             let t = &mut self.tabs[i];
+            t.compile_errors.clear();
             t.script = Some(Script { stmts, next: 0, started: ctx.input(|i| i.time), ddl: false });
             t.script_log.clear();
             t.result = None;
@@ -957,8 +1021,11 @@ impl App {
         }
         // a different query starts without the previous one's filter
         let t = &mut self.tabs[i];
-        t.run_text = one;
+        let at = one.as_ref().map_or(0, |o| o.0);
+        t.run_text = one.map(|o| o.1);
         let run = t.run_text.clone().unwrap_or_else(|| t.sql.clone());
+        t.unit_at = common::sql::created_unit(&run).map(|u| common::sql::line_col(&t.sql, at + u.at));
+        t.compile_errors.clear();
         if run != t.last_run_sql { t.filter.clear(); t.order = None; }
         t.last_run_sql = run;
         t.script_log.clear();
@@ -1237,7 +1304,7 @@ impl App {
             Msg::JobDone(id, what, r) => {
                 let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e }).map(|o| {
                     self.open_tx = o.open_tx;
-                    match o.resp { RunResp::Message(m) => m, RunResp::Rows { .. } => "Done".to_string() }
+                    match o.resp { RunResp::Message(m) => m, _ => "Done".to_string() }
                 });
                 let ok = r.is_ok();
                 let i = self.tabs.iter().position(|t| t.id == id);
@@ -1289,7 +1356,7 @@ impl App {
             Msg::ViewApplied(id, sent, r) => {
                 let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e }).map(|o| {
                     self.open_tx = o.open_tx;
-                    match o.resp { RunResp::Message(m) => m, RunResp::Rows { .. } => "Done".to_string() }
+                    match o.resp { RunResp::Message(m) => m, _ => "Done".to_string() }
                 });
                 if r.is_ok() {
                     self.cols.clear(); // the view's columns may have changed
@@ -1375,8 +1442,16 @@ impl App {
                     t.selecting = false;
                     match r {
                         Ok(RunResp::Message(m)) => {
+                            t.status = m;
+                            t.result = None;
+                            ddl = true;
+                        }
+                        Ok(RunResp::Compiled(errors)) => {
                             // (a unit created with compilation errors: the statement ran, the code did not compile)
-                            if m.starts_with("Compiled with errors") { set_error(&mut t.status, &mut t.status_error, m); } else { t.status = m; }
+                            let at = t.unit_at.unwrap_or_default();
+                            t.compile_errors = errors.iter().map(|e| ErrorMark::new(e, at)).collect();
+                            let (m, bad) = compile_status(&t.compile_errors);
+                            if bad { set_error(&mut t.status, &mut t.status_error, m); } else { t.status = m; }
                             t.result = None;
                             if t.is_object { t.saved_sql = t.sql.clone(); } // compiled: the database has this text
                             ddl = true;
@@ -1451,19 +1526,30 @@ impl App {
                 let t = &mut self.tabs[i];
                 let Some(s) = t.script.as_mut() else { return };
                 let took = t.run_started.take().map_or(0., |a| now - a);
-                let (sql, line) = &s.stmts[s.next];
+                let (sql, line, unit) = &s.stmts[s.next];
                 // the statement's first line, shortened
                 let head: String = sql.lines().next().unwrap_or("").chars().take(70).collect();
                 let head = if head.chars().count() < sql.trim_end().chars().count() { format!("{head}…") } else { head };
                 let n = s.stmts.len();
                 let failed = r.is_err();
+                // a unit that did not compile: marked in the log, and its errors in the editor; the script goes on
+                let mut bad = false;
                 let what = match r {
                     Ok(RunResp::Message(m)) => { s.ddl = true; m }
+                    Ok(RunResp::Compiled(errors)) => {
+                        s.ddl = true;
+                        let at = unit.unwrap_or((line - 1, 0));
+                        let marks: Vec<ErrorMark> = errors.iter().map(|e| ErrorMark::new(e, at)).collect();
+                        let m;
+                        (m, bad) = compile_status(&marks);
+                        t.compile_errors.extend(marks);
+                        m
+                    }
                     Ok(RunResp::Rows { rows, more, .. }) =>
                         if more { trf!("{}+ rows (only a count here: Run shows a query's rows)", rows.len()) } else { trf!("{} row(s)", rows.len()) },
                     Err(e) => e,
                 };
-                t.script_log.push((failed, trf!("{}. line {}: {} — {} ({})", s.next + 1, line, head, what, duration(took))));
+                t.script_log.push((failed || bad, trf!("{}. line {}: {} — {} ({})", s.next + 1, line, head, what, duration(took))));
                 s.next += 1;
                 let stop = std::mem::take(&mut t.stop);
                 let total = duration(now - s.started);
@@ -1932,11 +2018,15 @@ impl eframe::App for App {
         if self.tabs.get(self.active).is_none_or(|t| !t.grid_in_section()) {
             // Each tab has its own results panel, which keeps the height it is dragged to: a small one until a query
             // returns rows there, then one half the window high. A database object's source (procedure, function,
-            // package, a DDL to run) never shows rows: it has only the status line, for the compile result.
+            // package, a DDL to run) never shows rows: it has only the status line, for the compile result (and its errors).
             let half = ui.ctx().content_rect().height() / 2.;
             let bar = ui.spacing().interact_size.y + 8.;
             let panel = match self.tabs.get(self.active) {
-                Some(t) if t.is_object => egui::Panel::bottom(egui::Id::unique(("status", t.id))).resizable(false).exact_size(bar),
+                Some(t) if t.is_object && t.compile_errors.is_empty() =>
+                    egui::Panel::bottom(egui::Id::unique(("status", t.id))).resizable(false).exact_size(bar),
+                // (and the list of its compile errors, when it has some)
+                Some(t) if t.is_object => egui::Panel::bottom(egui::Id::unique(("compile_errors", t.id))).default_size(160.)
+                    .resizable(true).min_size(60.),
                 Some(t) if t.grid_shown => egui::Panel::bottom(egui::Id::unique(("results", t.id))).default_size(half)
                     .resizable(true).min_size(60.),
                 Some(t) => egui::Panel::bottom(egui::Id::unique(("results_small", t.id))).default_size(240.).resizable(true).min_size(60.),
@@ -1987,7 +2077,7 @@ impl eframe::App for App {
                         let (ac, find, cols, names) = (&mut t.ac, &mut t.find, &self.cols, &self.names);
                         let a = table_view::body(ui, v, |ui, text| {
                             let d;
-                            (want_cols, d, _) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find, false);
+                            (want_cols, d, _) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find, false, &[]);
                             declaration = d.map(|(n, _)| (n, None));
                         });
                         if !matches!(a, table_view::Action::None) { view_action = Some((active, a)); }
@@ -2072,7 +2162,8 @@ impl eframe::App for App {
                     t.find.select = Some(m.at);
                 }
                 let (d, back);
-                (want_cols, d, back) = editor(ui, &mut t.sql, eid, &mut t.ac, &self.cols, &self.names, &mut t.find, !self.back.is_empty());
+                (want_cols, d, back) = editor(ui, &mut t.sql, eid, &mut t.ac, &self.cols, &self.names, &mut t.find, !self.back.is_empty(),
+                    &t.compile_errors);
                 go_back |= back;
                 // a name declared in this text (a cursor, variable, local procedure…) is gone to here; others are looked
                 // up in the database
@@ -3036,7 +3127,7 @@ fn column_menu(ui: &mut egui::Ui, name: &str, c: usize, kind: ColKind, order: Op
 /// WHERE condition. Add row and Delete rows are pending changes, like edits, until Save. Returns whether Save was clicked,
 /// how many more rows to fetch, and whether to rerun the query.
 fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, Option<usize>, bool) {
-    let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, script_log, .. } = t;
+    let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, script_log, compile_errors, sql, find, .. } = t;
     let (mut save, mut fetch, mut rerun) = (false, None, false);
     let pending = change_count(edits, new_rows, deleted_rows);
     // The bar: Record and the status at the left, the actions after them, the selection's size and the page size at
@@ -3161,10 +3252,20 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             }
         });
     }
-    if result.is_none() && !script_log.is_empty() {
-        // a script's log: a line per statement, the failed one in the error color
-        let err = ui.visuals().error_fg_color;
-        egui::ScrollArea::both().auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+    if result.is_none() && (!script_log.is_empty() || !compile_errors.is_empty()) {
+        // the last compile's errors and warnings, a click goes to one's place in the editor; and a script's log: a line
+        // per statement, the failed one in the error color
+        let (err, warn) = (ui.visuals().error_fg_color, ui.visuals().warn_fg_color);
+        egui::ScrollArea::both().auto_shrink([false, false]).stick_to_bottom(compile_errors.is_empty()).show(ui, |ui| {
+            let mut starts = None;
+            for e in compile_errors.iter() {
+                let text = RichText::new(trf!("Line {}, column {}: {}", e.line + 1, e.col + 1, e.text)).monospace()
+                    .color(if e.warning { warn } else { err });
+                let r = ui.add(egui::Label::new(text).sense(Sense::click()).wrap_mode(egui::TextWrapMode::Extend))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Go to this place in the editor"));
+                if r.clicked() { find.select = Some(e.range(sql, starts.get_or_insert_with(|| line_starts(sql)))); }
+            }
+            if !compile_errors.is_empty() && !script_log.is_empty() { ui.separator(); }
             for (failed, line) in script_log.iter() {
                 let text = RichText::new(line).monospace();
                 ui.add(egui::Label::new(if *failed { text.color(err) } else { text }).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
@@ -3506,7 +3607,7 @@ pub(crate) fn page_cursor(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::Text
 /// was clicked at), and whether "Back" was chosen in the menu (`can_back`: there is somewhere to go back to).
 #[allow(clippy::too_many_arguments)]
 fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completion, cols: &ColCache, names: &[(String, String)], find: &mut Find,
-    can_back: bool) -> (Vec<String>, Option<(String, usize)>, bool) {
+    can_back: bool, errors: &[ErrorMark]) -> (Vec<String>, Option<(String, usize)>, bool) {
     let mut declaration = None;
     let mut back = false;
     let ctx = ui.ctx().clone();
@@ -3613,6 +3714,19 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                     if !r.intersects(clip) { continue; }
                     ui.painter().rect(r.expand2(vec2(0.5, 0.)), 2., fill, egui::Stroke::new(1., stroke), egui::StrokeKind::Inside);
                 }
+            }
+            // compile errors (and warnings): a wavy line under the word at each one's place, its line faintly tinted
+            let starts = if errors.is_empty() { vec![] } else { line_starts(text) };
+            for e in errors {
+                let (a, b) = e.range(text, &starts);
+                let (p, q) = (o.galley.pos_from_cursor(CCursor::new(a)), o.galley.pos_from_cursor(CCursor::new(b)));
+                let r = egui::Rect::from_min_max(p.min, pos2(q.max.x, p.max.y)).translate(o.galley_pos.to_vec2());
+                if !r.intersects(clip) { continue; }
+                let c = if e.warning { ui.visuals().warn_fg_color } else { ui.visuals().error_fg_color };
+                ui.painter().rect_filled(egui::Rect::from_x_y_ranges(clip.x_range(), r.y_range()), 0., c.gamma_multiply(0.08));
+                let (y, n) = (r.bottom() - 1., ((r.width() / 2.).ceil() as usize).max(2));
+                let wave = (0..=n).map(|k| pos2(r.left() + 2. * k as f32, y + if k % 2 == 0 { 1. } else { -1. })).collect();
+                ui.painter().add(egui::Shape::line(wave, egui::Stroke::new(1., c)));
             }
             if let Some(c) = scroll_to {
                 let r = o.galley.pos_from_cursor(CCursor::new(c)).translate(o.galley_pos.to_vec2());
@@ -3788,12 +3902,43 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         }
         if !focused && ac.pick.is_none() { ac.active = false; }
 
-        // Line numbers are painted at the galley's row positions, so they stay aligned and visible while scrolling.
+        // Line numbers are painted at the galley's row positions, so they stay aligned and visible while scrolling. A line
+        // with a compile error has its number on the error color (a warning's color when it has only warnings).
         let p = ui.painter_at(grect);
+        let (err_c, warn_c) = (ui.visuals().error_fg_color, ui.visuals().warn_fg_color);
+        let mark = |n: usize| {
+            let mut on = errors.iter().filter(|e| e.line == n).peekable();
+            on.peek()?;
+            Some(if on.any(|e| !e.warning) { err_c } else { warn_c })
+        };
         for (n, row) in out.galley.rows.iter().enumerate() {
             let y = out.galley_pos.y + row.rect().center().y;
             if y < grect.top() - row_h || y > grect.bottom() + row_h { continue; }
-            p.text(pos2(grect.right() - 8., y), Align2::RIGHT_CENTER, n + 1, font.clone(), weak);
+            match mark(n) {
+                Some(c) => {
+                    let r = egui::Rect::from_x_y_ranges(grect.left() + 2.0..=grect.right() - 4., y - row_h / 2.0..=y + row_h / 2.);
+                    p.rect_filled(r, 2., c);
+                    p.text(pos2(grect.right() - 8., y), Align2::RIGHT_CENTER, n + 1, font.clone(), Color32::WHITE);
+                }
+                None => { p.text(pos2(grect.right() - 8., y), Align2::RIGHT_CENTER, n + 1, font.clone(), weak); }
+            }
+        }
+        // the messages of the line under the pointer (on its number or its text)
+        let hover = ctx.input(|i| i.pointer.hover_pos())
+            .filter(|p| grect.contains(*p) || (out.response.hovered() && out.response.rect.contains(*p)));
+        if let Some(pos) = hover.filter(|_| !errors.is_empty()) {
+            let below = pos.y - out.galley_pos.y;
+            let line = (below >= 0. && below <= out.galley.rect.height())
+                .then(|| out.galley.rows.iter().position(|r| r.rect().bottom() >= below)).flatten();
+            let on: Vec<&ErrorMark> = errors.iter().filter(|e| Some(e.line) == line).collect();
+            if !on.is_empty() {
+                egui::Tooltip::always_open(ctx.clone(), ui.layer_id(), id.with("compile_error"), egui::PopupAnchor::Pointer).show(|ui| {
+                    for e in on {
+                        let c = if e.warning { warn_c } else { err_c };
+                        ui.label(RichText::new(trf!("Line {}, column {}: {}", e.line + 1, e.col + 1, e.text)).color(c));
+                    }
+                });
+            }
         }
         (want, declaration, back)
     }).inner
@@ -3807,6 +3952,34 @@ mod tests {
         assert_eq!(schema_of("kub"), "KUB");
         assert_eq!(schema_of("admin[hr]"), "HR");
         assert_eq!(schema_of("\"MixedCase\""), "MixedCase");
+    }
+
+    #[test]
+    fn compile_error_places() {
+        use super::{line_starts, ErrorMark};
+        let e = |line, position| common::CompileError { line, position, text: "PLS-00201".into(), warning: false };
+        // the unit's source starts on line 2 (from 0), column 2 ("  procedure p is")
+        let text = "-- x\ncreate or replace\n  procedure p is\nbegin\n  foo_bar(1);\nend;";
+        let at = common::sql::line_col(text, text.find("procedure").unwrap());
+        assert_eq!(at, (2, 2));
+        let m = ErrorMark::new(&e(3, 3), at);
+        assert_eq!((m.line, m.col), (4, 2));
+        let starts = line_starts(text);
+        let (a, b) = m.range(text, &starts);
+        assert_eq!(text.chars().skip(a).take(b - a).collect::<String>(), "foo_bar");
+        // on the unit's first line the column counts from its keyword
+        let m = ErrorMark::new(&e(1, 11), at);
+        assert_eq!((m.line, m.col), (2, 12));
+        let (a, b) = m.range(text, &starts);
+        assert_eq!(text.chars().skip(a).take(b - a).collect::<String>(), "p");
+        // past the line's end: the line's text
+        let m = ErrorMark::new(&e(2, 40), at);
+        let (a, b) = m.range(text, &starts);
+        assert_eq!(text.chars().skip(a).take(b - a).collect::<String>(), "begin");
+        // a punctuation mark: itself
+        let m = ErrorMark::new(&e(3, 10), at);
+        let (a, b) = m.range(text, &starts);
+        assert_eq!(text.chars().skip(a).take(b - a).collect::<String>(), "(");
     }
 
     #[test]

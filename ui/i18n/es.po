@@ -30,6 +30,22 @@ msgid "{} min {} s"
 msgstr "{} min {} s"
 
 #: ui/src/app.rs
+msgid "Compiled successfully"
+msgstr "Compilado correctamente"
+
+#: ui/src/app.rs
+msgid "Compiled with warnings: {}"
+msgstr "Compilado con advertencias: {}"
+
+#: ui/src/app.rs
+msgid "Compiled with errors: {}"
+msgstr "Compilado con errores: {}"
+
+#: ui/src/app.rs
+msgid "Compiled with errors: {}, warnings: {}"
+msgstr "Compilado con errores: {}, advertencias: {}"
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr "cambios de tabla sin aplicar"
 
@@ -768,6 +784,14 @@ msgstr "Condición WHERE, p. ej. SAL > 1000 AND ENAME LIKE 'S%'"
 #: ui/src/app.rs
 msgid "Save or revert your changes before filtering"
 msgstr "Guarde o revierta los cambios antes de filtrar"
+
+#: ui/src/app.rs
+msgid "Line {}, column {}: {}"
+msgstr "Línea {}, columna {}: {}"
+
+#: ui/src/app.rs
+msgid "Go to this place in the editor"
+msgstr "Ir a este lugar en el editor"
 
 #: ui/src/app.rs
 msgid "Save or revert your changes before sorting or filtering"

@@ -90,8 +90,8 @@ or session).
 - **Scheduler jobs** (JOB) open a tab with **Details**, **Run log** and **SQL** sections; see
   [Scheduler jobs](#scheduler-jobs). Programs (PROGRAM) and schedules (SCHEDULE) open the DBMS_SCHEDULER calls that
   create them.
-- **Other objects** open their DDL or source (via DBMS_METADATA). Edit it and press F5 to compile; compile errors come
-  from USER_ERRORS.
+- **Other objects** open their DDL or source (via DBMS_METADATA). Edit it and press F5 to compile; compile errors are
+  marked in the editor (see [Compile errors](#sql-editor)).
 
 Right-click a table for **Edit table…** / **New table…** (see [Table editor](#table-editor)), a table or view for
 **Drop…**, and a program unit for **Debug…** (see [PL/SQL debugger](#plsql-debugger)). **Drop…** asks first and shows
@@ -107,8 +107,15 @@ The results panel below the editor has its own height in each tab: drag the line
 keep theirs. The source of a database object (a procedure, function, package or trigger, or DDL opened from the
 object browser) has no results panel, only a status line for the compile result.
 
+**Compile errors.** When a procedure, function, package, trigger or type compiles with errors (from ALL_ERRORS), each is
+marked in the editor: a wavy line under the word at its place, its line tinted and its line number on red (orange for a
+warning). Hover the line for the message. The errors are also listed below the editor (`Line 12, column 5: PLS-00201:
+…`); a click goes to that place. The marks stay until the next compile; a script marks the errors of all its units.
+A trigger's errors are placed from its DECLARE or BEGIN, which is where Oracle counts their lines from.
+
 **Scripts.** **Run script** (Shift+F5) runs all the statements, one after another, and shows a log below, a line per
-statement (its line number, its start, the result and the time); it stops at the first error, shown in red. A SQL
+statement (its line number, its start, the result and the time); it stops at the first error, shown in red. A unit that
+compiles with errors is shown in red too, but the script goes on, as in SQL*Plus. A SQL
 statement ends at its `;`; a PL/SQL block or unit (DECLARE, BEGIN, CREATE PROCEDURE / FUNCTION / PACKAGE / TRIGGER /
 TYPE) ends at a `/` alone on a line, as in SQL*Plus. Comments between statements are skipped. A query in a script only
 reports how many rows it returns. Stop interrupts the running statement and ends the script. A database object's

@@ -30,6 +30,22 @@ msgid "{} min {} s"
 msgstr "{} хв {} с"
 
 #: ui/src/app.rs
+msgid "Compiled successfully"
+msgstr "Скомпільовано успішно"
+
+#: ui/src/app.rs
+msgid "Compiled with warnings: {}"
+msgstr "Скомпільовано з попередженнями: {}"
+
+#: ui/src/app.rs
+msgid "Compiled with errors: {}"
+msgstr "Скомпільовано з помилками: {}"
+
+#: ui/src/app.rs
+msgid "Compiled with errors: {}, warnings: {}"
+msgstr "Скомпільовано з помилками: {}, попередженнями: {}"
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr "незастосовані зміни таблиці"
 
@@ -768,6 +784,14 @@ msgstr "Умова WHERE, напр. SAL > 1000 AND ENAME LIKE 'S%'"
 #: ui/src/app.rs
 msgid "Save or revert your changes before filtering"
 msgstr "Збережіть або скасуйте зміни перед фільтруванням"
+
+#: ui/src/app.rs
+msgid "Line {}, column {}: {}"
+msgstr "Рядок {}, стовпець {}: {}"
+
+#: ui/src/app.rs
+msgid "Go to this place in the editor"
+msgstr "Перейти до цього місця в редакторі"
 
 #: ui/src/app.rs
 msgid "Save or revert your changes before sorting or filtering"

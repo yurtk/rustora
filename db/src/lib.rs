@@ -689,14 +689,6 @@ pub fn search_source(c: &Connection, r: &SearchReq) -> Result<SearchResp> {
     Ok(SearchResp { hits, truncated })
 }
 
-fn obj_name(l: &str) -> Option<String> {
-    let w: Vec<&str> = l.split_whitespace().collect();
-    let i = w.iter().position(|x| ["procedure", "function", "package", "trigger", "type"].contains(x))?;
-    let mut n = *w.get(i + 1)?;
-    if n == "body" { n = *w.get(i + 2)?; }
-    Some(n.split('(').next()?.rsplit('.').next()?.trim_matches('"').to_uppercase())
-}
-
 /// What a column holds, for the grid's regional formats.
 fn col_kind(t: &oracle::sql_type::OracleType) -> common::regional::ColKind {
     use oracle::sql_type::OracleType as T;
@@ -927,12 +919,16 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
     let n = stmt.row_count().unwrap_or(0);
     if autocommit { c.commit()?; }
     if head.starts_with("create") && is_unit {
-        if let Some(name) = obj_name(&l) {
-            let errs: Vec<String> = c.query_as::<String>(
-                "SELECT line||':'||position||' '||text FROM user_errors WHERE name = :1 ORDER BY sequence", &[&name])?
+        if let Some(u) = common::sql::created_unit(t) {
+            // (the owner as written, else the schema the statement created it in)
+            let rows = c.query_as::<(usize, usize, String, Option<String>)>(
+                "SELECT line, position, text, attribute FROM all_errors
+                  WHERE owner = NVL(:1, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) AND name = :2 AND type = :3
+                  ORDER BY sequence", &[&u.owner, &u.name, &u.kind])?;
+            let errors = rows.map(|r| r.map(|(line, position, text, attr)| CompileError {
+                line, position, text: text.trim_end().to_string(), warning: attr.as_deref() == Some("WARNING") }))
                 .collect::<Result<_, _>>()?;
-            if !errs.is_empty() { return Ok((RunResp::Message(format!("Compiled with errors:\n{}", errs.join("\n"))), None)); }
-            return Ok((RunResp::Message("Compiled successfully".into()), None));
+            return Ok((RunResp::Compiled(errors), None));
         }
     }
     let note = if autocommit { "" } else { " (not committed)" };

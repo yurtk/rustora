@@ -248,6 +248,47 @@ pub fn split_script(text: &str) -> Vec<std::ops::Range<usize>> {
     out
 }
 
+/// A CREATE statement of a PL/SQL unit: what it creates (PROCEDURE, PACKAGE BODY, …), its owner if written, its name,
+/// and the byte where the source starts that Oracle numbers the lines of compile errors from.
+#[derive(Debug, PartialEq)]
+pub struct CreatedUnit { pub kind: String, pub owner: Option<String>, pub name: String, pub at: usize }
+
+/// What a `CREATE [OR REPLACE] PROCEDURE / FUNCTION / PACKAGE [BODY] / TRIGGER / TYPE [BODY]` statement creates; None
+/// for other statements. Oracle stores a unit's source from its keyword on (`PROCEDURE p IS …`), and counts the lines
+/// of its errors from there; a trigger's errors from its PL/SQL block (DECLARE or BEGIN).
+pub fn created_unit(sql: &str) -> Option<CreatedUnit> {
+    let toks = lex(sql);
+    let code: Vec<&Tok> = toks.iter().filter(|t| t.k != K::Comment).collect();
+    let word = |k: usize| code.get(k).filter(|t| t.k == K::Ident).map(|t| sql[t.s..t.e].to_uppercase()).unwrap_or_default();
+    if word(0) != "CREATE" { return None; }
+    let mut k = 1;
+    while matches!(word(k).as_str(), "OR" | "REPLACE" | "EDITIONABLE" | "NONEDITIONABLE") { k += 1; }
+    let key = k;
+    let mut kind = word(k);
+    if !matches!(kind.as_str(), "PROCEDURE" | "FUNCTION" | "PACKAGE" | "TRIGGER" | "TYPE") { return None; }
+    k += 1;
+    if matches!(kind.as_str(), "PACKAGE" | "TYPE") && word(k) == "BODY" { kind += " BODY"; k += 1; }
+    if word(k) == "IF" && word(k + 1) == "NOT" && word(k + 2) == "EXISTS" { k += 3; }
+    let name = |k: usize| code.get(k).filter(|t| matches!(t.k, K::Ident | K::Quoted)).map(|t| norm(sql, t));
+    let dot = code.get(k + 1).is_some_and(|t| t.k == K::Punct && &sql[t.s..t.e] == ".");
+    let (owner, name) = if dot { (Some(name(k)?), name(k + 2)?) } else { (None, name(k)?) };
+    let mut at = code[key].s;
+    if kind == "TRIGGER" {
+        // (a compound trigger's timing points have blocks of their own: its lines are counted from its keyword)
+        let rest = || code.iter().skip(k).map(|t| (t, sql[t.s..t.e].to_uppercase()));
+        if !rest().any(|(t, w)| t.k == K::Ident && w == "COMPOUND") {
+            if let Some((t, _)) = rest().find(|(t, w)| t.k == K::Ident && (w == "DECLARE" || w == "BEGIN")) { at = t.s; }
+        }
+    }
+    Some(CreatedUnit { kind, owner, name, at })
+}
+
+/// The line and column (both from 0, the column in chars) of byte `at` of `text`.
+pub fn line_col(text: &str, at: usize) -> (usize, usize) {
+    let before = &text[..at];
+    (before.matches('\n').count(), before.rsplit('\n').next().unwrap_or("").chars().count())
+}
+
 /// The statement of a script the cursor (a byte position) is in: the last one starting at or before it, else the
 /// first one.
 pub fn statement_at(text: &str, cursor: usize) -> Option<std::ops::Range<usize>> {
@@ -552,5 +593,25 @@ mod tests {
         ] {
             assert!(single_table(q).is_none(), "{q}");
         }
+    }
+
+    #[test]
+    fn created_units() {
+        use super::{created_unit, line_col, CreatedUnit};
+        let u = |kind: &str, owner: Option<&str>, name: &str, at: usize| Some(CreatedUnit { kind: kind.into(), owner: owner.map(Into::into), name: name.into(), at });
+        let sql = "-- note\ncreate or replace\n  procedure hr.p_x(a number) is\nbegin null; end;";
+        assert_eq!(created_unit(sql), u("PROCEDURE", Some("HR"), "P_X", sql.find("procedure").unwrap()));
+        assert_eq!(line_col(sql, sql.find("procedure").unwrap()), (2, 2));
+        assert_eq!(created_unit("CREATE PACKAGE BODY \"Pk\" AS END;"), u("PACKAGE BODY", None, "Pk", 7));
+        assert_eq!(created_unit("create or replace editionable type t as object (a number);"), u("TYPE", None, "T", 30));
+        // a trigger's lines count from its block
+        let trg = "create trigger trg before insert on emp for each row\ndeclare n number;\nbegin null; end;";
+        assert_eq!(created_unit(trg).unwrap().at, trg.find("declare").unwrap());
+        let trg = "create trigger trg after insert on emp\nbegin null; end;";
+        assert_eq!(created_unit(trg).unwrap().at, trg.find("begin").unwrap());
+        let trg = "create trigger trg for insert on emp compound trigger\nbefore statement is begin null; end before statement;\nend;";
+        assert_eq!(created_unit(trg).unwrap().at, 7);
+        assert_eq!(created_unit("create view v as select 1 x from dual"), None);
+        assert_eq!(created_unit("create table procedure_log (a number)"), None);
     }
 }

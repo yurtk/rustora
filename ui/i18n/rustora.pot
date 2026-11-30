@@ -30,6 +30,22 @@ msgid "{} min {} s"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Compiled successfully"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Compiled with warnings: {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Compiled with errors: {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Compiled with errors: {}, warnings: {}"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr ""
 
@@ -767,6 +783,14 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Save or revert your changes before filtering"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Line {}, column {}: {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Go to this place in the editor"
 msgstr ""
 
 #: ui/src/app.rs
