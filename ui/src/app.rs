@@ -3362,7 +3362,12 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             }
         }
         let mut edges = vec![];
+        // the horizontal scroll bar gets a strip of its own below the rows: a floating one (egui's default) is drawn
+        // over the last row. The rows' vertical bar inside stays floating.
+        let scroll_style = ui.spacing().scroll;
+        ui.spacing_mut().scroll.floating = false;
         let out = area.show(ui, |ui| {
+            ui.spacing_mut().scroll = scroll_style;
             let origin = ui.max_rect().min.x;
             ui.visuals_mut().faint_bg_color = if dark { Color32::from_gray(38) } else { Color32::from_gray(234) };
             // Cells sense clicks over their whole area, so the menus open anywhere in a cell, not only on its text;
@@ -3471,6 +3476,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             let v = vnext.unwrap_or((body.state.clamped_offset().y, body.inner_rect.height()));
             if cursor.is_none() || vnext.is_some() { ui.data_mut(|d| d.insert_temp(vscroll, v)); }
         });
+        ui.spacing_mut().scroll = scroll_style;
         // (in the frame of a jump the columns are not yet where the new offset puts them)
         if cursor.is_none() {
             ui.data_mut(|d| d.insert_temp(hscroll, (out.state.clamped_offset().x, out.inner_rect.width(), out.content_size.x, edges)));
