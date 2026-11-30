@@ -63,7 +63,10 @@ the **⟳** button at the right of the type reads it again for changes made else
   option.
 - **Sequences** open a tab with **Details** (created and last changed, status, minimum and maximum value,
   increment, cycle, order, cache size and last number: the next value to be written to disk, which is past the
-  values the cache hands out) and **SQL** (its DDL, read-only).
+  values the cache hands out) and **SQL** (its DDL, read-only). **Edit…** opens a dialog with its name and settings
+  (start with, increment, minimum and maximum, cache, cycle, order), and on its DDL tab the statements OK runs: ALTER
+  SEQUENCE for the changed settings, RESTART START WITH for a new start value (Oracle 18c on), and RENAME for a new
+  name. An empty minimum or maximum is NOMINVALUE / NOMAXVALUE.
 - **Scheduler jobs** (JOB) open a tab with **Details**, **Run log** and **SQL** sections; see
   [Scheduler jobs](#scheduler-jobs). Programs (PROGRAM) and schedules (SCHEDULE) open the DBMS_SCHEDULER calls that
   create them.

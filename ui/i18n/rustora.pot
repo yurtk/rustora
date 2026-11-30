@@ -175,6 +175,10 @@ msgid " · took {}"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Sequence {} changed"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr ""
 
@@ -302,7 +306,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
 msgid "Cancel"
 msgstr ""
 
@@ -957,7 +961,7 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
 msgid "Name"
 msgstr ""
 
@@ -1135,7 +1139,7 @@ msgstr ""
 msgid "Load the structure from the database again"
 msgstr ""
 
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs
 msgid "No changes"
 msgstr ""
 
@@ -1311,6 +1315,14 @@ msgstr ""
 
 #: ui/src/table_view.rs
 msgid "Triggers"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Edit…"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Change the sequence's settings"
 msgstr ""
 
 #: ui/src/table_view.rs
@@ -1623,7 +1635,7 @@ msgstr ""
 msgid "Prompts"
 msgstr ""
 
-#: ui/src/drop_table.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs
 msgid "Owner"
 msgstr ""
 
@@ -1682,6 +1694,70 @@ msgstr ""
 #. debugger button: run to the next breakpoint
 #: ui/src/bind_dialog.rs
 msgid "Run"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Edit sequence"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Properties"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "OK"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Run the statements on the DDL tab"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Start with"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Restart the sequence at this value (ALTER SEQUENCE … RESTART, Oracle 18c on); empty: leave it where it is"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Increment"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Min value"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Max value"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Cache"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "No cache"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Cache size"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Cycle"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "No cycle"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "Order"
+msgstr ""
+
+#: ui/src/seq_dialog.rs
+msgid "No order"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
@@ -1818,6 +1894,38 @@ msgid "Expression"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
+msgid "Increment must be a whole number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Min value must be a whole number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Max value must be a whole number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size must be a whole number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Start with must be a whole number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Increment must be a whole number other than 0"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size must be 2 or more"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "The name must not be empty"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr ""
 
@@ -1906,10 +2014,6 @@ msgid "Row movement"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
-msgid "Cache"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
 msgid "Nested"
 msgstr ""
 
@@ -1927,18 +2031,6 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Increment by"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
-msgid "Cycle"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
-msgid "Order"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
-msgid "Cache size"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

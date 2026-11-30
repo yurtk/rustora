@@ -256,6 +256,7 @@ mod tests {
             ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")), ("calendar.rs", include_str!("calendar.rs")),
             ("drop_table.rs", include_str!("drop_table.rs")),
             ("bind_dialog.rs", include_str!("bind_dialog.rs")),
+            ("seq_dialog.rs", include_str!("seq_dialog.rs")),
         ];
         let mut v = vec![];
         for (file, src) in sources {
@@ -308,7 +309,12 @@ mod tests {
         "Drop the table (DROP TABLE)", "Compile the object's source",
         "Run the statement at the cursor (also Ctrl+Enter)",
         // the types of a bind variable
-        "Text", "Number", "Date", "Expression", "Also drop the foreign keys that refer to this view's primary or unique key",
+        "Text", "Number", "Date", "Expression",
+        // the Edit sequence dialog: choices, and the checks of common::table::seq_alter_sql
+        "Cache", "No cache", "Cycle", "No cycle", "Order", "No order", "Increment must be a whole number",
+        "Min value must be a whole number", "Max value must be a whole number", "Cache size must be a whole number",
+        "Start with must be a whole number", "Increment must be a whole number other than 0", "Cache size must be 2 or more",
+        "The name must not be empty", "Also drop the foreign keys that refer to this view's primary or unique key",
         "Also drop the foreign keys of other tables that refer to this one",
         // a table's, view's or sequence's Details, named in db::object_details
         "Name", "Created", "Last DDL", "Comment", "Text length", "Read only", "Check option", "Triggers", "Rows", "Blocks",

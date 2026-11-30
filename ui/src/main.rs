@@ -14,6 +14,7 @@ mod files;
 mod format;
 mod i18n;
 mod secrets;
+mod seq_dialog;
 mod settings;
 mod source_search;
 mod table_editor;

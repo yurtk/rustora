@@ -98,6 +98,71 @@ pub fn drop_table_sql(name: &str, cascade: bool, purge: bool) -> String {
     s
 }
 
+/// A sequence's settings as edited: numbers as typed (an empty minimum or maximum is NOMINVALUE / NOMAXVALUE), and
+/// a cache of 0 for NOCACHE.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct SeqDef {
+    /// In the editor's form (see `display_name`).
+    pub name: String,
+    /// A value to restart at; empty to leave the sequence where it is.
+    pub start: String,
+    pub increment: String,
+    pub min: String,
+    pub max: String,
+    pub cache: String,
+    pub cycle: bool,
+    pub order: bool,
+}
+
+/// Oracle's largest MAXVALUE, what NOMAXVALUE stands for: shown as empty.
+const NOMAX: &str = "9999999999999999999999999999";
+
+impl SeqDef {
+    /// A sequence's settings from its Details (`db::object_details`, labels in English).
+    pub fn from_details(name: &str, details: &[(String, String)]) -> Self {
+        let get = |l: &str| details.iter().find(|(k, _)| k == l).map(|(_, v)| v.clone()).unwrap_or_default();
+        let max = get("Maximum value");
+        SeqDef {
+            name: display_name(name), start: String::new(), increment: get("Increment by"), min: get("Minimum value"),
+            max: if max == NOMAX { String::new() } else { max },
+            cache: get("Cache size"), cycle: get("Cycle") == "YES", order: get("Order") == "YES",
+        }
+    }
+}
+
+/// The statements that turn sequence `orig` into `new`: ALTER SEQUENCE with the changed settings, a restart at
+/// `new.start` (ALTER SEQUENCE … RESTART START WITH, Oracle 18c on), and a RENAME; an error for a value that is no
+/// whole number.
+pub fn seq_alter_sql(orig: &SeqDef, new: &SeqDef) -> Result<Vec<String>, String> {
+    let int = |v: &str, what: &str| {
+        let t = v.trim();
+        if t.is_empty() || t.strip_prefix('-').unwrap_or(t).bytes().all(|b| b.is_ascii_digit()) && t != "-" { Ok(t.to_string()) }
+        else { Err(format!("{what} must be a whole number")) }
+    };
+    let (inc, min, max, cache, start) = (int(&new.increment, "Increment")?, int(&new.min, "Min value")?, int(&new.max, "Max value")?,
+        int(&new.cache, "Cache size")?, int(&new.start, "Start with")?);
+    if inc.is_empty() || inc == "0" { return Err("Increment must be a whole number other than 0".into()); }
+    if !cache.is_empty() && cache != "0" && cache.parse::<i64>().map_or(true, |c| c < 2) { return Err("Cache size must be 2 or more".into()); }
+    let name = display_name(&dict_name(&orig.name));
+    let mut parts = vec![];
+    if inc != orig.increment.trim() { parts.push(format!("INCREMENT BY {inc}")); }
+    if min != orig.min.trim() { parts.push(if min.is_empty() { "NOMINVALUE".into() } else { format!("MINVALUE {min}") }); }
+    if max != orig.max.trim() { parts.push(if max.is_empty() { "NOMAXVALUE".into() } else { format!("MAXVALUE {max}") }); }
+    let no_cache = |c: &str| c.is_empty() || c == "0";
+    if cache != orig.cache.trim() && !(no_cache(&cache) && no_cache(orig.cache.trim())) {
+        parts.push(if no_cache(&cache) { "NOCACHE".into() } else { format!("CACHE {cache}") });
+    }
+    if new.cycle != orig.cycle { parts.push(if new.cycle { "CYCLE" } else { "NOCYCLE" }.into()); }
+    if new.order != orig.order { parts.push(if new.order { "ORDER" } else { "NOORDER" }.into()); }
+    let mut v = vec![];
+    if !parts.is_empty() { v.push(format!("ALTER SEQUENCE {name} {}", parts.join(" "))); }
+    if !start.is_empty() { v.push(format!("ALTER SEQUENCE {name} RESTART START WITH {start}")); }
+    let new_name = new.name.trim();
+    if new_name.is_empty() { return Err("The name must not be empty".into()); }
+    if dict_name(new_name) != dict_name(&orig.name) { v.push(format!("RENAME {name} TO {}", display_name(&dict_name(new_name)))); }
+    Ok(v)
+}
+
 /// `DROP VIEW` for a view named as in the dictionary, with CASCADE CONSTRAINTS (the foreign keys that refer to the
 /// view's own constraints). A view has no PURGE: it does not go to the recycle bin.
 pub fn drop_view_sql(name: &str, cascade: bool) -> String {
@@ -484,6 +549,32 @@ pub fn ddl(orig: Option<&TableDef>, t: &TableDef) -> Result<Vec<String>, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sequences() {
+        let details: Vec<(String, String)> = [("Minimum value", "1"), ("Maximum value", "9999999999999999999999999999"), ("Increment by", "1"),
+            ("Cycle", "NO"), ("Order", "NO"), ("Cache size", "20"), ("Last number", "185")]
+            .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let orig = SeqDef::from_details("SQ_PROV", &details);
+        assert_eq!((orig.max.as_str(), orig.cache.as_str(), orig.cycle), ("", "20", false));
+        assert_eq!(seq_alter_sql(&orig, &orig), Ok(vec![])); // nothing changed
+        let mut e = orig.clone();
+        (e.increment, e.max, e.cache, e.cycle) = ("5".into(), "1000".into(), "0".into(), true);
+        e.start = "200".into();
+        e.name = "sq_prov2".into();
+        assert_eq!(seq_alter_sql(&orig, &e), Ok(vec![
+            "ALTER SEQUENCE SQ_PROV INCREMENT BY 5 MAXVALUE 1000 NOCACHE CYCLE".to_string(),
+            "ALTER SEQUENCE SQ_PROV RESTART START WITH 200".to_string(),
+            "RENAME SQ_PROV TO SQ_PROV2".to_string()]));
+        e = orig.clone();
+        e.min = String::new();
+        assert_eq!(seq_alter_sql(&orig, &e), Ok(vec!["ALTER SEQUENCE SQ_PROV NOMINVALUE".to_string()]));
+        e.increment = "x".into();
+        assert!(seq_alter_sql(&orig, &e).is_err());
+        e = orig.clone();
+        e.cache = "1".into();
+        assert!(seq_alter_sql(&orig, &e).is_err()); // a cache holds 2 values at least
+    }
 
     #[test]
     fn drop_table() {

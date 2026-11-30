@@ -46,6 +46,7 @@ pub struct TableView {
 pub enum Action {
     None, Load, Edit, /** Run a view's edited SQL. */ Apply(String), /** Interrupt it. */ Stop,
     /** Enable or disable a trigger: the statement. */ Switch(String), /** Open a trigger in an editor tab. */ OpenTrigger(String),
+    /** Edit a sequence's settings, as its Details give them. */ EditSeq(Vec<(String, String)>),
 }
 
 impl TableView {
@@ -60,6 +61,13 @@ impl TableView {
         v.seq = true;
         v.section = Section::Details;
         v
+    }
+
+    /// The sequence has been changed (and maybe renamed, `name` as in the dictionary): its sections are loaded again.
+    pub fn altered(&mut self, name: String) {
+        self.name = name;
+        self.details = None;
+        self.ddl = None;
     }
 
     /// The dictionary's type of the object.
@@ -187,6 +195,11 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
         ui.selectable_value(&mut v.section, Section::Sql, "SQL");
         ui.separator();
         if ui.button(tr("Refresh")).on_hover_text(tr("Load this section again (F5)")).clicked() { action = Action::Load; }
+        if v.seq {
+            let details = match &v.details { Some(Ok(d)) => Some(d.clone()), _ => None };
+            let r = ui.add_enabled(details.is_some(), egui::Button::new(tr("Edit…"))).on_hover_text(tr("Change the sequence's settings"));
+            if r.clicked() { if let Some(d) = details { action = Action::EditSeq(d); } }
+        }
         if !v.view && !v.seq && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
         if v.view && v.section == Section::Sql {
             let edited = v.edited();

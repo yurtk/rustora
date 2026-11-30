@@ -175,6 +175,10 @@ msgid " · took {}"
 msgstr " · durée {}"
 
 #: ui/src/app.rs
+msgid "Sequence {} changed"
+msgstr "Séquence {} modifiée"
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr "{}+ lignes (seulement le nombre ici : « Exécuter » affiche les lignes d’une requête)"
 
@@ -302,7 +306,7 @@ msgstr "Annuler et fermer"
 msgid "Close"
 msgstr "Fermer"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -957,7 +961,7 @@ msgstr "Supprimer"
 msgid "Loading…"
 msgstr "Chargement…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
 msgid "Name"
 msgstr "Nom"
 
@@ -1135,7 +1139,7 @@ msgstr "Recharger"
 msgid "Load the structure from the database again"
 msgstr "Recharger la structure depuis la base"
 
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs
 msgid "No changes"
 msgstr "Aucune modification"
 
@@ -1312,6 +1316,14 @@ msgstr "Déclencheurs ({})"
 #: ui/src/table_view.rs
 msgid "Triggers"
 msgstr "Déclencheurs"
+
+#: ui/src/table_view.rs
+msgid "Edit…"
+msgstr "Modifier…"
+
+#: ui/src/table_view.rs
+msgid "Change the sequence's settings"
+msgstr "Modifier les paramètres de la séquence"
 
 #: ui/src/table_view.rs
 msgid "Open the table structure editor"
@@ -1623,7 +1635,7 @@ msgstr "Cliquez sur un jour pour le prendre avec cette heure"
 msgid "Prompts"
 msgstr "Invites"
 
-#: ui/src/drop_table.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs
 msgid "Owner"
 msgstr "Propriétaire"
 
@@ -1683,6 +1695,70 @@ msgstr "Lier NULL au lieu d’une valeur"
 #: ui/src/bind_dialog.rs
 msgid "Run"
 msgstr "Exécuter"
+
+#: ui/src/seq_dialog.rs
+msgid "Edit sequence"
+msgstr "Modifier la séquence"
+
+#: ui/src/seq_dialog.rs
+msgid "Properties"
+msgstr "Propriétés"
+
+#: ui/src/seq_dialog.rs
+msgid "OK"
+msgstr "OK"
+
+#: ui/src/seq_dialog.rs
+msgid "Run the statements on the DDL tab"
+msgstr "Exécuter les instructions de l’onglet DDL"
+
+#: ui/src/seq_dialog.rs
+msgid "Start with"
+msgstr "Commencer à"
+
+#: ui/src/seq_dialog.rs
+msgid "Restart the sequence at this value (ALTER SEQUENCE … RESTART, Oracle 18c on); empty: leave it where it is"
+msgstr "Redémarrer la séquence à cette valeur (ALTER SEQUENCE … RESTART, à partir d’Oracle 18c) ; vide : la laisser telle quelle"
+
+#: ui/src/seq_dialog.rs
+msgid "Increment"
+msgstr "Incrément"
+
+#: ui/src/seq_dialog.rs
+msgid "Min value"
+msgstr "Minimum"
+
+#: ui/src/seq_dialog.rs
+msgid "Max value"
+msgstr "Maximum"
+
+#: ui/src/seq_dialog.rs
+msgid "Cache"
+msgstr "Cache"
+
+#: ui/src/seq_dialog.rs
+msgid "No cache"
+msgstr "Sans cache"
+
+#: ui/src/seq_dialog.rs
+msgid "Cache size"
+msgstr "Taille du cache"
+
+#: ui/src/seq_dialog.rs
+msgid "Cycle"
+msgstr "Cyclique"
+
+#: ui/src/seq_dialog.rs
+msgid "No cycle"
+msgstr "Non cyclique"
+
+#: ui/src/seq_dialog.rs
+msgid "Order"
+msgstr "Ordonnée"
+
+#: ui/src/seq_dialog.rs
+msgid "No order"
+msgstr "Non ordonnée"
 
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
@@ -1818,6 +1894,38 @@ msgid "Expression"
 msgstr "Expression"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Increment must be a whole number"
+msgstr "L’incrément doit être un nombre entier"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Min value must be a whole number"
+msgstr "Le minimum doit être un nombre entier"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Max value must be a whole number"
+msgstr "Le maximum doit être un nombre entier"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size must be a whole number"
+msgstr "La taille du cache doit être un nombre entier"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Start with must be a whole number"
+msgstr "« Commencer à » doit être un nombre entier"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Increment must be a whole number other than 0"
+msgstr "L’incrément doit être un nombre entier différent de 0"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size must be 2 or more"
+msgstr "La taille du cache doit être d’au moins 2"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The name must not be empty"
+msgstr "Le nom ne doit pas être vide"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr "Supprimer aussi les clés étrangères qui font référence à la clé primaire ou unique de cette vue"
 
@@ -1906,10 +2014,6 @@ msgid "Row movement"
 msgstr "Déplacement de lignes"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Cache"
-msgstr "Cache"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Nested"
 msgstr "Imbriquée"
 
@@ -1928,18 +2032,6 @@ msgstr "Valeur maximale"
 #. shown from a list of options or a message made elsewhere
 msgid "Increment by"
 msgstr "Incrément"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Cycle"
-msgstr "Cyclique"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Order"
-msgstr "Ordonnée"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Cache size"
-msgstr "Taille du cache"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Last number"

@@ -175,6 +175,10 @@ msgid " · took {}"
 msgstr " · тривало {}"
 
 #: ui/src/app.rs
+msgid "Sequence {} changed"
+msgstr "Послідовність {} змінено"
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr "{}+ рядків (тут лише кількість: «Виконати» показує рядки запиту)"
 
@@ -302,7 +306,7 @@ msgstr "Відкотити й закрити"
 msgid "Close"
 msgstr "Закрити"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
 msgid "Cancel"
 msgstr "Скасувати"
 
@@ -957,7 +961,7 @@ msgstr "Видалити"
 msgid "Loading…"
 msgstr "Завантаження…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
 msgid "Name"
 msgstr "Назва"
 
@@ -1135,7 +1139,7 @@ msgstr "Перезавантажити"
 msgid "Load the structure from the database again"
 msgstr "Завантажити структуру з бази даних ще раз"
 
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs
 msgid "No changes"
 msgstr "Змін немає"
 
@@ -1312,6 +1316,14 @@ msgstr "Тригери ({})"
 #: ui/src/table_view.rs
 msgid "Triggers"
 msgstr "Тригери"
+
+#: ui/src/table_view.rs
+msgid "Edit…"
+msgstr "Змінити…"
+
+#: ui/src/table_view.rs
+msgid "Change the sequence's settings"
+msgstr "Змінити параметри послідовності"
 
 #: ui/src/table_view.rs
 msgid "Open the table structure editor"
@@ -1623,7 +1635,7 @@ msgstr "Клацніть день, щоб узяти його з цим часо
 msgid "Prompts"
 msgstr "Параметри"
 
-#: ui/src/drop_table.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs
 msgid "Owner"
 msgstr "Власник"
 
@@ -1683,6 +1695,70 @@ msgstr "Передати NULL замість значення"
 #: ui/src/bind_dialog.rs
 msgid "Run"
 msgstr "Виконати"
+
+#: ui/src/seq_dialog.rs
+msgid "Edit sequence"
+msgstr "Зміна послідовності"
+
+#: ui/src/seq_dialog.rs
+msgid "Properties"
+msgstr "Властивості"
+
+#: ui/src/seq_dialog.rs
+msgid "OK"
+msgstr "OK"
+
+#: ui/src/seq_dialog.rs
+msgid "Run the statements on the DDL tab"
+msgstr "Виконати оператори з вкладки DDL"
+
+#: ui/src/seq_dialog.rs
+msgid "Start with"
+msgstr "Почати з"
+
+#: ui/src/seq_dialog.rs
+msgid "Restart the sequence at this value (ALTER SEQUENCE … RESTART, Oracle 18c on); empty: leave it where it is"
+msgstr "Перезапустити послідовність із цього значення (ALTER SEQUENCE … RESTART, з Oracle 18c); порожньо - лишити як є"
+
+#: ui/src/seq_dialog.rs
+msgid "Increment"
+msgstr "Крок"
+
+#: ui/src/seq_dialog.rs
+msgid "Min value"
+msgstr "Мінімум"
+
+#: ui/src/seq_dialog.rs
+msgid "Max value"
+msgstr "Максимум"
+
+#: ui/src/seq_dialog.rs
+msgid "Cache"
+msgstr "Кеш"
+
+#: ui/src/seq_dialog.rs
+msgid "No cache"
+msgstr "Без кешу"
+
+#: ui/src/seq_dialog.rs
+msgid "Cache size"
+msgstr "Розмір кешу"
+
+#: ui/src/seq_dialog.rs
+msgid "Cycle"
+msgstr "Циклічна"
+
+#: ui/src/seq_dialog.rs
+msgid "No cycle"
+msgstr "Не циклічна"
+
+#: ui/src/seq_dialog.rs
+msgid "Order"
+msgstr "Упорядкована"
+
+#: ui/src/seq_dialog.rs
+msgid "No order"
+msgstr "Не впорядкована"
 
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
@@ -1818,6 +1894,38 @@ msgid "Expression"
 msgstr "Вираз"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Increment must be a whole number"
+msgstr "Крок має бути цілим числом"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Min value must be a whole number"
+msgstr "Мінімум має бути цілим числом"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Max value must be a whole number"
+msgstr "Максимум має бути цілим числом"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size must be a whole number"
+msgstr "Розмір кешу має бути цілим числом"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Start with must be a whole number"
+msgstr "«Почати з» має бути цілим числом"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Increment must be a whole number other than 0"
+msgstr "Крок має бути цілим числом, відмінним від 0"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size must be 2 or more"
+msgstr "Розмір кешу має бути 2 або більше"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The name must not be empty"
+msgstr "Назва не може бути порожньою"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr "Також видалити зовнішні ключі, що посилаються на первинний або унікальний ключ цього подання"
 
@@ -1906,10 +2014,6 @@ msgid "Row movement"
 msgstr "Переміщення рядків"
 
 #. shown from a list of options or a message made elsewhere
-msgid "Cache"
-msgstr "Кеш"
-
-#. shown from a list of options or a message made elsewhere
 msgid "Nested"
 msgstr "Вкладена"
 
@@ -1928,18 +2032,6 @@ msgstr "Максимальне значення"
 #. shown from a list of options or a message made elsewhere
 msgid "Increment by"
 msgstr "Крок"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Cycle"
-msgstr "Циклічна"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Order"
-msgstr "Упорядкована"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Cache size"
-msgstr "Розмір кешу"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Last number"

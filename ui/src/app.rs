@@ -55,6 +55,8 @@ enum Msg {
     TableViewDetails(u64, Result<Vec<(String, String)>, String>),
     /// A table or view (true) has been dropped, or not.
     TableDropped(String, bool, Result<String, String>),
+    /// A sequence's changes have run: its tab, its name afterwards (as in the dictionary), and the result.
+    SeqAltered(u64, String, Result<String, String>),
     /// A statement of a script has run: the tab, and its result.
     ScriptStep(u64, Result<RunOut, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
@@ -639,6 +641,8 @@ pub struct App {
     /// Bind variables' values entered this session, and the dialog asking for them before a run.
     bind_values: crate::bind_dialog::Remembered,
     bind_ask: Option<crate::bind_dialog::BindAsk>,
+    /// The Edit sequence dialog, and the tab of the sequence.
+    seq_edit: Option<(u64, crate::seq_dialog::SeqEdit)>,
     /// New bind values to write to disk at once (otherwise the app's state is saved only every 30 s and on exit).
     bind_values_changed: bool,
 }
@@ -679,7 +683,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false,
+            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, seq_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -1337,6 +1341,27 @@ impl App {
                     self.cols.clear(); // DDL may have changed table columns, or tables
                     self.load_names(ctx);
                     self.refresh(ctx); // and objects may have come or gone
+                }
+            }
+            Msg::SeqAltered(id, name, r) => {
+                self.open_tx = false; // DDL commits
+                match r {
+                    Ok(_) => {
+                        self.seq_edit = None;
+                        crate::app::dialog_closed(ctx);
+                        self.status = trf!("Sequence {} changed", common::table::display_name(&name));
+                        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+                            let t = &mut self.tabs[i];
+                            if let Some(v) = t.table_view.as_mut() { v.altered(name.clone()); }
+                            t.title = name;
+                            self.load_table_view(ctx, i);
+                        }
+                        if KINDS[self.kind] == "SEQUENCE" { self.refresh(ctx); }
+                    }
+                    Err(e) => if let Some((_, d)) = self.seq_edit.as_mut() {
+                        d.busy = false;
+                        d.error = Some(crate::i18n::tr_msg(&e).to_string());
+                    },
                 }
             }
             Msg::ScriptStep(id, r) => {
@@ -2024,6 +2049,12 @@ impl eframe::App for App {
                 if let Some(v) = self.tabs[i].table_view.as_mut() { v.apply_done(sql, Err(tr("Not connected").into())); }
             }
             Some((_, table_view::Action::Stop)) => self.backend.cancel(),
+            Some((i, table_view::Action::EditSeq(details))) => {
+                if let Some(v) = &self.tabs[i].table_view {
+                    let def = common::table::SeqDef::from_details(&v.name, &details);
+                    self.seq_edit = Some((self.tabs[i].id, crate::seq_dialog::SeqEdit::new(schema_of(&self.login.user), def)));
+                }
+            }
             Some((i, table_view::Action::Switch(sql))) => {
                 let id = self.tabs[i].id;
                 if self.connected {
@@ -2086,6 +2117,19 @@ impl eframe::App for App {
         }
         if let Some((name, view)) = drop_table {
             self.drop_table = Some(crate::drop_table::DropTable::new(schema_of(&self.login.user), name, view));
+        }
+        if let Some((tab, e)) = self.seq_edit.as_mut() {
+            match crate::seq_dialog::show(ctx, e) {
+                Some(crate::seq_dialog::Answer::Apply(stmts)) if self.connected => {
+                    e.busy = true;
+                    e.error = None;
+                    let (id, name) = (*tab, common::table::dict_name(&e.def.name));
+                    self.backend.exec(stmts, self.cb(ctx, move |r| Msg::SeqAltered(id, name, r)));
+                }
+                Some(crate::seq_dialog::Answer::Apply(_)) => e.error = Some(tr("Not connected").into()),
+                Some(crate::seq_dialog::Answer::Cancel) => self.seq_edit = None,
+                None => {}
+            }
         }
         if let Some(d) = self.drop_table.as_mut() {
             match crate::drop_table::show(ctx, d, self.connected && self.open_tx) {
