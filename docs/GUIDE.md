@@ -277,7 +277,9 @@ table (`ALTER TABLE ... MOVE ... UPDATE INDEXES`). Partitioning and privileges a
 ## Search in source
 
 "Search in source…" (object browser) finds text in the source of your packages, package bodies, procedures,
-functions, triggers, types and views (line by line, first 1000 lines). Click a line to open the object at it.
+functions, triggers, types and views (line by line, first 1000 lines). Click a line to open the object at it. The
+tab is opened again at the next login with the text and Match case it had; they are written to disk as soon as they
+change, so they survive a crash or power loss too.
 
 ## PL/SQL debugger
 

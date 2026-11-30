@@ -132,7 +132,10 @@ enum SavedTab {
         #[serde(default)] order: Option<(usize, bool)> },
     /// The structure editor of an existing table, opened again with the table's current structure.
     TableEditor { name: String },
+    /// "Search in source", as saved by earlier versions (without its text).
     Search,
+    /// "Search in source": the text searched for, and Match case.
+    SearchText { query: String, match_case: bool },
     /// A Scheduler job's tab.
     Job { name: String, section: job_view::Section },
 }
@@ -713,6 +716,8 @@ pub struct App {
     mview_edit: Option<(u64, crate::mview_dialog::MviewEdit)>,
     /// New bind values to write to disk at once (otherwise the app's state is saved only every 30 s and on exit).
     bind_values_changed: bool,
+    /// The texts of the "Search in source" tabs as last written to disk (with the session).
+    searches_saved: Vec<(String, bool)>,
 }
 
 /// The editor's file commands.
@@ -751,7 +756,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -793,8 +798,8 @@ impl App {
                 let name = ed.orig.as_ref().map(|o| dict_name(&o.name))
                     .or_else(|| t.title.strip_prefix("Table: ").filter(|n| *n != "(new)").map(str::to_string));
                 name.map(|name| SavedTab::TableEditor { name })
-            } else if t.search.is_some() {
-                Some(SavedTab::Search)
+            } else if let Some(f) = &t.search {
+                Some(SavedTab::SearchText { query: f.query.clone(), match_case: f.match_case })
             } else if let Some(j) = &t.job {
                 j.name.clone().map(|name| SavedTab::Job { name, section: j.section })
             } else if t.debug.is_some() {
@@ -863,9 +868,11 @@ impl App {
                     (t.filter, t.order) = (filter, order);
                 }
                 SavedTab::TableEditor { name } => self.open_table_editor(ctx, Some(name)),
-                SavedTab::Search => {
+                SavedTab::Search | SavedTab::SearchText { .. } => {
                     self.add_tab(tr("Search in source").into(), String::new(), false);
-                    self.tabs.last_mut().unwrap().search = Some(SourceSearch::new());
+                    let mut f = SourceSearch::new();
+                    if let SavedTab::SearchText { query, match_case } = saved { (f.query, f.match_case) = (query.clone(), *match_case); }
+                    self.tabs.last_mut().unwrap().search = Some(f);
                 }
                 SavedTab::Job { name, section } => {
                     self.open_job(Some(name));
@@ -2554,6 +2561,16 @@ impl eframe::App for App {
                 st.flush();
             }
         }
+        // the texts typed in "Search in source" tabs too: the session is written once one changes
+        let searches: Vec<(String, bool)> = self.tabs.iter().filter_map(|t| t.search.as_ref()).map(|f| (f.query.clone(), f.match_case)).collect();
+        if searches != self.searches_saved {
+            if let (Some(st), Some(owner)) = (frame.storage_mut(), self.session_owner.clone()) {
+                self.sessions.insert(owner, self.session());
+                eframe::set_value(st, "sessions", &self.sessions);
+                st.flush();
+            }
+            self.searches_saved = searches;
+        }
     }
 }
 
@@ -3694,7 +3711,8 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         let f2 = font.clone();
         let mut layouter = |ui: &egui::Ui, t: &dyn egui::TextBuffer, _w: f32| ui.fonts_mut(|f| f.layout_job(highlight(t.as_str(), f2.clone(), dark)));
 
-        let out = egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
+        // (each tab's editor scrolls on its own: with a shared id, switching tabs would take the other tab's offset)
+        let out = egui::ScrollArea::both().id_salt(id.with("scroll")).auto_shrink([false, false]).show(ui, |ui| {
             let o = egui::TextEdit::multiline(&mut *text)
                 .id(id).code_editor().layouter(&mut layouter).desired_width(avail.x).min_size(avail).show(ui);
             // found matches: a translucent mark over each visible one, a stronger one over the selected match
@@ -3999,6 +4017,7 @@ mod tests {
             SavedTab::Object { name: "EMP".into(), view: false, sequence: false, synonym: false, link: false, java: None, mview: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
             SavedTab::TableEditor { name: "DEPT".into() },
             SavedTab::Search,
+            SavedTab::SearchText { query: "dbms_output".into(), match_case: true },
         ]};
         let map = std::collections::HashMap::from([(session_key(&l), s.clone())]);
         let back: std::collections::HashMap<String, Session> = serde_json::from_str(&serde_json::to_string(&map).unwrap()).unwrap();
