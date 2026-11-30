@@ -257,6 +257,7 @@ mod tests {
             ("drop_table.rs", include_str!("drop_table.rs")),
             ("bind_dialog.rs", include_str!("bind_dialog.rs")),
             ("seq_dialog.rs", include_str!("seq_dialog.rs")),
+            ("mview_dialog.rs", include_str!("mview_dialog.rs")),
         ];
         let mut v = vec![];
         for (file, src) in sources {
@@ -314,7 +315,10 @@ mod tests {
         "Cache", "No cache", "Cycle", "No cycle", "Order", "No order", "Increment must be a whole number",
         "Min value must be a whole number", "Max value must be a whole number", "Cache size must be a whole number",
         "Start with must be a whole number", "Increment must be a whole number other than 0", "Cache size must be 2 or more",
-        "The name must not be empty", "Also drop the foreign keys that refer to this view's primary or unique key",
+        "The name must not be empty",
+        // the Edit materialized view dialog's choices, and its button's tips
+        "Complete", "Fast", "Force", "Never", "(unknown)", "On demand", "On commit", "Change the sequence's settings",
+        "Change how the materialized view is refreshed, and its comment", "Also drop the foreign keys that refer to this view's primary or unique key",
         "Also drop the foreign keys of other tables that refer to this one",
         // a table's, view's or sequence's Details, named in db::object_details
         "Name", "Created", "Last DDL", "Comment", "Text length", "Read only", "Check option", "Triggers", "Rows", "Blocks",
@@ -322,6 +326,8 @@ mod tests {
         "Logging", "Partitioned", "Partitioning", "Partitions", "Temporary", "Index-organized", "Compression",
         "Parallel degree", "Row movement", "Cache", "Nested", "Indexes",
         "Minimum value", "Maximum value", "Increment by", "Cycle", "Order", "Cache size", "Last number",
+        "Refresh mode", "Refresh method", "Build mode", "Fast refreshable", "Last refresh type", "Last refresh", "Staleness",
+        "Compile state", "Updatable", "Query rewrite", "Query length",
         "Start the job now, in the background, whatever its schedule", "Stop scheduling the job", "Schedule the job",
         "Stop the running job", "Commit or roll back first: scheduler calls commit the open transaction",
         "Every 15 minutes", "Every hour", "Every day at 02:00", "Working days at 08:00", "Every Sunday at 23:00",

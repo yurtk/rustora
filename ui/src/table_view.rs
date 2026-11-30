@@ -19,6 +19,10 @@ pub struct TableView {
     pub view: bool,
     /// A sequence: only its Details and SQL (read-only).
     pub seq: bool,
+    /// A materialized view: Columns, Data, Details and SQL, all read-only.
+    pub mview: bool,
+    /// Edit was clicked before the Details were loaded: the dialog opens once they are.
+    edit_pending: bool,
     /// A view not created yet: only its SQL section, which Create (Apply) runs.
     new: bool,
     pub section: Section,
@@ -47,11 +51,13 @@ pub enum Action {
     None, Load, Edit, /** Run a view's edited SQL. */ Apply(String), /** Interrupt it. */ Stop,
     /** Enable or disable a trigger: the statement. */ Switch(String), /** Open a trigger in an editor tab. */ OpenTrigger(String),
     /** Edit a sequence's settings, as its Details give them. */ EditSeq(Vec<(String, String)>),
+    /** Edit a materialized view's settings, as its Details give them. */ EditMview(Vec<(String, String)>),
+    /** Load the Details (whatever section is shown), for Edit. */ LoadDetails,
 }
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, seq: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, seq: false, mview: false, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
             data_started: false, loading: false }
     }
 
@@ -70,8 +76,17 @@ impl TableView {
         self.ddl = None;
     }
 
+    /// A materialized view's tab.
+    pub fn mview(name: String) -> Self {
+        let mut v = Self::new(name, false);
+        v.mview = true;
+        v
+    }
+
     /// The dictionary's type of the object.
-    pub fn kind(&self) -> &'static str { if self.seq { "SEQUENCE" } else if self.view { "VIEW" } else { "TABLE" } }
+    pub fn kind(&self) -> &'static str {
+        if self.seq { "SEQUENCE" } else if self.mview { "MATERIALIZED VIEW" } else if self.view { "VIEW" } else { "TABLE" }
+    }
 
     /// A view to create: its SQL section with a CREATE VIEW to complete.
     pub fn new_view() -> Self {
@@ -188,19 +203,35 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
         if !v.seq {
             ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
             ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
-            let triggers = match &v.triggers { Some(Ok(t)) => trf!("Triggers ({})", t.len()), _ => tr("Triggers").to_string() };
-            ui.selectable_value(&mut v.section, Section::Triggers, triggers);
+            if !v.mview {
+                let triggers = match &v.triggers { Some(Ok(t)) => trf!("Triggers ({})", t.len()), _ => tr("Triggers").to_string() };
+                ui.selectable_value(&mut v.section, Section::Triggers, triggers);
+            }
         }
         ui.selectable_value(&mut v.section, Section::Details, tr("Details"));
         ui.selectable_value(&mut v.section, Section::Sql, "SQL");
         ui.separator();
         if ui.button(tr("Refresh")).on_hover_text(tr("Load this section again (F5)")).clicked() { action = Action::Load; }
-        if v.seq {
+        if v.seq || v.mview {
+            // (the dialog starts from the Details: they are loaded first when they are not yet)
             let details = match &v.details { Some(Ok(d)) => Some(d.clone()), _ => None };
-            let r = ui.add_enabled(details.is_some(), egui::Button::new(tr("Edit…"))).on_hover_text(tr("Change the sequence's settings"));
-            if r.clicked() { if let Some(d) = details { action = Action::EditSeq(d); } }
+            let tip = tr(if v.seq { "Change the sequence's settings" } else { "Change how the materialized view is refreshed, and its comment" });
+            let clicked = ui.add_enabled(!v.edit_pending, egui::Button::new(tr("Edit…"))).on_hover_text(tip).clicked();
+            match details {
+                Some(d) if clicked || v.edit_pending => {
+                    v.edit_pending = false;
+                    action = if v.seq { Action::EditSeq(d) } else { Action::EditMview(d) };
+                }
+                // a failed load ends the wait: its error is in the Details section
+                _ if v.edit_pending && matches!(v.details, Some(Err(_))) => v.edit_pending = false,
+                None if clicked && !v.loading => {
+                    v.edit_pending = true;
+                    action = Action::LoadDetails;
+                }
+                _ => {}
+            }
         }
-        if !v.view && !v.seq && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
+        if !v.view && !v.seq && !v.mview && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
         if v.view && v.section == Section::Sql {
             let edited = v.edited();
             if ui.add_enabled(edited && !v.applying, egui::Button::new(tr("Apply")))
@@ -409,6 +440,13 @@ mod tests {
         v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED")])); // dropped meanwhile
         assert_eq!(v.trigger.as_deref(), Some("EMP_BI"));
         assert!(t("x", "DISABLED").switch_sql(true).ends_with("x\" ENABLE"));
+    }
+
+    #[test]
+    fn mview_tab() {
+        let v = TableView::mview("MV_SALES".into());
+        assert_eq!((v.section, v.kind(), v.view), (Section::Columns, "MATERIALIZED VIEW", false));
+        assert!(v.needs_load() && !v.edited()); // its SQL is read-only
     }
 
     #[test]

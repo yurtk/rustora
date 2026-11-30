@@ -179,6 +179,10 @@ msgid "Sequence {} changed"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Materialized view {} changed"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr ""
 
@@ -306,7 +310,7 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Cancel"
 msgstr ""
 
@@ -961,7 +965,7 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Name"
 msgstr ""
 
@@ -1070,7 +1074,7 @@ msgstr ""
 msgid "Job class"
 msgstr ""
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/mview_dialog.rs
 msgid "Enabled"
 msgstr ""
 
@@ -1095,7 +1099,7 @@ msgstr ""
 msgid "State"
 msgstr ""
 
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/mview_dialog.rs
 msgid "Comment"
 msgstr ""
 
@@ -1139,7 +1143,7 @@ msgstr ""
 msgid "Load the structure from the database again"
 msgstr ""
 
-#: ui/src/table_editor.rs ui/src/seq_dialog.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "No changes"
 msgstr ""
 
@@ -1319,10 +1323,6 @@ msgstr ""
 
 #: ui/src/table_view.rs
 msgid "Edit…"
-msgstr ""
-
-#: ui/src/table_view.rs
-msgid "Change the sequence's settings"
 msgstr ""
 
 #: ui/src/table_view.rs
@@ -1635,7 +1635,7 @@ msgstr ""
 msgid "Prompts"
 msgstr ""
 
-#: ui/src/drop_table.rs ui/src/seq_dialog.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Owner"
 msgstr ""
 
@@ -1704,11 +1704,11 @@ msgstr ""
 msgid "Properties"
 msgstr ""
 
-#: ui/src/seq_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "OK"
 msgstr ""
 
-#: ui/src/seq_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Run the statements on the DDL tab"
 msgstr ""
 
@@ -1758,6 +1758,58 @@ msgstr ""
 
 #: ui/src/seq_dialog.rs
 msgid "No order"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Edit materialized view"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "A materialized view cannot be renamed"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh options"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh method"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh mode"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "First refresh"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "When it is refreshed first: a date expression; empty: leave it as it is"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Next refresh"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "When it is refreshed after each refresh: a date expression; empty: leave it as it is"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Query rewrite"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh state"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Last refresh"
+msgstr ""
+
+#: ui/src/mview_dialog.rs
+msgid "Staleness"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
@@ -1926,6 +1978,42 @@ msgid "The name must not be empty"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
+msgid "Complete"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Fast"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Force"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Never"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "(unknown)"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "On demand"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "On commit"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Change the sequence's settings"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Change how the materialized view is refreshed, and its comment"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr ""
 
@@ -2035,6 +2123,30 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Last number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Build mode"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Fast refreshable"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last refresh type"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compile state"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Updatable"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Query length"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

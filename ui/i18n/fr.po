@@ -179,6 +179,10 @@ msgid "Sequence {} changed"
 msgstr "Séquence {} modifiée"
 
 #: ui/src/app.rs
+msgid "Materialized view {} changed"
+msgstr "Vue matérialisée {} modifiée"
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr "{}+ lignes (seulement le nombre ici : « Exécuter » affiche les lignes d’une requête)"
 
@@ -306,7 +310,7 @@ msgstr "Annuler et fermer"
 msgid "Close"
 msgstr "Fermer"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Cancel"
 msgstr "Annuler"
 
@@ -961,7 +965,7 @@ msgstr "Supprimer"
 msgid "Loading…"
 msgstr "Chargement…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Name"
 msgstr "Nom"
 
@@ -1070,7 +1074,7 @@ msgstr "vide : jamais"
 msgid "Job class"
 msgstr "Classe de job"
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/mview_dialog.rs
 msgid "Enabled"
 msgstr "Activé"
 
@@ -1095,7 +1099,7 @@ msgstr "Abandonner les modifications"
 msgid "State"
 msgstr "État"
 
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/mview_dialog.rs
 msgid "Comment"
 msgstr "Commentaire"
 
@@ -1139,7 +1143,7 @@ msgstr "Recharger"
 msgid "Load the structure from the database again"
 msgstr "Recharger la structure depuis la base"
 
-#: ui/src/table_editor.rs ui/src/seq_dialog.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "No changes"
 msgstr "Aucune modification"
 
@@ -1320,10 +1324,6 @@ msgstr "Déclencheurs"
 #: ui/src/table_view.rs
 msgid "Edit…"
 msgstr "Modifier…"
-
-#: ui/src/table_view.rs
-msgid "Change the sequence's settings"
-msgstr "Modifier les paramètres de la séquence"
 
 #: ui/src/table_view.rs
 msgid "Open the table structure editor"
@@ -1635,7 +1635,7 @@ msgstr "Cliquez sur un jour pour le prendre avec cette heure"
 msgid "Prompts"
 msgstr "Invites"
 
-#: ui/src/drop_table.rs ui/src/seq_dialog.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Owner"
 msgstr "Propriétaire"
 
@@ -1704,11 +1704,11 @@ msgstr "Modifier la séquence"
 msgid "Properties"
 msgstr "Propriétés"
 
-#: ui/src/seq_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "OK"
 msgstr "OK"
 
-#: ui/src/seq_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Run the statements on the DDL tab"
 msgstr "Exécuter les instructions de l’onglet DDL"
 
@@ -1759,6 +1759,58 @@ msgstr "Ordonnée"
 #: ui/src/seq_dialog.rs
 msgid "No order"
 msgstr "Non ordonnée"
+
+#: ui/src/mview_dialog.rs
+msgid "Edit materialized view"
+msgstr "Modifier la vue matérialisée"
+
+#: ui/src/mview_dialog.rs
+msgid "A materialized view cannot be renamed"
+msgstr "Une vue matérialisée ne peut pas être renommée"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh options"
+msgstr "Options de rafraîchissement"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh method"
+msgstr "Méthode de rafraîchissement"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh mode"
+msgstr "Mode de rafraîchissement"
+
+#: ui/src/mview_dialog.rs
+msgid "First refresh"
+msgstr "Premier rafraîchissement"
+
+#: ui/src/mview_dialog.rs
+msgid "When it is refreshed first: a date expression; empty: leave it as it is"
+msgstr "Quand le premier rafraîchissement a lieu : une expression de date ; vide : laisser tel quel"
+
+#: ui/src/mview_dialog.rs
+msgid "Next refresh"
+msgstr "Rafraîchissement suivant"
+
+#: ui/src/mview_dialog.rs
+msgid "When it is refreshed after each refresh: a date expression; empty: leave it as it is"
+msgstr "Quand rafraîchir après chaque rafraîchissement : une expression de date ; vide : laisser tel quel"
+
+#: ui/src/mview_dialog.rs
+msgid "Query rewrite"
+msgstr "Réécriture des requêtes"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh state"
+msgstr "État du rafraîchissement"
+
+#: ui/src/mview_dialog.rs
+msgid "Last refresh"
+msgstr "Dernier rafraîchissement"
+
+#: ui/src/mview_dialog.rs
+msgid "Staleness"
+msgstr "Fraîcheur"
 
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
@@ -1926,6 +1978,42 @@ msgid "The name must not be empty"
 msgstr "Le nom ne doit pas être vide"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Complete"
+msgstr "Complet"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Fast"
+msgstr "Rapide"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Force"
+msgstr "Force (rapide si possible)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Never"
+msgstr "Jamais"
+
+#. shown from a list of options or a message made elsewhere
+msgid "(unknown)"
+msgstr "(inconnu)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "On demand"
+msgstr "À la demande"
+
+#. shown from a list of options or a message made elsewhere
+msgid "On commit"
+msgstr "À la validation"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Change the sequence's settings"
+msgstr "Modifier les paramètres de la séquence"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Change how the materialized view is refreshed, and its comment"
+msgstr "Modifier le rafraîchissement de la vue matérialisée et son commentaire"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr "Supprimer aussi les clés étrangères qui font référence à la clé primaire ou unique de cette vue"
 
@@ -2036,6 +2124,30 @@ msgstr "Incrément"
 #. shown from a list of options or a message made elsewhere
 msgid "Last number"
 msgstr "Dernier numéro"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Build mode"
+msgstr "Mode de construction"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Fast refreshable"
+msgstr "Rafraîchissement rapide possible"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last refresh type"
+msgstr "Type du dernier rafraîchissement"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compile state"
+msgstr "État de compilation"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Updatable"
+msgstr "Modifiable"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Query length"
+msgstr "Longueur de la requête"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"

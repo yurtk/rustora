@@ -163,6 +163,54 @@ pub fn seq_alter_sql(orig: &SeqDef, new: &SeqDef) -> Result<Vec<String>, String>
     Ok(v)
 }
 
+/// A materialized view's settings as edited: how it is refreshed (USER_MVIEWS' REFRESH_MODE `DEMAND` / `COMMIT` and
+/// REFRESH_METHOD `COMPLETE` / `FAST` / `FORCE` / `NEVER`), when (date expressions; empty to leave them), query rewrite
+/// and its comment.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct MviewDef {
+    /// In the editor's form (see `display_name`).
+    pub name: String,
+    pub mode: String,
+    pub method: String,
+    pub start: String,
+    pub next: String,
+    pub rewrite: bool,
+    pub comment: String,
+}
+
+impl MviewDef {
+    /// A materialized view's settings from its Details (`db::object_details`, labels in English).
+    pub fn from_details(name: &str, details: &[(String, String)]) -> Self {
+        let get = |l: &str| details.iter().find(|(k, _)| k == l).map(|(_, v)| v.clone()).unwrap_or_default();
+        MviewDef {
+            name: display_name(name), mode: get("Refresh mode"), method: get("Refresh method"), start: String::new(),
+            next: String::new(), rewrite: get("Query rewrite") == "YES", comment: get("Comment"),
+        }
+    }
+}
+
+/// The statements that turn materialized view `orig` into `new`: ALTER MATERIALIZED VIEW … REFRESH (method, mode,
+/// START WITH, NEXT) or NEVER REFRESH, ENABLE / DISABLE QUERY REWRITE, and COMMENT ON MATERIALIZED VIEW.
+pub fn mview_alter_sql(orig: &MviewDef, new: &MviewDef) -> Vec<String> {
+    let name = display_name(&dict_name(&orig.name));
+    let mut v = vec![];
+    if new.method == "NEVER" {
+        if orig.method != "NEVER" { v.push(format!("ALTER MATERIALIZED VIEW {name} NEVER REFRESH")); }
+    } else {
+        let mut refresh = vec![];
+        if new.method != orig.method { refresh.push(new.method.clone()); }
+        if new.mode != orig.mode && matches!(new.mode.as_str(), "DEMAND" | "COMMIT") { refresh.push(format!("ON {}", new.mode)); }
+        if !new.start.trim().is_empty() { refresh.push(format!("START WITH {}", new.start.trim())); }
+        if !new.next.trim().is_empty() { refresh.push(format!("NEXT {}", new.next.trim())); }
+        if !refresh.is_empty() { v.push(format!("ALTER MATERIALIZED VIEW {name} REFRESH {}", refresh.join(" "))); }
+    }
+    if new.rewrite != orig.rewrite {
+        v.push(format!("ALTER MATERIALIZED VIEW {name} {} QUERY REWRITE", if new.rewrite { "ENABLE" } else { "DISABLE" }));
+    }
+    if new.comment != orig.comment { v.push(format!("COMMENT ON MATERIALIZED VIEW {name} IS {}", quote(&new.comment))); }
+    v
+}
+
 /// `DROP VIEW` for a view named as in the dictionary, with CASCADE CONSTRAINTS (the foreign keys that refer to the
 /// view's own constraints). A view has no PURGE: it does not go to the recycle bin.
 pub fn drop_view_sql(name: &str, cascade: bool) -> String {
@@ -549,6 +597,24 @@ pub fn ddl(orig: Option<&TableDef>, t: &TableDef) -> Result<Vec<String>, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mviews() {
+        let details: Vec<(String, String)> = [("Comment", ""), ("Refresh mode", "DEMAND"), ("Refresh method", "FAST"), ("Query rewrite", "NO")]
+            .iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
+        let orig = MviewDef::from_details("R$TB_COST", &details);
+        assert_eq!(orig.name, "R$TB_COST"); // a plain name: no quotes
+        assert!(mview_alter_sql(&orig, &orig).is_empty());
+        let mut e = orig.clone();
+        (e.method, e.mode, e.next, e.rewrite, e.comment) = ("COMPLETE".into(), "COMMIT".into(), "SYSDATE + 1".into(), true, "Cost's copy".into());
+        assert_eq!(mview_alter_sql(&orig, &e), vec![
+            "ALTER MATERIALIZED VIEW R$TB_COST REFRESH COMPLETE ON COMMIT NEXT SYSDATE + 1".to_string(),
+            "ALTER MATERIALIZED VIEW R$TB_COST ENABLE QUERY REWRITE".to_string(),
+            "COMMENT ON MATERIALIZED VIEW R$TB_COST IS 'Cost''s copy'".to_string()]);
+        e = orig.clone();
+        e.method = "NEVER".into();
+        assert_eq!(mview_alter_sql(&orig, &e), vec!["ALTER MATERIALIZED VIEW R$TB_COST NEVER REFRESH".to_string()]);
+    }
 
     #[test]
     fn sequences() {

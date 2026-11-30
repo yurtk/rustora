@@ -179,6 +179,10 @@ msgid "Sequence {} changed"
 msgstr "Послідовність {} змінено"
 
 #: ui/src/app.rs
+msgid "Materialized view {} changed"
+msgstr "Матеріалізоване подання {} змінено"
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr "{}+ рядків (тут лише кількість: «Виконати» показує рядки запиту)"
 
@@ -306,7 +310,7 @@ msgstr "Відкотити й закрити"
 msgid "Close"
 msgstr "Закрити"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Cancel"
 msgstr "Скасувати"
 
@@ -961,7 +965,7 @@ msgstr "Видалити"
 msgid "Loading…"
 msgstr "Завантаження…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Name"
 msgstr "Назва"
 
@@ -1070,7 +1074,7 @@ msgstr "порожньо: ніколи"
 msgid "Job class"
 msgstr "Клас завдання"
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/mview_dialog.rs
 msgid "Enabled"
 msgstr "Увімкнено"
 
@@ -1095,7 +1099,7 @@ msgstr "Відкинути зміни"
 msgid "State"
 msgstr "Стан"
 
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/mview_dialog.rs
 msgid "Comment"
 msgstr "Коментар"
 
@@ -1139,7 +1143,7 @@ msgstr "Перезавантажити"
 msgid "Load the structure from the database again"
 msgstr "Завантажити структуру з бази даних ще раз"
 
-#: ui/src/table_editor.rs ui/src/seq_dialog.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "No changes"
 msgstr "Змін немає"
 
@@ -1320,10 +1324,6 @@ msgstr "Тригери"
 #: ui/src/table_view.rs
 msgid "Edit…"
 msgstr "Змінити…"
-
-#: ui/src/table_view.rs
-msgid "Change the sequence's settings"
-msgstr "Змінити параметри послідовності"
 
 #: ui/src/table_view.rs
 msgid "Open the table structure editor"
@@ -1635,7 +1635,7 @@ msgstr "Клацніть день, щоб узяти його з цим часо
 msgid "Prompts"
 msgstr "Параметри"
 
-#: ui/src/drop_table.rs ui/src/seq_dialog.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Owner"
 msgstr "Власник"
 
@@ -1704,11 +1704,11 @@ msgstr "Зміна послідовності"
 msgid "Properties"
 msgstr "Властивості"
 
-#: ui/src/seq_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "OK"
 msgstr "OK"
 
-#: ui/src/seq_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Run the statements on the DDL tab"
 msgstr "Виконати оператори з вкладки DDL"
 
@@ -1759,6 +1759,58 @@ msgstr "Упорядкована"
 #: ui/src/seq_dialog.rs
 msgid "No order"
 msgstr "Не впорядкована"
+
+#: ui/src/mview_dialog.rs
+msgid "Edit materialized view"
+msgstr "Зміна матеріалізованого подання"
+
+#: ui/src/mview_dialog.rs
+msgid "A materialized view cannot be renamed"
+msgstr "Матеріалізоване подання не можна перейменувати"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh options"
+msgstr "Параметри оновлення"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh method"
+msgstr "Спосіб оновлення"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh mode"
+msgstr "Режим оновлення"
+
+#: ui/src/mview_dialog.rs
+msgid "First refresh"
+msgstr "Перше оновлення"
+
+#: ui/src/mview_dialog.rs
+msgid "When it is refreshed first: a date expression; empty: leave it as it is"
+msgstr "Коли оновити вперше: вираз дати; порожньо - лишити як є"
+
+#: ui/src/mview_dialog.rs
+msgid "Next refresh"
+msgstr "Наступне оновлення"
+
+#: ui/src/mview_dialog.rs
+msgid "When it is refreshed after each refresh: a date expression; empty: leave it as it is"
+msgstr "Коли оновлювати після кожного оновлення: вираз дати; порожньо - лишити як є"
+
+#: ui/src/mview_dialog.rs
+msgid "Query rewrite"
+msgstr "Переписування запитів"
+
+#: ui/src/mview_dialog.rs
+msgid "Refresh state"
+msgstr "Стан оновлення"
+
+#: ui/src/mview_dialog.rs
+msgid "Last refresh"
+msgstr "Останнє оновлення"
+
+#: ui/src/mview_dialog.rs
+msgid "Staleness"
+msgstr "Актуальність"
 
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"
@@ -1926,6 +1978,42 @@ msgid "The name must not be empty"
 msgstr "Назва не може бути порожньою"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Complete"
+msgstr "Повне"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Fast"
+msgstr "Швидке"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Force"
+msgstr "Force (швидке, якщо можливо)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Never"
+msgstr "Ніколи"
+
+#. shown from a list of options or a message made elsewhere
+msgid "(unknown)"
+msgstr "(невідомо)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "On demand"
+msgstr "На вимогу"
+
+#. shown from a list of options or a message made elsewhere
+msgid "On commit"
+msgstr "Під час фіксації"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Change the sequence's settings"
+msgstr "Змінити параметри послідовності"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Change how the materialized view is refreshed, and its comment"
+msgstr "Змінити, як оновлюється матеріалізоване подання, і його коментар"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr "Також видалити зовнішні ключі, що посилаються на первинний або унікальний ключ цього подання"
 
@@ -2036,6 +2124,30 @@ msgstr "Крок"
 #. shown from a list of options or a message made elsewhere
 msgid "Last number"
 msgstr "Останнє число"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Build mode"
+msgstr "Режим побудови"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Fast refreshable"
+msgstr "Швидке оновлення можливе"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last refresh type"
+msgstr "Тип останнього оновлення"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Compile state"
+msgstr "Стан компіляції"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Updatable"
+msgstr "Можна змінювати"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Query length"
+msgstr "Довжина запиту"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"

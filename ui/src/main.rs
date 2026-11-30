@@ -20,6 +20,7 @@ mod source_search;
 mod table_editor;
 mod table_view;
 mod job_view;
+mod mview_dialog;
 mod outline_panel;
 #[cfg(not(target_arch = "wasm32"))] #[path = "backend_native.rs"] mod backend;
 #[cfg(target_arch = "wasm32")] #[path = "backend_web.rs"] mod backend;

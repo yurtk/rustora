@@ -61,6 +61,14 @@ the **⟳** button at the right of the type reads it again for changes made else
   from the statistics, so they are empty or out of date until DBMS_STATS has run), the size of its segments,
   tablespace, partitioning, compression, logging and the like; for a view whether it is read-only or has a check
   option.
+- **Materialized views** (MATERIALIZED VIEW) open a tab with **Columns**, **Data**, **Details** and **SQL**, all
+  read-only. Details shows how and when it is refreshed (refresh mode and method, build mode, whether it can be
+  refreshed fast, the last refresh and its type, staleness, compile state, updatable, query rewrite), followed by
+  what its table has: rows, statistics, size and so on. **Edit…** opens a dialog to change how it is refreshed: the
+  refresh method (Complete, Fast, Force, Never), the mode (on demand or on commit), the first and next refresh (date
+  expressions such as `SYSDATE + 1/24`; empty leaves them as they are), query rewrite, and its comment; its last refresh
+  and staleness are shown too. Its DDL tab shows the statements OK runs (ALTER MATERIALIZED VIEW, COMMENT ON
+  MATERIALIZED VIEW). The query and the name cannot be changed this way: that takes dropping and creating it again.
 - **Sequences** open a tab with **Details** (created and last changed, status, minimum and maximum value,
   increment, cycle, order, cache size and last number: the next value to be written to disk, which is past the
   values the cache hands out) and **SQL** (its DDL, read-only). **Edit…** opens a dialog with its name and settings

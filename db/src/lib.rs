@@ -352,7 +352,7 @@ pub fn table_def(c: &Connection, name: &str) -> Result<TableDef> {
     })
 }
 
-/// Facts about a table, view or sequence (`kind`) of the current user, `name` as in the dictionary, as (label, value)
+/// Facts about a table, view, materialized view or sequence (`kind`) of the current user, `name` as in the dictionary, as (label, value)
 /// pairs: from USER_OBJECTS, USER_TABLES and its statistics, segments and partitioning, USER_VIEWS or USER_SEQUENCES. Labels are in English, to
 /// be translated where they are shown; a value is empty when the dictionary has none (a table never analyzed).
 pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(String, String)>> {
@@ -360,7 +360,7 @@ pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(Str
     let mut v: Vec<(String, String)> = vec![];
     let mut put = |label: &str, value: Option<String>| v.push((label.into(), value.unwrap_or_default().trim().to_string()));
     const TIME: &str = "'YYYY-MM-DD HH24:MI:SS'";
-    let kind = match kind { "VIEW" | "SEQUENCE" => kind, _ => "TABLE" };
+    let kind = match kind { "VIEW" | "SEQUENCE" | "MATERIALIZED VIEW" => kind, _ => "TABLE" };
     let Some(o) = c.query(&format!(
         "SELECT TO_CHAR(created, {TIME}), TO_CHAR(last_ddl_time, {TIME}), status
            FROM user_objects WHERE object_name = :n AND object_type = :k"), &[&name, &kind])?.next().transpose()? else {
@@ -382,8 +382,23 @@ pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(Str
         }
         return Ok(v);
     }
-    put("Comment", c.query_as::<Option<String>>("SELECT comments FROM user_tab_comments WHERE table_name = :t", &[&name])?
-        .next().transpose()?.flatten());
+    let comments = if kind == "MATERIALIZED VIEW" { "SELECT comments FROM user_mview_comments WHERE mview_name = :t" }
+        else { "SELECT comments FROM user_tab_comments WHERE table_name = :t" };
+    put("Comment", c.query_as::<Option<String>>(comments, &[&name])?.next().transpose()?.flatten());
+    // a materialized view: how and when it is refreshed; then what its table has, as for a table
+    if kind == "MATERIALIZED VIEW" {
+        if let Some(m) = c.query(&format!(
+            "SELECT refresh_mode, refresh_method, build_mode, fast_refreshable, last_refresh_type, TO_CHAR(last_refresh_date, {TIME}),
+                    staleness, compile_state, updatable, rewrite_enabled, TO_CHAR(query_len)
+               FROM user_mviews WHERE mview_name = :m"), &[&name])?.next().transpose()? {
+            let labels = ["Refresh mode", "Refresh method", "Build mode", "Fast refreshable", "Last refresh type", "Last refresh",
+                "Staleness", "Compile state", "Updatable", "Query rewrite", "Query length"];
+            for (i, label) in labels.iter().enumerate() {
+                let value: Option<String> = m.get(i)?;
+                put(label, value.map(|x| match x.as_str() { "Y" => "YES".into(), "N" => "NO".into(), _ => x }));
+            }
+        }
+    }
     let one = |sql: &str| -> Result<Option<String>> { Ok(c.query_as::<Option<String>>(sql, &[&name])?.next().transpose()?.flatten()) };
     if view {
         put("Text length", one("SELECT TO_CHAR(text_length) FROM user_views WHERE view_name = :v")?);

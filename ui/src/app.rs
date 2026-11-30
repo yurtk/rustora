@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 const DEBUGGABLE: &[&str] = &["PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "TYPE"];
 
 /// Object kinds of the browser. JOB, PROGRAM and SCHEDULE are Scheduler objects.
-const KINDS: &[&str] = &["TABLE", "VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "INDEX", "TYPE",
+const KINDS: &[&str] = &["TABLE", "VIEW", "MATERIALIZED VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "INDEX", "TYPE",
     "JOB", "PROGRAM", "SCHEDULE"];
 
 enum Msg {
@@ -57,6 +57,8 @@ enum Msg {
     TableDropped(String, bool, Result<String, String>),
     /// A sequence's changes have run: its tab, its name afterwards (as in the dictionary), and the result.
     SeqAltered(u64, String, Result<String, String>),
+    /// A materialized view's changes have run: its tab, and the result.
+    MviewAltered(u64, Result<String, String>),
     /// A statement of a script has run: the tab, and its result.
     ScriptStep(u64, Result<RunOut, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
@@ -121,7 +123,7 @@ enum SavedTab {
     /// A SQL editor or an object's source: the text as typed, and what it opened with, so unsaved edits stay marked.
     Sql { title: String, sql: String, saved_sql: String, is_object: bool, file_name: Option<String>, file_path: Option<String>, crlf: bool },
     /// A table's or view's Columns / Data / SQL tab: its section and the Data filter.
-    Object { name: String, view: bool, #[serde(default)] sequence: bool, section: table_view::Section, filter: String,
+    Object { name: String, view: bool, #[serde(default)] sequence: bool, #[serde(default)] mview: bool, section: table_view::Section, filter: String,
         #[serde(default)] order: Option<(usize, bool)> },
     /// The structure editor of an existing table, opened again with the table's current structure.
     TableEditor { name: String },
@@ -643,6 +645,8 @@ pub struct App {
     bind_ask: Option<crate::bind_dialog::BindAsk>,
     /// The Edit sequence dialog, and the tab of the sequence.
     seq_edit: Option<(u64, crate::seq_dialog::SeqEdit)>,
+    /// The Edit materialized view dialog, and the tab of the materialized view.
+    mview_edit: Option<(u64, crate::mview_dialog::MviewEdit)>,
     /// New bind values to write to disk at once (otherwise the app's state is saved only every 30 s and on exit).
     bind_values_changed: bool,
 }
@@ -683,7 +687,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, seq_edit: None,
+            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -718,7 +722,7 @@ impl App {
                 let sql = v.sql_text().unwrap_or_default();
                 Some(SavedTab::Sql { title: t.title.clone(), sql, saved_sql: String::new(), is_object: false, file_name: None, file_path: None, crlf: false })
             } else if let Some(v) = &t.table_view {
-                Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, section: v.section, filter: t.filter.clone(), order: t.order })
+                Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, mview: v.mview, section: v.section, filter: t.filter.clone(), order: t.order })
             } else if let Some(ed) = &t.table {
                 // a table being loaded is known by its title only
                 let name = ed.orig.as_ref().map(|o| dict_name(&o.name))
@@ -785,8 +789,8 @@ impl App {
                     let t = self.tabs.last_mut().unwrap();
                     (t.saved_sql, t.file_name, t.file_path, t.crlf) = (saved_sql, file_name, file_path, crlf);
                 }
-                SavedTab::Object { name, view, sequence, section, filter, order } => {
-                    if sequence { self.open_sequence(name) } else { self.open_table_view(name, view) }
+                SavedTab::Object { name, view, sequence, mview, section, filter, order } => {
+                    if sequence { self.open_sequence(name) } else if mview { self.open_mview(name) } else { self.open_table_view(name, view) }
                     let t = &mut self.tabs[self.active];
                     if let Some(v) = &mut t.table_view { v.section = section; }
                     (t.filter, t.order) = (filter, order);
@@ -980,6 +984,17 @@ impl App {
         let t = self.tabs.last_mut().unwrap();
         t.hidden_cols = if view { 0 } else { 1 };
         t.table_view = Some(TableView::new(name, view));
+    }
+
+    /// Opens a materialized view's tab (Columns, Data, Details, SQL), or shows it if it is open already.
+    fn open_mview(&mut self, name: String) {
+        if let Some(i) = self.tabs.iter().position(|t| t.table_view.as_ref().is_some_and(|v| v.mview && v.name == name)) {
+            self.active = i;
+            return;
+        }
+        let sql = format!("select * from {}", common::table::display_name(&name));
+        self.add_tab(name.clone(), sql, false);
+        self.tabs.last_mut().unwrap().table_view = Some(TableView::mview(name));
     }
 
     /// Opens a sequence's Details / SQL tab, or shows it if it is open already.
@@ -1364,6 +1379,25 @@ impl App {
                     },
                 }
             }
+            Msg::MviewAltered(id, r) => {
+                self.open_tx = false; // DDL commits
+                match r {
+                    Ok(_) => {
+                        self.mview_edit = None;
+                        crate::app::dialog_closed(ctx);
+                        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+                            let name = self.tabs[i].table_view.as_ref().map(|v| v.name.clone()).unwrap_or_default();
+                            self.status = trf!("Materialized view {} changed", common::table::display_name(&name));
+                            if let Some(v) = self.tabs[i].table_view.as_mut() { v.altered(name); }
+                            self.load_table_view(ctx, i);
+                        }
+                    }
+                    Err(e) => if let Some((_, d)) = self.mview_edit.as_mut() {
+                        d.busy = false;
+                        d.error = Some(crate::i18n::tr_msg(&e).to_string());
+                    },
+                }
+            }
             Msg::ScriptStep(id, r) => {
                 let now = ctx.input(|i| i.time);
                 let r = r.map(|o| { self.open_tx = o.open_tx; o.resp })
@@ -1586,6 +1620,7 @@ impl eframe::App for App {
         let mut open_table = None::<(String, bool)>;
         let mut new_view = false;
         let mut open_seq = None::<String>;
+        let mut open_mview = None::<String>;
         let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
@@ -1750,7 +1785,9 @@ impl eframe::App for App {
                 let tables = KINDS[self.kind] == "TABLE";
                 // tables and views open in a Columns / Data / SQL tab on double-click
                 let views = KINDS[self.kind] == "VIEW";
-                let queryable = tables || views;
+                // materialized views too, read-only, with their refresh details
+                let mviews = KINDS[self.kind] == "MATERIALIZED VIEW";
+                let queryable = tables || views || mviews;
                 // jobs open in their Details / Run log / SQL tab
                 let jobs = KINDS[self.kind] == "JOB";
                 // sequences open in their Details / SQL tab
@@ -1771,11 +1808,15 @@ impl eframe::App for App {
                         let r = ui.selectable_label(false, n).on_hover_text(hint);
                         if r.double_clicked() {
                             if sequences { open_seq = Some(n.clone()) }
+                            else if mviews { open_mview = Some(n.clone()) }
                             else if queryable { open_table = Some((n.clone(), views)) }
                             else if jobs { open_job = Some(Some(n.clone())) } else { open = Some(n.clone()) }
                         }
                         r.context_menu(|ui| {
-                            if queryable && ui.button(tr("Open")).clicked() { open_table = Some((n.clone(), views)); ui.close(); }
+                            if queryable && ui.button(tr("Open")).clicked() {
+                                if mviews { open_mview = Some(n.clone()) } else { open_table = Some((n.clone(), views)) }
+                                ui.close();
+                            }
                             if sequences && ui.button(tr("Open")).clicked() { open_seq = Some(n.clone()); ui.close(); }
                             if jobs {
                                 if ui.button(tr("Open")).clicked() { open_job = Some(Some(n.clone())); ui.close(); }
@@ -1787,7 +1828,7 @@ impl eframe::App for App {
                                 if ui.button(tr("New table…")).clicked() { edit_table = Some(None); ui.close(); }
                             }
                             if views && ui.button(tr("New view…")).clicked() { new_view = true; ui.close(); }
-                            if queryable {
+                            if tables || views {
                                 let tip = tr(if views { "Drop the view (DROP VIEW)" } else { "Drop the table (DROP TABLE)" });
                                 if ui.button(tr("Drop…")).on_hover_text(tip).clicked() { drop_table = Some((n.clone(), views)); ui.close(); }
                             }
@@ -2055,6 +2096,19 @@ impl eframe::App for App {
                     self.seq_edit = Some((self.tabs[i].id, crate::seq_dialog::SeqEdit::new(schema_of(&self.login.user), def)));
                 }
             }
+            Some((i, table_view::Action::LoadDetails)) if self.connected => {
+                let id = self.tabs[i].id;
+                if let Some(v) = self.tabs[i].table_view.as_ref() {
+                    let req = ObjReq { kind: v.kind().into(), name: v.name.clone() };
+                    self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
+                }
+            }
+            Some((i, table_view::Action::EditMview(details))) => {
+                if let Some(v) = &self.tabs[i].table_view {
+                    let e = crate::mview_dialog::MviewEdit::new(schema_of(&self.login.user), &v.name, &details);
+                    self.mview_edit = Some((self.tabs[i].id, e));
+                }
+            }
             Some((i, table_view::Action::Switch(sql))) => {
                 let id = self.tabs[i].id;
                 if self.connected {
@@ -2131,6 +2185,19 @@ impl eframe::App for App {
                 None => {}
             }
         }
+        if let Some((tab, e)) = self.mview_edit.as_mut() {
+            match crate::mview_dialog::show(ctx, e) {
+                Some(crate::mview_dialog::Answer::Apply(stmts)) if self.connected => {
+                    e.busy = true;
+                    e.error = None;
+                    let id = *tab;
+                    self.backend.exec(stmts, self.cb(ctx, move |r| Msg::MviewAltered(id, r)));
+                }
+                Some(crate::mview_dialog::Answer::Apply(_)) => e.error = Some(tr("Not connected").into()),
+                Some(crate::mview_dialog::Answer::Cancel) => self.mview_edit = None,
+                None => {}
+            }
+        }
         if let Some(d) = self.drop_table.as_mut() {
             match crate::drop_table::show(ctx, d, self.connected && self.open_tx) {
                 Some(crate::drop_table::Answer::Drop(sql)) if self.connected => {
@@ -2184,6 +2251,7 @@ impl eframe::App for App {
         }
         if let Some((name, view)) = open_table { self.open_table_view(name, view); }
         if let Some(name) = open_seq { self.open_sequence(name); }
+        if let Some(name) = open_mview { self.open_mview(name); }
         if new_view {
             self.add_tab("View: (new)".into(), String::new(), false);
             self.tabs.last_mut().unwrap().table_view = Some(TableView::new_view());
@@ -3666,7 +3734,7 @@ mod tests {
         let s = Session { active: 1, tabs: vec![
             SavedTab::Sql { title: "SQL 1".into(), sql: "select 1 from dual".into(), saved_sql: String::new(), is_object: false,
                 file_name: Some("a.sql".into()), file_path: None, crlf: false },
-            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
+            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, mview: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
             SavedTab::TableEditor { name: "DEPT".into() },
             SavedTab::Search,
         ]};
