@@ -320,7 +320,7 @@ mod tests {
         "Complete", "Fast", "Force", "Never", "(unknown)", "On demand", "On commit", "Change the sequence's settings",
         "Change how the materialized view is refreshed, and its comment", "Also drop the foreign keys that refer to this view's primary or unique key",
         "Also drop the foreign keys of other tables that refer to this one",
-        // a table's, view's or sequence's Details, named in db::object_details
+        // an object's Details, named in db::object_details
         "Name", "Created", "Last DDL", "Comment", "Text length", "Read only", "Check option", "Triggers", "Rows", "Blocks",
         "Empty blocks", "Average row length", "Sample size", "Last analyzed", "Statistics stale", "Size", "Tablespace",
         "Logging", "Partitioned", "Partitioning", "Partitions", "Temporary", "Index-organized", "Compression",
@@ -328,6 +328,7 @@ mod tests {
         "Minimum value", "Maximum value", "Increment by", "Cycle", "Order", "Cache size", "Last number",
         "Refresh mode", "Refresh method", "Build mode", "Fast refreshable", "Last refresh type", "Last refresh", "Staleness",
         "Compile state", "Updatable", "Query rewrite", "Query length",
+        "Target", "Database link", "Target type", "Target status",
         "Start the job now, in the background, whatever its schedule", "Stop scheduling the job", "Schedule the job",
         "Stop the running job", "Commit or roll back first: scheduler calls commit the open transaction",
         "Every 15 minutes", "Every hour", "Every day at 02:00", "Working days at 08:00", "Every Sunday at 23:00",

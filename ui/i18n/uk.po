@@ -464,6 +464,10 @@ msgstr "Процедури та функції для переходу (Ctrl+Shi
 msgid "{}: declared on line {}"
 msgstr "{}: оголошено в рядку {}"
 
+#: ui/src/app.rs
+msgid "Looking up {}…"
+msgstr "Пошук {}…"
+
 #. joins two things that would be lost on closing a tab
 #: ui/src/app.rs
 msgid " and "
@@ -480,10 +484,6 @@ msgstr "Після закриття цієї вкладки буде втрач�
 #: ui/src/app.rs
 msgid "Close tab"
 msgstr "Закрити вкладку"
-
-#: ui/src/app.rs
-msgid "Looking up {}…"
-msgstr "Пошук {}…"
 
 #: ui/src/app.rs
 msgid "Saving…"
@@ -1326,6 +1326,14 @@ msgid "Edit…"
 msgstr "Змінити…"
 
 #: ui/src/table_view.rs
+msgid "Open target"
+msgstr "Відкрити об’єкт"
+
+#: ui/src/table_view.rs
+msgid "Open the object the synonym stands for"
+msgstr "Відкрити об’єкт, на який указує синонім"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Відкрити редактор структури таблиці"
 
@@ -2148,6 +2156,22 @@ msgstr "Можна змінювати"
 #. shown from a list of options or a message made elsewhere
 msgid "Query length"
 msgstr "Довжина запиту"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target"
+msgstr "Об’єкт"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Database link"
+msgstr "Зв’язок бази даних"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target type"
+msgstr "Тип об’єкта"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target status"
+msgstr "Стан об’єкта"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"

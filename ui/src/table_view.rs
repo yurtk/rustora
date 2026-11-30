@@ -19,6 +19,8 @@ pub struct TableView {
     pub view: bool,
     /// A sequence: only its Details and SQL (read-only).
     pub seq: bool,
+    /// A synonym: only its Details and SQL, and Open target.
+    pub syn: bool,
     /// A materialized view: Columns, Data, Details and SQL, all read-only.
     pub mview: bool,
     /// Edit was clicked before the Details were loaded: the dialog opens once they are.
@@ -53,11 +55,12 @@ pub enum Action {
     /** Edit a sequence's settings, as its Details give them. */ EditSeq(Vec<(String, String)>),
     /** Edit a materialized view's settings, as its Details give them. */ EditMview(Vec<(String, String)>),
     /** Load the Details (whatever section is shown), for Edit. */ LoadDetails,
+    /** Open the object a synonym (its name) stands for. */ OpenTarget(String),
 }
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, seq: false, mview: false, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, seq: false, syn: false, mview: false, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
             data_started: false, loading: false }
     }
 
@@ -76,6 +79,14 @@ impl TableView {
         self.ddl = None;
     }
 
+    /// A synonym's tab: its Details first.
+    pub fn synonym(name: String) -> Self {
+        let mut v = Self::new(name, false);
+        v.syn = true;
+        v.section = Section::Details;
+        v
+    }
+
     /// A materialized view's tab.
     pub fn mview(name: String) -> Self {
         let mut v = Self::new(name, false);
@@ -85,7 +96,7 @@ impl TableView {
 
     /// The dictionary's type of the object.
     pub fn kind(&self) -> &'static str {
-        if self.seq { "SEQUENCE" } else if self.mview { "MATERIALIZED VIEW" } else if self.view { "VIEW" } else { "TABLE" }
+        if self.seq { "SEQUENCE" } else if self.syn { "SYNONYM" } else if self.mview { "MATERIALIZED VIEW" } else if self.view { "VIEW" } else { "TABLE" }
     }
 
     /// A view to create: its SQL section with a CREATE VIEW to complete.
@@ -200,7 +211,7 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
             }
             return;
         }
-        if !v.seq {
+        if !v.seq && !v.syn {
             ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
             ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
             if !v.mview {
@@ -231,7 +242,11 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
                 _ => {}
             }
         }
-        if !v.view && !v.seq && !v.mview && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
+        // a synonym: the object it stands for, as "Open declaration" opens it
+        if v.syn && ui.button(tr("Open target")).on_hover_text(tr("Open the object the synonym stands for")).clicked() {
+            action = Action::OpenTarget(v.name.clone());
+        }
+        if !v.view && !v.seq && !v.syn && !v.mview && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
         if v.view && v.section == Section::Sql {
             let edited = v.edited();
             if ui.add_enabled(edited && !v.applying, egui::Button::new(tr("Apply")))
@@ -440,6 +455,13 @@ mod tests {
         v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED")])); // dropped meanwhile
         assert_eq!(v.trigger.as_deref(), Some("EMP_BI"));
         assert!(t("x", "DISABLED").switch_sql(true).ends_with("x\" ENABLE"));
+    }
+
+    #[test]
+    fn synonym_tab() {
+        let v = TableView::synonym("S_PROD".into());
+        assert_eq!((v.section, v.kind()), (Section::Details, "SYNONYM"));
+        assert!(v.needs_load() && !v.edited());
     }
 
     #[test]

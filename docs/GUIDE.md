@@ -75,6 +75,10 @@ the **⟳** button at the right of the type reads it again for changes made else
   (start with, increment, minimum and maximum, cache, cycle, order), and on its DDL tab the statements OK runs: ALTER
   SEQUENCE for the changed settings, RESTART START WITH for a new start value (Oracle 18c on), and RENAME for a new
   name. An empty minimum or maximum is NOMINVALUE / NOMAXVALUE.
+- **Synonyms** open a tab with **Details** (what the synonym stands for: owner and object, a database link, and the
+  object's type and status, a dash when it is not there or not visible to you) and **SQL** (its DDL). **Open target**
+  opens the object it stands for, as "Open declaration" does: your own tables and views in their tab, others' and
+  other objects as their DDL.
 - **Scheduler jobs** (JOB) open a tab with **Details**, **Run log** and **SQL** sections; see
   [Scheduler jobs](#scheduler-jobs). Programs (PROGRAM) and schedules (SCHEDULE) open the DBMS_SCHEDULER calls that
   create them.

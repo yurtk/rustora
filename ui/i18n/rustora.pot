@@ -464,6 +464,10 @@ msgstr ""
 msgid "{}: declared on line {}"
 msgstr ""
 
+#: ui/src/app.rs
+msgid "Looking up {}…"
+msgstr ""
+
 #. joins two things that would be lost on closing a tab
 #: ui/src/app.rs
 msgid " and "
@@ -479,10 +483,6 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Close tab"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Looking up {}…"
 msgstr ""
 
 #: ui/src/app.rs
@@ -1326,6 +1326,14 @@ msgid "Edit…"
 msgstr ""
 
 #: ui/src/table_view.rs
+msgid "Open target"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Open the object the synonym stands for"
+msgstr ""
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr ""
 
@@ -2147,6 +2155,22 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Query length"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Database link"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target type"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target status"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

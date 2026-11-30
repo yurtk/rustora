@@ -464,6 +464,10 @@ msgstr "Procedimientos y funciones a los que saltar (Ctrl+Mayús+O)"
 msgid "{}: declared on line {}"
 msgstr "{}: declarado en la línea {}"
 
+#: ui/src/app.rs
+msgid "Looking up {}…"
+msgstr "Buscando {}…"
+
 #. joins two things that would be lost on closing a tab
 #: ui/src/app.rs
 msgid " and "
@@ -480,10 +484,6 @@ msgstr "Al cerrar esta pestaña se perderá: {}."
 #: ui/src/app.rs
 msgid "Close tab"
 msgstr "Cerrar pestaña"
-
-#: ui/src/app.rs
-msgid "Looking up {}…"
-msgstr "Buscando {}…"
 
 #: ui/src/app.rs
 msgid "Saving…"
@@ -1326,6 +1326,14 @@ msgid "Edit…"
 msgstr "Editar…"
 
 #: ui/src/table_view.rs
+msgid "Open target"
+msgstr "Abrir el destino"
+
+#: ui/src/table_view.rs
+msgid "Open the object the synonym stands for"
+msgstr "Abrir el objeto al que se refiere el sinónimo"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Abrir el editor de estructura de la tabla"
 
@@ -2148,6 +2156,22 @@ msgstr "Actualizable"
 #. shown from a list of options or a message made elsewhere
 msgid "Query length"
 msgstr "Longitud de la consulta"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target"
+msgstr "Destino"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Database link"
+msgstr "Enlace de base de datos"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target type"
+msgstr "Tipo del destino"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Target status"
+msgstr "Estado del destino"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"

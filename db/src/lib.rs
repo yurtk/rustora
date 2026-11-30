@@ -352,7 +352,7 @@ pub fn table_def(c: &Connection, name: &str) -> Result<TableDef> {
     })
 }
 
-/// Facts about a table, view, materialized view or sequence (`kind`) of the current user, `name` as in the dictionary, as (label, value)
+/// Facts about a table, view, materialized view, sequence or synonym (`kind`) of the current user, `name` as in the dictionary, as (label, value)
 /// pairs: from USER_OBJECTS, USER_TABLES and its statistics, segments and partitioning, USER_VIEWS or USER_SEQUENCES. Labels are in English, to
 /// be translated where they are shown; a value is empty when the dictionary has none (a table never analyzed).
 pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(String, String)>> {
@@ -360,7 +360,7 @@ pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(Str
     let mut v: Vec<(String, String)> = vec![];
     let mut put = |label: &str, value: Option<String>| v.push((label.into(), value.unwrap_or_default().trim().to_string()));
     const TIME: &str = "'YYYY-MM-DD HH24:MI:SS'";
-    let kind = match kind { "VIEW" | "SEQUENCE" | "MATERIALIZED VIEW" => kind, _ => "TABLE" };
+    let kind = match kind { "VIEW" | "SEQUENCE" | "MATERIALIZED VIEW" | "SYNONYM" => kind, _ => "TABLE" };
     let Some(o) = c.query(&format!(
         "SELECT TO_CHAR(created, {TIME}), TO_CHAR(last_ddl_time, {TIME}), status
            FROM user_objects WHERE object_name = :n AND object_type = :k"), &[&name, &kind])?.next().transpose()? else {
@@ -370,6 +370,27 @@ pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(Str
     put("Created", o.get(0)?);
     put("Last DDL", o.get(1)?);
     put("Status", o.get(2)?);
+    if kind == "SYNONYM" {
+        let Some(s) = c.query("SELECT table_owner, table_name, db_link FROM user_synonyms WHERE synonym_name = :s", &[&name])?
+            .next().transpose()? else { return Ok(v) };
+        let (owner, object, link): (Option<String>, String, Option<String>) = (s.get(0)?, s.get(1)?, s.get(2)?);
+        let mut target = match &owner { Some(o) => format!("{}.{}", display_name(o), display_name(&object)), None => display_name(&object) };
+        if let Some(l) = &link { target += &format!("@{l}"); }
+        put("Target", Some(target));
+        put("Database link", link.clone());
+        // the object it stands for, when it is in this database and can be seen (another synonym's target is not followed)
+        if link.is_none() {
+            let found = c.query("SELECT object_type, status FROM all_objects WHERE owner = :o AND object_name = :n AND object_type NOT IN
+                    ('PACKAGE BODY', 'TYPE BODY', 'TABLE PARTITION', 'INDEX PARTITION') ORDER BY object_type",
+                &[&owner.unwrap_or_default(), &object])?.next().transpose()?;
+            match found {
+                Some(t) => { put("Target type", t.get(0)?); put("Target status", t.get(1)?); }
+                // (not there, or not visible to this user: shown as a dash)
+                None => put("Target type", None),
+            }
+        }
+        return Ok(v);
+    }
     if kind == "SEQUENCE" {
         let Some(s) = c.query(
             "SELECT TO_CHAR(min_value), TO_CHAR(max_value), TO_CHAR(increment_by), cycle_flag, order_flag, TO_CHAR(cache_size),

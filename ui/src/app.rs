@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex};
 const DEBUGGABLE: &[&str] = &["PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "TYPE"];
 
 /// Object kinds of the browser. JOB, PROGRAM and SCHEDULE are Scheduler objects.
-const KINDS: &[&str] = &["TABLE", "VIEW", "MATERIALIZED VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "INDEX", "TYPE",
+const KINDS: &[&str] = &["TABLE", "VIEW", "MATERIALIZED VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "SYNONYM", "INDEX", "TYPE",
     "JOB", "PROGRAM", "SCHEDULE"];
 
 enum Msg {
@@ -123,7 +123,7 @@ enum SavedTab {
     /// A SQL editor or an object's source: the text as typed, and what it opened with, so unsaved edits stay marked.
     Sql { title: String, sql: String, saved_sql: String, is_object: bool, file_name: Option<String>, file_path: Option<String>, crlf: bool },
     /// A table's or view's Columns / Data / SQL tab: its section and the Data filter.
-    Object { name: String, view: bool, #[serde(default)] sequence: bool, #[serde(default)] mview: bool, section: table_view::Section, filter: String,
+    Object { name: String, view: bool, #[serde(default)] sequence: bool, #[serde(default)] synonym: bool, #[serde(default)] mview: bool, section: table_view::Section, filter: String,
         #[serde(default)] order: Option<(usize, bool)> },
     /// The structure editor of an existing table, opened again with the table's current structure.
     TableEditor { name: String },
@@ -722,7 +722,7 @@ impl App {
                 let sql = v.sql_text().unwrap_or_default();
                 Some(SavedTab::Sql { title: t.title.clone(), sql, saved_sql: String::new(), is_object: false, file_name: None, file_path: None, crlf: false })
             } else if let Some(v) = &t.table_view {
-                Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, mview: v.mview, section: v.section, filter: t.filter.clone(), order: t.order })
+                Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, synonym: v.syn, mview: v.mview, section: v.section, filter: t.filter.clone(), order: t.order })
             } else if let Some(ed) = &t.table {
                 // a table being loaded is known by its title only
                 let name = ed.orig.as_ref().map(|o| dict_name(&o.name))
@@ -789,8 +789,8 @@ impl App {
                     let t = self.tabs.last_mut().unwrap();
                     (t.saved_sql, t.file_name, t.file_path, t.crlf) = (saved_sql, file_name, file_path, crlf);
                 }
-                SavedTab::Object { name, view, sequence, mview, section, filter, order } => {
-                    if sequence { self.open_sequence(name) } else if mview { self.open_mview(name) } else { self.open_table_view(name, view) }
+                SavedTab::Object { name, view, sequence, synonym, mview, section, filter, order } => {
+                    if sequence { self.open_sequence(name) } else if synonym { self.open_synonym(name) } else if mview { self.open_mview(name) } else { self.open_table_view(name, view) }
                     let t = &mut self.tabs[self.active];
                     if let Some(v) = &mut t.table_view { v.section = section; }
                     (t.filter, t.order) = (filter, order);
@@ -995,6 +995,16 @@ impl App {
         let sql = format!("select * from {}", common::table::display_name(&name));
         self.add_tab(name.clone(), sql, false);
         self.tabs.last_mut().unwrap().table_view = Some(TableView::mview(name));
+    }
+
+    /// Opens a synonym's Details / SQL tab, or shows it if it is open already.
+    fn open_synonym(&mut self, name: String) {
+        if let Some(i) = self.tabs.iter().position(|t| t.table_view.as_ref().is_some_and(|v| v.syn && v.name == name)) {
+            self.active = i;
+            return;
+        }
+        self.add_tab(name.clone(), String::new(), false);
+        self.tabs.last_mut().unwrap().table_view = Some(TableView::synonym(name));
     }
 
     /// Opens a sequence's Details / SQL tab, or shows it if it is open already.
@@ -1621,6 +1631,7 @@ impl eframe::App for App {
         let mut new_view = false;
         let mut open_seq = None::<String>;
         let mut open_mview = None::<String>;
+        let mut open_syn = None::<String>;
         let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
@@ -1790,8 +1801,9 @@ impl eframe::App for App {
                 let queryable = tables || views || mviews;
                 // jobs open in their Details / Run log / SQL tab
                 let jobs = KINDS[self.kind] == "JOB";
-                // sequences open in their Details / SQL tab
+                // sequences and synonyms open in their Details / SQL tab
                 let sequences = KINDS[self.kind] == "SEQUENCE";
+                let synonyms = KINDS[self.kind] == "SYNONYM";
                 ui.horizontal(|ui| {
                     if ui.button(tr("Search in source…")).on_hover_text(tr("Find text in views, packages, procedures, functions…")).clicked() {
                         open_search = true;
@@ -1800,42 +1812,47 @@ impl eframe::App for App {
                     if views && ui.button(tr("New view…")).clicked() { new_view = true; }
                     if jobs && ui.button(tr("New job…")).clicked() { open_job = Some(None); }
                 });
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for n in self.objects.iter().filter(|n| n.contains(&f)) {
-                        let hint = tr(if queryable { "Double-click to open: columns, data, SQL" }
-                            else if jobs { "Double-click to open: details, run log, SQL" }
-                            else if sequences { "Double-click to open: details, SQL" } else { "Double-click to open" });
-                        let r = ui.selectable_label(false, n).on_hover_text(hint);
-                        if r.double_clicked() {
-                            if sequences { open_seq = Some(n.clone()) }
-                            else if mviews { open_mview = Some(n.clone()) }
-                            else if queryable { open_table = Some((n.clone(), views)) }
-                            else if jobs { open_job = Some(Some(n.clone())) } else { open = Some(n.clone()) }
+                // the list fills the panel's width, each name a row across it (clicked and highlighted anywhere on it)
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
+                        for n in self.objects.iter().filter(|n| n.contains(&f)) {
+                            let hint = tr(if queryable { "Double-click to open: columns, data, SQL" }
+                                else if jobs { "Double-click to open: details, run log, SQL" }
+                                else if sequences || synonyms { "Double-click to open: details, SQL" } else { "Double-click to open" });
+                            let r = ui.selectable_label(false, n).on_hover_text(hint);
+                            if r.double_clicked() {
+                                if sequences { open_seq = Some(n.clone()) }
+                                else if synonyms { open_syn = Some(n.clone()) }
+                                else if mviews { open_mview = Some(n.clone()) }
+                                else if queryable { open_table = Some((n.clone(), views)) }
+                                else if jobs { open_job = Some(Some(n.clone())) } else { open = Some(n.clone()) }
+                            }
+                            r.context_menu(|ui| {
+                                if queryable && ui.button(tr("Open")).clicked() {
+                                    if mviews { open_mview = Some(n.clone()) } else { open_table = Some((n.clone(), views)) }
+                                    ui.close();
+                                }
+                                if sequences && ui.button(tr("Open")).clicked() { open_seq = Some(n.clone()); ui.close(); }
+                                if synonyms && ui.button(tr("Open")).clicked() { open_syn = Some(n.clone()); ui.close(); }
+                                if jobs {
+                                    if ui.button(tr("Open")).clicked() { open_job = Some(Some(n.clone())); ui.close(); }
+                                    if ui.button(tr("New job…")).clicked() { open_job = Some(None); ui.close(); }
+                                }
+                                if queryable && ui.button(tr("Query data")).clicked() { query = Some(n.clone()); ui.close(); }
+                                if tables {
+                                    if ui.button(tr("Edit table…")).clicked() { edit_table = Some(Some(n.clone())); ui.close(); }
+                                    if ui.button(tr("New table…")).clicked() { edit_table = Some(None); ui.close(); }
+                                }
+                                if views && ui.button(tr("New view…")).clicked() { new_view = true; ui.close(); }
+                                if tables || views {
+                                    let tip = tr(if views { "Drop the view (DROP VIEW)" } else { "Drop the table (DROP TABLE)" });
+                                    if ui.button(tr("Drop…")).on_hover_text(tip).clicked() { drop_table = Some((n.clone(), views)); ui.close(); }
+                                }
+                                if ui.button(tr("View DDL")).clicked() { open = Some(n.clone()); ui.close(); }
+                                if DEBUGGABLE.contains(&KINDS[self.kind]) && ui.button(tr("Debug…")).clicked() { debug = Some(n.clone()); ui.close(); }
+                            });
                         }
-                        r.context_menu(|ui| {
-                            if queryable && ui.button(tr("Open")).clicked() {
-                                if mviews { open_mview = Some(n.clone()) } else { open_table = Some((n.clone(), views)) }
-                                ui.close();
-                            }
-                            if sequences && ui.button(tr("Open")).clicked() { open_seq = Some(n.clone()); ui.close(); }
-                            if jobs {
-                                if ui.button(tr("Open")).clicked() { open_job = Some(Some(n.clone())); ui.close(); }
-                                if ui.button(tr("New job…")).clicked() { open_job = Some(None); ui.close(); }
-                            }
-                            if queryable && ui.button(tr("Query data")).clicked() { query = Some(n.clone()); ui.close(); }
-                            if tables {
-                                if ui.button(tr("Edit table…")).clicked() { edit_table = Some(Some(n.clone())); ui.close(); }
-                                if ui.button(tr("New table…")).clicked() { edit_table = Some(None); ui.close(); }
-                            }
-                            if views && ui.button(tr("New view…")).clicked() { new_view = true; ui.close(); }
-                            if tables || views {
-                                let tip = tr(if views { "Drop the view (DROP VIEW)" } else { "Drop the table (DROP TABLE)" });
-                                if ui.button(tr("Drop…")).on_hover_text(tip).clicked() { drop_table = Some((n.clone(), views)); ui.close(); }
-                            }
-                            if ui.button(tr("View DDL")).clicked() { open = Some(n.clone()); ui.close(); }
-                            if DEBUGGABLE.contains(&KINDS[self.kind]) && ui.button(tr("Debug…")).clicked() { debug = Some(n.clone()); ui.close(); }
-                        });
-                    }
+                    });
                 });
             }
         });
@@ -2103,6 +2120,13 @@ impl eframe::App for App {
                     self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
                 }
             }
+            // the declaration of the synonym's name is the object it stands for (synonyms are followed)
+            Some((_, table_view::Action::OpenTarget(name))) if self.connected => {
+                let n = common::table::display_name(&name);
+                self.decl_from = None; // (not from an editor: nothing to go back to)
+                self.status = trf!("Looking up {}…", n);
+                self.backend.declaration(n, self.cb(ctx, Msg::Declared));
+            }
             Some((i, table_view::Action::EditMview(details))) => {
                 if let Some(v) = &self.tabs[i].table_view {
                     let e = crate::mview_dialog::MviewEdit::new(schema_of(&self.login.user), &v.name, &details);
@@ -2252,6 +2276,7 @@ impl eframe::App for App {
         if let Some((name, view)) = open_table { self.open_table_view(name, view); }
         if let Some(name) = open_seq { self.open_sequence(name); }
         if let Some(name) = open_mview { self.open_mview(name); }
+        if let Some(name) = open_syn { self.open_synonym(name); }
         if new_view {
             self.add_tab("View: (new)".into(), String::new(), false);
             self.tabs.last_mut().unwrap().table_view = Some(TableView::new_view());
@@ -3734,7 +3759,7 @@ mod tests {
         let s = Session { active: 1, tabs: vec![
             SavedTab::Sql { title: "SQL 1".into(), sql: "select 1 from dual".into(), saved_sql: String::new(), is_object: false,
                 file_name: Some("a.sql".into()), file_path: None, crlf: false },
-            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, mview: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
+            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, synonym: false, mview: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
             SavedTab::TableEditor { name: "DEPT".into() },
             SavedTab::Search,
         ]};
