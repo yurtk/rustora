@@ -183,6 +183,14 @@ msgid "Materialized view {} changed"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Database link {} works"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Database link {} does not work: {}"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr ""
 
@@ -462,6 +470,10 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "{}: declared on line {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Testing database link {}…"
 msgstr ""
 
 #: ui/src/app.rs
@@ -1334,6 +1346,14 @@ msgid "Open the object the synonym stands for"
 msgstr ""
 
 #: ui/src/table_view.rs
+msgid "Test"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Check that the link works: SELECT 1 FROM dual over it"
+msgstr ""
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr ""
 
@@ -2171,6 +2191,46 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Target status"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Host"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Kind"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Accessibility"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Abstract"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Final"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Inner"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debug"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Source"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Superclass"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Outer class"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

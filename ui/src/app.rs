@@ -22,7 +22,8 @@ use std::sync::{Arc, Mutex};
 const DEBUGGABLE: &[&str] = &["PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "TYPE"];
 
 /// Object kinds of the browser. JOB, PROGRAM and SCHEDULE are Scheduler objects.
-const KINDS: &[&str] = &["TABLE", "VIEW", "MATERIALIZED VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "SYNONYM", "INDEX", "TYPE",
+const KINDS: &[&str] = &["TABLE", "VIEW", "MATERIALIZED VIEW", "PROCEDURE", "FUNCTION", "PACKAGE", "PACKAGE BODY", "TRIGGER", "SEQUENCE", "SYNONYM",
+    "DATABASE LINK", "INDEX", "TYPE", "JAVA SOURCE", "JAVA CLASS", "JAVA RESOURCE",
     "JOB", "PROGRAM", "SCHEDULE"];
 
 enum Msg {
@@ -59,6 +60,8 @@ enum Msg {
     SeqAltered(u64, String, Result<String, String>),
     /// A materialized view's changes have run: its tab, and the result.
     MviewAltered(u64, Result<String, String>),
+    /// A database link has been tried: its name, and the result.
+    LinkTested(String, Result<RunOut, String>),
     /// A statement of a script has run: the tab, and its result.
     ScriptStep(u64, Result<RunOut, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
@@ -123,7 +126,9 @@ enum SavedTab {
     /// A SQL editor or an object's source: the text as typed, and what it opened with, so unsaved edits stay marked.
     Sql { title: String, sql: String, saved_sql: String, is_object: bool, file_name: Option<String>, file_path: Option<String>, crlf: bool },
     /// A table's or view's Columns / Data / SQL tab: its section and the Data filter.
-    Object { name: String, view: bool, #[serde(default)] sequence: bool, #[serde(default)] synonym: bool, #[serde(default)] mview: bool, section: table_view::Section, filter: String,
+    Object { name: String, view: bool, #[serde(default)] sequence: bool, #[serde(default)] synonym: bool, #[serde(default)] link: bool, #[serde(default)] java: Option<String>,
+        #[serde(default)] mview: bool,
+        section: table_view::Section, filter: String,
         #[serde(default)] order: Option<(usize, bool)> },
     /// The structure editor of an existing table, opened again with the table's current structure.
     TableEditor { name: String },
@@ -722,7 +727,8 @@ impl App {
                 let sql = v.sql_text().unwrap_or_default();
                 Some(SavedTab::Sql { title: t.title.clone(), sql, saved_sql: String::new(), is_object: false, file_name: None, file_path: None, crlf: false })
             } else if let Some(v) = &t.table_view {
-                Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, synonym: v.syn, mview: v.mview, section: v.section, filter: t.filter.clone(), order: t.order })
+                Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, synonym: v.syn, link: v.link, java: v.java.map(str::to_string), mview: v.mview,
+                    section: v.section, filter: t.filter.clone(), order: t.order })
             } else if let Some(ed) = &t.table {
                 // a table being loaded is known by its title only
                 let name = ed.orig.as_ref().map(|o| dict_name(&o.name))
@@ -789,8 +795,10 @@ impl App {
                     let t = self.tabs.last_mut().unwrap();
                     (t.saved_sql, t.file_name, t.file_path, t.crlf) = (saved_sql, file_name, file_path, crlf);
                 }
-                SavedTab::Object { name, view, sequence, synonym, mview, section, filter, order } => {
-                    if sequence { self.open_sequence(name) } else if synonym { self.open_synonym(name) } else if mview { self.open_mview(name) } else { self.open_table_view(name, view) }
+                SavedTab::Object { name, view, sequence, synonym, link, java, mview, section, filter, order } => {
+                    let java = java.as_deref().and_then(|k| ["JAVA CLASS", "JAVA RESOURCE"].into_iter().find(|j| *j == k));
+                    if let Some(k) = java { self.open_java(name, k) }
+                    else if sequence { self.open_sequence(name) } else if synonym { self.open_synonym(name) } else if link { self.open_link(name) } else if mview { self.open_mview(name) } else { self.open_table_view(name, view) }
                     let t = &mut self.tabs[self.active];
                     if let Some(v) = &mut t.table_view { v.section = section; }
                     (t.filter, t.order) = (filter, order);
@@ -995,6 +1003,26 @@ impl App {
         let sql = format!("select * from {}", common::table::display_name(&name));
         self.add_tab(name.clone(), sql, false);
         self.tabs.last_mut().unwrap().table_view = Some(TableView::mview(name));
+    }
+
+    /// Opens a Java class's or resource's (`kind`) Details / SQL tab, or shows it if it is open already.
+    fn open_java(&mut self, name: String, kind: &'static str) {
+        if let Some(i) = self.tabs.iter().position(|t| t.table_view.as_ref().is_some_and(|v| v.java == Some(kind) && v.name == name)) {
+            self.active = i;
+            return;
+        }
+        self.add_tab(name.clone(), String::new(), false);
+        self.tabs.last_mut().unwrap().table_view = Some(TableView::java(name, kind));
+    }
+
+    /// Opens a database link's Details / SQL tab, or shows it if it is open already.
+    fn open_link(&mut self, name: String) {
+        if let Some(i) = self.tabs.iter().position(|t| t.table_view.as_ref().is_some_and(|v| v.link && v.name == name)) {
+            self.active = i;
+            return;
+        }
+        self.add_tab(name.clone(), String::new(), false);
+        self.tabs.last_mut().unwrap().table_view = Some(TableView::link(name));
     }
 
     /// Opens a synonym's Details / SQL tab, or shows it if it is open already.
@@ -1408,6 +1436,13 @@ impl App {
                     },
                 }
             }
+            Msg::LinkTested(name, r) => match r {
+                Ok(o) => {
+                    self.open_tx = o.open_tx;
+                    self.status = trf!("Database link {} works", name);
+                }
+                Err(e) => set_error(&mut self.status, &mut self.status_error, trf!("Database link {} does not work: {}", name, crate::i18n::tr_msg(&e))),
+            },
             Msg::ScriptStep(id, r) => {
                 let now = ctx.input(|i| i.time);
                 let r = r.map(|o| { self.open_tx = o.open_tx; o.resp })
@@ -1632,6 +1667,8 @@ impl eframe::App for App {
         let mut open_seq = None::<String>;
         let mut open_mview = None::<String>;
         let mut open_syn = None::<String>;
+        let mut open_link = None::<String>;
+        let mut open_java = None::<(String, &'static str)>;
         let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
@@ -1792,6 +1829,7 @@ impl eframe::App for App {
                     }
                 });
                 ui.separator();
+                // (any case: Java names, and quoted ones, are in mixed case)
                 let f = self.filter.to_uppercase();
                 let tables = KINDS[self.kind] == "TABLE";
                 // tables and views open in a Columns / Data / SQL tab on double-click
@@ -1804,6 +1842,9 @@ impl eframe::App for App {
                 // sequences and synonyms open in their Details / SQL tab
                 let sequences = KINDS[self.kind] == "SEQUENCE";
                 let synonyms = KINDS[self.kind] == "SYNONYM";
+                let links = KINDS[self.kind] == "DATABASE LINK";
+                // Java classes and resources open in a Details / SQL tab (a Java source opens as source, like PL/SQL)
+                let java = ["JAVA CLASS", "JAVA RESOURCE"].into_iter().find(|k| *k == KINDS[self.kind]);
                 ui.horizontal(|ui| {
                     if ui.button(tr("Search in source…")).on_hover_text(tr("Find text in views, packages, procedures, functions…")).clicked() {
                         open_search = true;
@@ -1815,14 +1856,16 @@ impl eframe::App for App {
                 // the list fills the panel's width, each name a row across it (clicked and highlighted anywhere on it)
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
-                        for n in self.objects.iter().filter(|n| n.contains(&f)) {
+                        for n in self.objects.iter().filter(|n| n.to_uppercase().contains(&f)) {
                             let hint = tr(if queryable { "Double-click to open: columns, data, SQL" }
                                 else if jobs { "Double-click to open: details, run log, SQL" }
-                                else if sequences || synonyms { "Double-click to open: details, SQL" } else { "Double-click to open" });
+                                else if sequences || synonyms || links || java.is_some() { "Double-click to open: details, SQL" } else { "Double-click to open" });
                             let r = ui.selectable_label(false, n).on_hover_text(hint);
                             if r.double_clicked() {
                                 if sequences { open_seq = Some(n.clone()) }
                                 else if synonyms { open_syn = Some(n.clone()) }
+                            else if links { open_link = Some(n.clone()) }
+                            else if let Some(k) = java { open_java = Some((n.clone(), k)) }
                                 else if mviews { open_mview = Some(n.clone()) }
                                 else if queryable { open_table = Some((n.clone(), views)) }
                                 else if jobs { open_job = Some(Some(n.clone())) } else { open = Some(n.clone()) }
@@ -1834,6 +1877,8 @@ impl eframe::App for App {
                                 }
                                 if sequences && ui.button(tr("Open")).clicked() { open_seq = Some(n.clone()); ui.close(); }
                                 if synonyms && ui.button(tr("Open")).clicked() { open_syn = Some(n.clone()); ui.close(); }
+                            if links && ui.button(tr("Open")).clicked() { open_link = Some(n.clone()); ui.close(); }
+                            if let Some(k) = java.filter(|_| ui.button(tr("Open")).clicked()) { open_java = Some((n.clone(), k)); ui.close(); }
                                 if jobs {
                                     if ui.button(tr("Open")).clicked() { open_job = Some(Some(n.clone())); ui.close(); }
                                     if ui.button(tr("New job…")).clicked() { open_job = Some(None); ui.close(); }
@@ -2120,6 +2165,12 @@ impl eframe::App for App {
                     self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
                 }
             }
+            Some((_, table_view::Action::TestLink(name))) if self.connected => {
+                self.status = trf!("Testing database link {}…", name);
+                let n = name.clone();
+                self.backend.run(format!("SELECT 1 FROM dual@{name}"), 1, None, self.autocommit, Default::default(),
+                    self.cb(ctx, move |r| Msg::LinkTested(n, r)));
+            }
             // the declaration of the synonym's name is the object it stands for (synonyms are followed)
             Some((_, table_view::Action::OpenTarget(name))) if self.connected => {
                 let n = common::table::display_name(&name);
@@ -2277,6 +2328,8 @@ impl eframe::App for App {
         if let Some(name) = open_seq { self.open_sequence(name); }
         if let Some(name) = open_mview { self.open_mview(name); }
         if let Some(name) = open_syn { self.open_synonym(name); }
+        if let Some(name) = open_link { self.open_link(name); }
+        if let Some((name, kind)) = open_java { self.open_java(name, kind); }
         if new_view {
             self.add_tab("View: (new)".into(), String::new(), false);
             self.tabs.last_mut().unwrap().table_view = Some(TableView::new_view());
@@ -3759,7 +3812,7 @@ mod tests {
         let s = Session { active: 1, tabs: vec![
             SavedTab::Sql { title: "SQL 1".into(), sql: "select 1 from dual".into(), saved_sql: String::new(), is_object: false,
                 file_name: Some("a.sql".into()), file_path: None, crlf: false },
-            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, synonym: false, mview: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
+            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, synonym: false, link: false, java: None, mview: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
             SavedTab::TableEditor { name: "DEPT".into() },
             SavedTab::Search,
         ]};

@@ -183,6 +183,14 @@ msgid "Materialized view {} changed"
 msgstr "Матеріалізоване подання {} змінено"
 
 #: ui/src/app.rs
+msgid "Database link {} works"
+msgstr "Зв’язок бази даних {} працює"
+
+#: ui/src/app.rs
+msgid "Database link {} does not work: {}"
+msgstr "Зв’язок бази даних {} не працює: {}"
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr "{}+ рядків (тут лише кількість: «Виконати» показує рядки запиту)"
 
@@ -463,6 +471,10 @@ msgstr "Процедури та функції для переходу (Ctrl+Shi
 #: ui/src/app.rs
 msgid "{}: declared on line {}"
 msgstr "{}: оголошено в рядку {}"
+
+#: ui/src/app.rs
+msgid "Testing database link {}…"
+msgstr "Перевірка зв’язку бази даних {}…"
 
 #: ui/src/app.rs
 msgid "Looking up {}…"
@@ -1334,6 +1346,14 @@ msgid "Open the object the synonym stands for"
 msgstr "Відкрити об’єкт, на який указує синонім"
 
 #: ui/src/table_view.rs
+msgid "Test"
+msgstr "Перевірити"
+
+#: ui/src/table_view.rs
+msgid "Check that the link works: SELECT 1 FROM dual over it"
+msgstr "Перевірити, чи працює зв’язок: SELECT 1 FROM dual через нього"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Відкрити редактор структури таблиці"
 
@@ -2172,6 +2192,46 @@ msgstr "Тип об’єкта"
 #. shown from a list of options or a message made elsewhere
 msgid "Target status"
 msgstr "Стан об’єкта"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Host"
+msgstr "Хост"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Kind"
+msgstr "Вид"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Accessibility"
+msgstr "Доступність"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Abstract"
+msgstr "Абстрактний"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Final"
+msgstr "Фінальний"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Inner"
+msgstr "Вкладений"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debug"
+msgstr "Налагодження"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Source"
+msgstr "Джерело"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Superclass"
+msgstr "Батьківський клас"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Outer class"
+msgstr "Зовнішній клас"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"

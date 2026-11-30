@@ -21,6 +21,10 @@ pub struct TableView {
     pub seq: bool,
     /// A synonym: only its Details and SQL, and Open target.
     pub syn: bool,
+    /// A database link: only its Details and SQL, and Test.
+    pub link: bool,
+    /// A Java class or resource (its type, `JAVA CLASS` / `JAVA RESOURCE`): only its Details and SQL.
+    pub java: Option<&'static str>,
     /// A materialized view: Columns, Data, Details and SQL, all read-only.
     pub mview: bool,
     /// Edit was clicked before the Details were loaded: the dialog opens once they are.
@@ -56,11 +60,12 @@ pub enum Action {
     /** Edit a materialized view's settings, as its Details give them. */ EditMview(Vec<(String, String)>),
     /** Load the Details (whatever section is shown), for Edit. */ LoadDetails,
     /** Open the object a synonym (its name) stands for. */ OpenTarget(String),
+    /** Try a database link (its name). */ TestLink(String),
 }
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, seq: false, syn: false, mview: false, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, seq: false, syn: false, link: false, java: None, mview: false, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
             data_started: false, loading: false }
     }
 
@@ -79,6 +84,25 @@ impl TableView {
         self.ddl = None;
     }
 
+    /// A database link's tab: its Details first.
+    pub fn link(name: String) -> Self {
+        let mut v = Self::new(name, false);
+        v.link = true;
+        v.section = Section::Details;
+        v
+    }
+
+    /// A Java class's or resource's tab (`kind` JAVA CLASS or JAVA RESOURCE): its Details first.
+    pub fn java(name: String, kind: &'static str) -> Self {
+        let mut v = Self::new(name, false);
+        v.java = Some(kind);
+        v.section = Section::Details;
+        v
+    }
+
+    /// Only Details and SQL: a sequence, synonym, database link, Java class or resource.
+    pub fn details_only(&self) -> bool { self.seq || self.syn || self.link || self.java.is_some() }
+
     /// A synonym's tab: its Details first.
     pub fn synonym(name: String) -> Self {
         let mut v = Self::new(name, false);
@@ -96,7 +120,7 @@ impl TableView {
 
     /// The dictionary's type of the object.
     pub fn kind(&self) -> &'static str {
-        if self.seq { "SEQUENCE" } else if self.syn { "SYNONYM" } else if self.mview { "MATERIALIZED VIEW" } else if self.view { "VIEW" } else { "TABLE" }
+        if let Some(k) = self.java { k } else if self.seq { "SEQUENCE" } else if self.syn { "SYNONYM" } else if self.link { "DATABASE LINK" } else if self.mview { "MATERIALIZED VIEW" } else if self.view { "VIEW" } else { "TABLE" }
     }
 
     /// A view to create: its SQL section with a CREATE VIEW to complete.
@@ -211,7 +235,7 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
             }
             return;
         }
-        if !v.seq && !v.syn {
+        if !v.details_only() {
             ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
             ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
             if !v.mview {
@@ -246,7 +270,10 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
         if v.syn && ui.button(tr("Open target")).on_hover_text(tr("Open the object the synonym stands for")).clicked() {
             action = Action::OpenTarget(v.name.clone());
         }
-        if !v.view && !v.seq && !v.syn && !v.mview && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
+        if v.link && ui.button(tr("Test")).on_hover_text(tr("Check that the link works: SELECT 1 FROM dual over it")).clicked() {
+            action = Action::TestLink(v.name.clone());
+        }
+        if !v.view && !v.details_only() && !v.mview && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
         if v.view && v.section == Section::Sql {
             let edited = v.edited();
             if ui.add_enabled(edited && !v.applying, egui::Button::new(tr("Apply")))
@@ -455,6 +482,19 @@ mod tests {
         v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED")])); // dropped meanwhile
         assert_eq!(v.trigger.as_deref(), Some("EMP_BI"));
         assert!(t("x", "DISABLED").switch_sql(true).ends_with("x\" ENABLE"));
+    }
+
+    #[test]
+    fn java_tab() {
+        let v = TableView::java("com/acme/Util".into(), "JAVA CLASS");
+        assert_eq!((v.section, v.kind(), v.details_only()), (Section::Details, "JAVA CLASS", true));
+    }
+
+    #[test]
+    fn link_tab() {
+        let v = TableView::link("REMOTE.EXAMPLE.COM".into());
+        assert_eq!((v.section, v.kind(), v.details_only()), (Section::Details, "DATABASE LINK", true));
+        assert!(v.needs_load() && !v.edited());
     }
 
     #[test]

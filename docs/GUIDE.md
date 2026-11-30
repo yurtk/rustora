@@ -39,10 +39,11 @@ local storage on the web).
 
 ## Object browser
 
-Pick an object type, then double-click an object. Names are listed by character code: digits before letters
-(`SQ_185_TTN` before `SQ_PROV`). The list is read again when you pick a type, after a statement
-or script from the SQL editor changes the database, and after RustOra's own changes (table editor, Drop…, New view…);
-the **⟳** button at the right of the type reads it again for changes made elsewhere (another tool or session).
+Pick an object type, then double-click an object (the filter above the list finds names in any case). Names are listed
+by character code: digits before letters (`SQ_185_TTN` before `SQ_PROV`). The list is read again when you pick a type,
+after a statement or script from the SQL editor changes the database, and after RustOra's own changes (table editor,
+Drop…, New view…); the **⟳** button at the right of the type reads it again for changes made elsewhere (another tool
+or session).
 
 - **Tables and views** open a tab with **Columns**, **Data**, **Triggers**, **Details** and **SQL** sections. A view's data is read-only; its SQL
   can be edited in the SQL editor (line numbers, completion, find / replace, formatter): **Apply** or F5 runs it to
@@ -79,6 +80,13 @@ the **⟳** button at the right of the type reads it again for changes made else
   object's type and status, a dash when it is not there or not visible to you) and **SQL** (its DDL). **Open target**
   opens the object it stands for, as "Open declaration" does: your own tables and views in their tab, others' and
   other objects as their DDL.
+- **Database links** open a tab with **Details** (its user and host, when it was created) and **SQL** (its DDL; Oracle
+  does not show the password). **Test** runs `SELECT 1 FROM dual` over the link and says in the status line whether it
+  works. A query over a link starts a transaction, so Commit / Rollback may show up afterwards.
+- **Java**: a **JAVA SOURCE** opens its source, which F5 compiles (CREATE AND COMPILE JAVA SOURCE), like PL/SQL; a
+  **JAVA CLASS** or **JAVA RESOURCE** opens a tab with **Details** (for a class: kind, accessibility, abstract, final,
+  inner, debug, its source, superclass and outer class, from USER_JAVA_CLASSES) and **SQL** (what DBMS_METADATA gives).
+  Java names (`com/acme/Util`) are shown as they are.
 - **Scheduler jobs** (JOB) open a tab with **Details**, **Run log** and **SQL** sections; see
   [Scheduler jobs](#scheduler-jobs). Programs (PROGRAM) and schedules (SCHEDULE) open the DBMS_SCHEDULER calls that
   create them.

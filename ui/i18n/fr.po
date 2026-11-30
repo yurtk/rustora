@@ -183,6 +183,14 @@ msgid "Materialized view {} changed"
 msgstr "Vue matérialisée {} modifiée"
 
 #: ui/src/app.rs
+msgid "Database link {} works"
+msgstr "Le lien de base de données {} fonctionne"
+
+#: ui/src/app.rs
+msgid "Database link {} does not work: {}"
+msgstr "Le lien de base de données {} ne fonctionne pas : {}"
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr "{}+ lignes (seulement le nombre ici : « Exécuter » affiche les lignes d’une requête)"
 
@@ -463,6 +471,10 @@ msgstr "Procédures et fonctions, pour y aller (Ctrl+Maj+O)"
 #: ui/src/app.rs
 msgid "{}: declared on line {}"
 msgstr "{} : déclaré à la ligne {}"
+
+#: ui/src/app.rs
+msgid "Testing database link {}…"
+msgstr "Test du lien de base de données {}…"
 
 #: ui/src/app.rs
 msgid "Looking up {}…"
@@ -1334,6 +1346,14 @@ msgid "Open the object the synonym stands for"
 msgstr "Ouvrir l’objet que désigne le synonyme"
 
 #: ui/src/table_view.rs
+msgid "Test"
+msgstr "Tester"
+
+#: ui/src/table_view.rs
+msgid "Check that the link works: SELECT 1 FROM dual over it"
+msgstr "Vérifier que le lien fonctionne : SELECT 1 FROM dual à travers lui"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Ouvrir l'éditeur de structure de la table"
 
@@ -2172,6 +2192,46 @@ msgstr "Type de la cible"
 #. shown from a list of options or a message made elsewhere
 msgid "Target status"
 msgstr "État de la cible"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Host"
+msgstr "Hôte"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Kind"
+msgstr "Genre"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Accessibility"
+msgstr "Accessibilité"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Abstract"
+msgstr "Abstraite"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Final"
+msgstr "Finale"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Inner"
+msgstr "Interne"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debug"
+msgstr "Débogage"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Source"
+msgstr "Source"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Superclass"
+msgstr "Superclasse"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Outer class"
+msgstr "Classe englobante"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"

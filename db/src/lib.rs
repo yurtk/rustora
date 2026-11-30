@@ -28,7 +28,12 @@ pub fn objects(c: &Connection, r: &ObjReq) -> Result<Vec<String>> {
 
 pub fn source(c: &Connection, r: &ObjReq) -> Result<SourceResp> {
     // scheduler objects: DBMS_SCHEDULER calls that create them
-    let kind = match r.kind.as_str() { "JOB" | "PROGRAM" | "SCHEDULE" | "CHAIN" => "PROCOBJ".to_string(), k => k.replace(' ', "_") };
+    // (DBMS_METADATA's names: scheduler objects are DBMS_SCHEDULER calls, a database link is a DB_LINK)
+    let kind = match r.kind.as_str() {
+        "JOB" | "PROGRAM" | "SCHEDULE" | "CHAIN" => "PROCOBJ".to_string(),
+        "DATABASE LINK" => "DB_LINK".to_string(),
+        k => k.replace(' ', "_"),
+    };
     let text = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL(:1, :2) FROM dual", &[&kind, &r.name])?;
     Ok(SourceResp { text: text.trim().to_string() })
 }
@@ -352,7 +357,8 @@ pub fn table_def(c: &Connection, name: &str) -> Result<TableDef> {
     })
 }
 
-/// Facts about a table, view, materialized view, sequence or synonym (`kind`) of the current user, `name` as in the dictionary, as (label, value)
+/// Facts about a table, view, materialized view, sequence, synonym, database link, Java class or resource (`kind`) of
+/// the current user, `name` as in the dictionary, as (label, value)
 /// pairs: from USER_OBJECTS, USER_TABLES and its statistics, segments and partitioning, USER_VIEWS or USER_SEQUENCES. Labels are in English, to
 /// be translated where they are shown; a value is empty when the dictionary has none (a table never analyzed).
 pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(String, String)>> {
@@ -360,16 +366,38 @@ pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(Str
     let mut v: Vec<(String, String)> = vec![];
     let mut put = |label: &str, value: Option<String>| v.push((label.into(), value.unwrap_or_default().trim().to_string()));
     const TIME: &str = "'YYYY-MM-DD HH24:MI:SS'";
-    let kind = match kind { "VIEW" | "SEQUENCE" | "MATERIALIZED VIEW" | "SYNONYM" => kind, _ => "TABLE" };
+    let kind = match kind {
+        "VIEW" | "SEQUENCE" | "MATERIALIZED VIEW" | "SYNONYM" | "DATABASE LINK" | "JAVA CLASS" | "JAVA RESOURCE" => kind,
+        _ => "TABLE",
+    };
     let Some(o) = c.query(&format!(
         "SELECT TO_CHAR(created, {TIME}), TO_CHAR(last_ddl_time, {TIME}), status
            FROM user_objects WHERE object_name = :n AND object_type = :k"), &[&name, &kind])?.next().transpose()? else {
         anyhow::bail!("{} {name} not found", kind.to_lowercase());
     };
-    put("Name", Some(display_name(name)));
+    // (a database link's name, with its dots, and a Java name, with its slashes, are shown as they are)
+    let raw = kind == "DATABASE LINK" || kind.starts_with("JAVA");
+    put("Name", Some(if raw { name.to_string() } else { display_name(name) }));
     put("Created", o.get(0)?);
     put("Last DDL", o.get(1)?);
     put("Status", o.get(2)?);
+    if kind.starts_with("JAVA") {
+        if kind == "JAVA CLASS" {
+            if let Some(j) = c.query("SELECT kind, accessibility, is_abstract, is_final, is_inner, is_debug, source, super, outer
+                                        FROM user_java_classes WHERE name = :n", &[&name])?.next().transpose()? {
+                let labels = ["Kind", "Accessibility", "Abstract", "Final", "Inner", "Debug", "Source", "Superclass", "Outer class"];
+                for (i, label) in labels.iter().enumerate() { put(label, j.get(i)?); }
+            }
+        }
+        return Ok(v);
+    }
+    if kind == "DATABASE LINK" {
+        if let Some(l) = c.query("SELECT username, host FROM user_db_links WHERE db_link = :l", &[&name])?.next().transpose()? {
+            put("User", l.get(0)?);
+            put("Host", l.get(1)?);
+        }
+        return Ok(v);
+    }
     if kind == "SYNONYM" {
         let Some(s) = c.query("SELECT table_owner, table_name, db_link FROM user_synonyms WHERE synonym_name = :s", &[&name])?
             .next().transpose()? else { return Ok(v) };

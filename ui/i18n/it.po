@@ -183,6 +183,14 @@ msgid "Materialized view {} changed"
 msgstr "Vista materializzata {} modificata"
 
 #: ui/src/app.rs
+msgid "Database link {} works"
+msgstr "Il collegamento al database {} funziona"
+
+#: ui/src/app.rs
+msgid "Database link {} does not work: {}"
+msgstr "Il collegamento al database {} non funziona: {}"
+
+#: ui/src/app.rs
 msgid "{}+ rows (only a count here: Run shows a query's rows)"
 msgstr "{}+ righe (qui solo il numero: «Esegui» mostra le righe di una query)"
 
@@ -463,6 +471,10 @@ msgstr "Procedure e funzioni a cui saltare (Ctrl+Maiusc+O)"
 #: ui/src/app.rs
 msgid "{}: declared on line {}"
 msgstr "{}: dichiarato alla riga {}"
+
+#: ui/src/app.rs
+msgid "Testing database link {}…"
+msgstr "Verifica del collegamento al database {}…"
 
 #: ui/src/app.rs
 msgid "Looking up {}…"
@@ -1334,6 +1346,14 @@ msgid "Open the object the synonym stands for"
 msgstr "Apri l’oggetto a cui si riferisce il sinonimo"
 
 #: ui/src/table_view.rs
+msgid "Test"
+msgstr "Prova"
+
+#: ui/src/table_view.rs
+msgid "Check that the link works: SELECT 1 FROM dual over it"
+msgstr "Verifica che il collegamento funzioni: SELECT 1 FROM dual attraverso di esso"
+
+#: ui/src/table_view.rs
 msgid "Open the table structure editor"
 msgstr "Apri l'editor della struttura della tabella"
 
@@ -2172,6 +2192,46 @@ msgstr "Tipo della destinazione"
 #. shown from a list of options or a message made elsewhere
 msgid "Target status"
 msgstr "Stato della destinazione"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Host"
+msgstr "Host"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Kind"
+msgstr "Genere"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Accessibility"
+msgstr "Accessibilità"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Abstract"
+msgstr "Astratta"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Final"
+msgstr "Final"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Inner"
+msgstr "Interna"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Debug"
+msgstr "Debug"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Source"
+msgstr "Sorgente"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Superclass"
+msgstr "Superclasse"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Outer class"
+msgstr "Classe esterna"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
