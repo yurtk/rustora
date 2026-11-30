@@ -465,8 +465,8 @@ msgid "Outline"
 msgstr "Структура"
 
 #: ui/src/app.rs
-msgid "Procedures and functions, to jump to (Ctrl+Shift+O)"
-msgstr "Процедури та функції для переходу (Ctrl+Shift+O)"
+msgid "Procedures, functions and cursors, to jump to (Ctrl+Shift+O)"
+msgstr "Процедури, функції та курсори, щоб перейти до них (Ctrl+Shift+O)"
 
 #: ui/src/app.rs
 msgid "{}: declared on line {}"
@@ -1648,8 +1648,8 @@ msgid "Go to the declaration (Ctrl+Shift+B)"
 msgstr "Перейти до оголошення (Ctrl+Shift+B)"
 
 #: ui/src/outline_panel.rs
-msgid "No procedures or functions"
-msgstr "Немає процедур чи функцій"
+msgid "No procedures, functions or cursors"
+msgstr "Немає процедур, функцій чи курсорів"
 
 #: ui/src/calendar.rs
 msgid "Today"
@@ -2467,6 +2467,10 @@ msgstr "функція"
 #. shown from a list of options or a message made elsewhere
 msgid "procedure"
 msgstr "процедура"
+
+#. shown from a list of options or a message made elsewhere
+msgid "cursor"
+msgstr "курсор"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The job needs a name"

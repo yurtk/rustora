@@ -103,6 +103,9 @@ dropped view cannot be restored). Like all DDL, it commits an open transaction.
 
 In a SQL tab, **Run** (F5, or Ctrl+Enter) runs the statement: a SELECT shows a grid; DDL, DML and PL/SQL are
 executed. When the editor holds several statements, it runs the one at the cursor (or the last one before it).
+The results panel below the editor has its own height in each tab: drag the line between them, and the other tabs
+keep theirs. The source of a database object (a procedure, function, package or trigger, or DDL opened from the
+object browser) has no results panel, only a status line for the compile result.
 
 **Scripts.** **Run script** (Shift+F5) runs all the statements, one after another, and shows a log below, a line per
 statement (its line number, its start, the result and the time); it stops at the first error, shown in red. A SQL
@@ -143,8 +146,8 @@ the object browser; other objects open their DDL (a package's or type's specific
 member it jumps to the member. Names are resolved by Oracle (DBMS_UTILITY.NAME_RESOLVE); objects of other users open as plain SQL tabs.
 
 **Outline.** For PL/SQL (packages, package and type bodies, procedures, functions, or code typed in a SQL tab) the
-**Outline** button shows a panel with its procedures and functions, grouped by specification and body, procedures
-declared inside others indented under them. It opens by itself for a database object with several members. Click a
+**Outline** button shows a panel with its procedures (▶), functions (ƒ) and cursors (≡), grouped by specification
+and body, those declared inside a procedure indented under it. It opens by itself for a database object with several members. Click a
 member to go to it; the member the cursor is in is highlighted. **⇄** (or Ctrl+Shift+B in the editor) goes from a
 member's declaration in the specification to its body and back, overloads matched by their order. Ctrl+Shift+O puts
 the cursor in the outline's filter: type part of a name and press Enter to go to the first match.

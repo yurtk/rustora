@@ -465,8 +465,8 @@ msgid "Outline"
 msgstr "Plan"
 
 #: ui/src/app.rs
-msgid "Procedures and functions, to jump to (Ctrl+Shift+O)"
-msgstr "Procédures et fonctions, pour y aller (Ctrl+Maj+O)"
+msgid "Procedures, functions and cursors, to jump to (Ctrl+Shift+O)"
+msgstr "Procédures, fonctions et curseurs, pour y aller (Ctrl+Maj+O)"
 
 #: ui/src/app.rs
 msgid "{}: declared on line {}"
@@ -1648,8 +1648,8 @@ msgid "Go to the declaration (Ctrl+Shift+B)"
 msgstr "Aller à la déclaration (Ctrl+Maj+B)"
 
 #: ui/src/outline_panel.rs
-msgid "No procedures or functions"
-msgstr "Aucune procédure ni fonction"
+msgid "No procedures, functions or cursors"
+msgstr "Aucune procédure, fonction ni curseur"
 
 #: ui/src/calendar.rs
 msgid "Today"
@@ -2467,6 +2467,10 @@ msgstr "fonction"
 #. shown from a list of options or a message made elsewhere
 msgid "procedure"
 msgstr "procédure"
+
+#. shown from a list of options or a message made elsewhere
+msgid "cursor"
+msgstr "curseur"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The job needs a name"

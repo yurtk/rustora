@@ -465,7 +465,7 @@ msgid "Outline"
 msgstr ""
 
 #: ui/src/app.rs
-msgid "Procedures and functions, to jump to (Ctrl+Shift+O)"
+msgid "Procedures, functions and cursors, to jump to (Ctrl+Shift+O)"
 msgstr ""
 
 #: ui/src/app.rs
@@ -1648,7 +1648,7 @@ msgid "Go to the declaration (Ctrl+Shift+B)"
 msgstr ""
 
 #: ui/src/outline_panel.rs
-msgid "No procedures or functions"
+msgid "No procedures, functions or cursors"
 msgstr ""
 
 #: ui/src/calendar.rs
@@ -2466,6 +2466,10 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "procedure"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "cursor"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

@@ -1,4 +1,4 @@
-//! The outline of PL/SQL source: the procedures and functions of packages, package bodies, type bodies and
+//! The outline of PL/SQL source: the procedures, functions and cursors of packages, package bodies, type bodies and
 //! standalone units, with where they are, to list and jump to in the editor.
 //!
 //! It is a light scan, not a parser: comments, strings and quoted names are skipped, and blocks are followed by their
@@ -17,7 +17,7 @@ pub struct Section {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Member {
-    /// `PROCEDURE` or `FUNCTION`.
+    /// `PROCEDURE`, `FUNCTION` or `CURSOR`.
     pub kind: &'static str,
     /// The name as written (quotes removed).
     pub name: String,
@@ -28,7 +28,7 @@ pub struct Member {
     pub section: Option<usize>,
     /// 0 for a member of the package (or the unit itself), 1 and more for procedures declared inside it.
     pub depth: usize,
-    /// It has a body here (IS / AS …), not only a declaration ending with `;`.
+    /// It has a body here (IS / AS …; a cursor's query), not only a declaration ending with `;`.
     pub body: bool,
     /// Char index after its last token: its END (or the `;` of a declaration); the text's end if it is not closed.
     pub end: usize,
@@ -190,6 +190,29 @@ pub fn outline(text: &str) -> Outline {
                 k = j + 1;
                 continue;
             }
+            // CURSOR name [(params)] [RETURN type] [IS query] ; (not the REF CURSOR of a type)
+            "CURSOR" if k == 0 || word(k - 1) != "REF" => {
+                let Some(name) = toks.get(k + 1).filter(|t| t.quoted || t.text.chars().next().is_some_and(|c| c.is_alphabetic())) else {
+                    k += 1;
+                    continue;
+                };
+                // through its `;`, over the query (its CASE … END are no blocks)
+                let (mut j, mut parens, mut body) = (k + 2, 0i32, false);
+                while j < toks.len() {
+                    let t = &toks[j];
+                    if t.text == "(" { parens += 1; } else if t.text == ")" { parens -= 1; }
+                    if parens == 0 && !t.quoted {
+                        if t.text == ";" { break; }
+                        if t.upper == "IS" { body = true; }
+                    }
+                    j += 1;
+                }
+                let depth = stack.iter().filter(|f| matches!(f, Frame::Unit { .. })).count();
+                out.members.push(Member { kind: "CURSOR", name: name.text.clone(), at: (name.start, name.end), line: line_of(name.start),
+                    section: out.sections.len().checked_sub(1), depth, body, end: toks.get(j).map_or(src.len(), |t| t.end) });
+                k = j + 1;
+                continue;
+            }
             "BEGIN" => match stack.last_mut() {
                 Some(Frame::Unit { begun, .. }) if !*begun => *begun = true,
                 _ => stack.push(Frame::Block),
@@ -288,7 +311,7 @@ impl Outline {
             "PACKAGE" => "PACKAGE BODY", "PACKAGE BODY" => "PACKAGE", "TYPE" => "TYPE BODY", "TYPE BODY" => "TYPE",
             _ => return None,
         };
-        let same = |a: &Member| a.depth == 0 && a.name.eq_ignore_ascii_case(&m.name);
+        let same = |a: &Member| a.depth == 0 && a.kind == m.kind && a.name.eq_ignore_ascii_case(&m.name);
         let nth = self.members[..i].iter().filter(|a| a.section == m.section && same(a)).count();
         let other = self.sections.iter().position(|s| s.kind == other_kind && s.name.eq_ignore_ascii_case(&sec.name))?;
         self.members.iter().enumerate().filter(|(_, a)| a.section == Some(other) && same(a)).nth(nth).map(|(k, _)| k)
@@ -298,6 +321,32 @@ impl Outline {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cursors() {
+        let src = "CREATE OR REPLACE PACKAGE pk IS
+  CURSOR c_emp RETURN emp%ROWTYPE;
+  TYPE rc IS REF CURSOR;
+END pk;
+/
+CREATE OR REPLACE PACKAGE BODY pk IS
+  CURSOR c_emp RETURN emp%ROWTYPE IS SELECT * FROM emp WHERE CASE WHEN sal > 0 THEN 1 END = 1;
+  PROCEDURE run IS
+    CURSOR c_dept(p NUMBER) IS SELECT * FROM dept WHERE deptno = p;
+  BEGIN
+    FOR r IN c_dept(10) LOOP NULL; END LOOP;
+  END run;
+END pk;";
+        let o = outline(src);
+        let list: Vec<(&str, &str, usize, bool)> = o.members.iter().map(|m| (m.kind, m.name.as_str(), m.depth, m.body)).collect();
+        assert_eq!(list, vec![("CURSOR", "c_emp", 0, false), ("CURSOR", "c_emp", 0, true), ("PROCEDURE", "run", 0, true),
+            ("CURSOR", "c_dept", 1, true)]);
+        // the CASE … END in the cursor's query closes nothing: run still ends at its own END
+        let run = &o.members[2];
+        assert!(src[..src.char_indices().nth(run.end).map_or(src.len(), |(b, _)| b)].ends_with("END run;"));
+        // a package cursor's specification and body are each other's counterparts
+        assert_eq!((o.counterpart(0), o.counterpart(1)), (Some(1), Some(0)));
+    }
 
     const PKG: &str = "CREATE OR REPLACE EDITIONABLE PACKAGE \"HR\".\"EMP_API\" AS
   -- procedure in_a_comment;

@@ -344,7 +344,7 @@ mod tests {
         "Auto-commit", "Manual commit", "Committed", "Rolled back", "Compile (F5)", "Run (F5)", "Format selection", "Format",
         "Double-click to open: columns, data, SQL", "Double-click to open: details, run log, SQL", "Double-click to open: details, SQL", "Double-click to open",
         "a job not created yet", "unapplied job changes", "PL/SQL to create the job", "PL/SQL to apply the changes",
-        "SQL to apply", "SQL to create the table", "Unique", "Check", "Foreign key", "function", "procedure",
+        "SQL to apply", "SQL to create the table", "Unique", "Check", "Foreign key", "function", "procedure", "cursor",
         "The job needs a name", "The job needs a type and an action, or a program", "The table needs a name",
         "The table needs at least one column", "\"{}\" is not a date: write it as YYYY-MM-DD HH:MI:SS, optionally with a time zone",
         "not connected", "the query is no longer open; run it again", "{} is not a database object you can open",

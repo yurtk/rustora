@@ -1930,14 +1930,19 @@ impl eframe::App for App {
         let mut view_action = None::<(usize, table_view::Action)>;
         let mut job_action = None::<(usize, job_view::Action)>;
         if self.tabs.get(self.active).is_none_or(|t| !t.grid_in_section()) {
-            // until a query returns rows in a tab, its results panel is a small shared one; then the tab gets its own,
-            // half the window high, which keeps the height it is dragged to
+            // Each tab has its own results panel, which keeps the height it is dragged to: a small one until a query
+            // returns rows there, then one half the window high. A database object's source (procedure, function,
+            // package, a DDL to run) never shows rows: it has only the status line, for the compile result.
             let half = ui.ctx().content_rect().height() / 2.;
-            let panel = match self.tabs.get(self.active).filter(|t| t.grid_shown) {
-                Some(t) => egui::Panel::bottom(egui::Id::unique(("results", t.id))).default_size(half),
-                None => egui::Panel::bottom("results").default_size(240.),
+            let bar = ui.spacing().interact_size.y + 8.;
+            let panel = match self.tabs.get(self.active) {
+                Some(t) if t.is_object => egui::Panel::bottom(egui::Id::unique(("status", t.id))).resizable(false).exact_size(bar),
+                Some(t) if t.grid_shown => egui::Panel::bottom(egui::Id::unique(("results", t.id))).default_size(half)
+                    .resizable(true).min_size(60.),
+                Some(t) => egui::Panel::bottom(egui::Id::unique(("results_small", t.id))).default_size(240.).resizable(true).min_size(60.),
+                None => egui::Panel::bottom("results").default_size(240.).resizable(true).min_size(60.),
             };
-            panel.resizable(true).min_size(60.).show(ui, |ui| {
+            panel.show(ui, |ui| {
                 if let Some(t) = self.tabs.get_mut(self.active) {
                     let rerun;
                     (save, fetch, rerun) = result_grid(ui, t, &mut self.page_size);
@@ -2036,7 +2041,7 @@ impl eframe::App for App {
                     if !o.members.is_empty() {
                         ui.separator();
                         let mut on = t.outline_shown.unwrap_or(t.is_object && o.members.len() > 1);
-                        if ui.toggle_value(&mut on, tr("Outline")).on_hover_text(tr("Procedures and functions, to jump to (Ctrl+Shift+O)")).changed() {
+                        if ui.toggle_value(&mut on, tr("Outline")).on_hover_text(tr("Procedures, functions and cursors, to jump to (Ctrl+Shift+O)")).changed() {
                             t.outline_shown = Some(on);
                         }
                     }

@@ -56,11 +56,12 @@ pub fn show(ui: &mut egui::Ui, o: &Outline, current: Option<usize>, filter: &mut
             }
             ui.horizontal(|ui| {
                 ui.add_space(8. + 14. * m.depth as f32);
-                let icon = if m.kind == "FUNCTION" { "ƒ" } else { "▶" };
+                // (≡: a cursor's rows)
+                let icon = match m.kind { "FUNCTION" => "ƒ", "CURSOR" => "≡", _ => "▶" };
                 let label = RichText::new(format!("{icon} {}", m.name)).monospace();
                 let label = if m.body || m.section.and_then(|i| o.sections.get(i)).is_none_or(|s| !s.kind.ends_with("BODY")) { label } else { label.italics() };
                 let r = ui.selectable_label(current == Some(k), label)
-                    .on_hover_text(trf!("{} {}, line {}", tr(if m.kind == "FUNCTION" { "function" } else { "procedure" }), m.name, m.line)
+                    .on_hover_text(trf!("{} {}, line {}", tr(match m.kind { "FUNCTION" => "function", "CURSOR" => "cursor", _ => "procedure" }), m.name, m.line)
                         + if m.body { "" } else { tr(" (declaration)") });
                 if r.clicked() { goto = Some(k); }
                 if let Some(c) = o.counterpart(k) {
@@ -69,7 +70,7 @@ pub fn show(ui: &mut egui::Ui, o: &Outline, current: Option<usize>, filter: &mut
                 }
             });
         }
-        if o.members.is_empty() { ui.weak(tr("No procedures or functions")); }
+        if o.members.is_empty() { ui.weak(tr("No procedures, functions or cursors")); }
     });
     goto
 }
