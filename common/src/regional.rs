@@ -400,8 +400,31 @@ pub fn valid_nls_name(n: &str) -> bool {
     !n.trim().is_empty() && n.chars().all(|c| c.is_ascii_alphabetic() || c == ' ' || c == '.' || c == '-')
 }
 
+/// `2026-11-30`, `2026-11-30 14:05` or `2026-11-30 14:05:09[.fff]` (the grid's form of a date): year, month, day,
+/// hour, minute, second.
+pub fn date_parts(d: &str) -> Option<(i32, u32, u32, u32, u32, u32)> {
+    let (date, time) = d.split_once([' ', 'T']).unwrap_or((d, "0:0:0"));
+    let mut ymd = date.split('-').map(|x| x.parse::<u32>().ok());
+    let (y, mo, da) = (ymd.next()??, ymd.next()??, ymd.next()??);
+    if ymd.next().is_some() { return None; }
+    let time = time.split(['.', ' ']).next().unwrap_or("");
+    let mut hms = time.split(':').map(|x| x.parse::<u32>().ok());
+    let (h, mi, s) = (hms.next()??, hms.next().flatten().unwrap_or(0), hms.next().flatten().unwrap_or(0));
+    Some((y as i32, mo, da, h, mi, s))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn date_parts_of_values() {
+        use super::date_parts;
+        assert_eq!(date_parts("2026-11-30"), Some((2026, 11, 30, 0, 0, 0)));
+        assert_eq!(date_parts("2026-11-30 14:05"), Some((2026, 11, 30, 14, 5, 0)));
+        assert_eq!(date_parts("2026-11-30 14:05:09.5"), Some((2026, 11, 30, 14, 5, 9)));
+        assert_eq!(date_parts("30.11.2026"), None);
+        assert_eq!(date_parts("TRUNC(SYSDATE)"), None);
+    }
+
     #[test]
     fn nls_names() {
         use super::*;

@@ -120,6 +120,41 @@ pub fn creates_view(sql: &str) -> bool { view_head(sql.trim()).is_some() }
 /// The line breaks keep a line comment at the end of the query from swallowing the rest.
 pub fn with_filter(sql: &str, filter: &str) -> String { shaped(sql, filter, "") }
 
+/// The statement with each bind variable that has an expression replaced by it, in brackets, and the binds left to
+/// bind. An expression is a value of kind Expression, or of kind Date that is no date in the database's form
+/// (`SYSDATE`, `TRUNC(SYSDATE) - 1`). Strings and comments are left as they are.
+pub fn with_expressions(sql: &str, binds: &crate::Binds) -> (String, crate::Binds) {
+    use crate::BindKind::{Date, Expression};
+    let exprs: Vec<(&str, &str)> = binds.iter()
+        .filter_map(|(n, v, k)| {
+            let v = v.as_deref()?;
+            (*k == Expression || *k == Date && crate::regional::date_parts(v.trim()).is_none()).then_some((n.as_str(), v))
+        })
+        .collect();
+    let rest: crate::Binds = binds.iter().filter(|(n, _, _)| !exprs.iter().any(|(e, _)| e == n)).cloned().collect();
+    if exprs.is_empty() { return (sql.to_string(), rest); }
+    let toks = lex(sql);
+    let (mut out, mut last) = (String::with_capacity(sql.len()), 0);
+    for (i, t) in toks.iter().enumerate() {
+        if t.k != K::Punct || &sql[t.s..t.e] != ":" { continue; }
+        let Some(n) = toks.get(i + 1).filter(|n| n.s == t.e && matches!(n.k, K::Ident | K::Num | K::Quoted)) else { continue };
+        let before = i.checked_sub(1).map(|j| &toks[j]).filter(|b| b.e == t.s);
+        if before.is_some_and(|b| matches!(b.k, K::Ident | K::Num | K::Quoted) || &sql[b.s..b.e] == ":") { continue; }
+        let name = &sql[n.s..n.e];
+        // (binds are named without quotes; an unquoted name matches in any case)
+        let same = |e: &str| if n.k == K::Quoted { name.trim_matches('"') == e } else { name.eq_ignore_ascii_case(e) };
+        if let Some((_, expr)) = exprs.iter().find(|(e, _)| same(e)) {
+            out.push_str(&sql[last..t.s]);
+            out.push('(');
+            out.push_str(expr.trim());
+            out.push(')');
+            last = n.e;
+        }
+    }
+    out.push_str(&sql[last..]);
+    (out, rest)
+}
+
 /// The bind variables of a statement (`:name`, `:1`, `:"Name"`), each once, in the order they first appear; names
 /// that differ only in case are one variable, as in Oracle. Strings, comments and `:=` are not binds; nor is anything
 /// in CREATE statements, where `:NEW` and `:OLD` are a trigger's rows and binds cannot be given anyway.
@@ -374,7 +409,21 @@ pub fn single_table(sql: &str) -> Option<SingleTable> {
 
 #[cfg(test)]
 mod tests {
-    use super::{bind_names, bracket_pair, split_script, statement_at, view_name};
+    use super::{bind_names, bracket_pair, split_script, statement_at, view_name, with_expressions};
+    use crate::BindKind::{Date, Expression, Text};
+
+    #[test]
+    fn expressions() {
+        let binds = vec![("D".to_string(), Some("SYSDATE - 7".to_string()), Expression), ("ID".to_string(), Some("5".to_string()), Text),
+            ("E".to_string(), None, Expression), ("T".to_string(), Some("TRUNC(SYSDATE)".to_string()), Date),
+            ("D2".to_string(), Some("2026-11-30 00:00:00".to_string()), Date)];
+        let (sql, rest) = with_expressions("select * from t where d >= :d and id = :id and x = ':d' and y = :D -- :d\n \
+            and e = :e and t = :t and d2 = :d2", &binds);
+        assert_eq!(sql, "select * from t where d >= (SYSDATE - 7) and id = :id and x = ':d' and y = (SYSDATE - 7) -- :d\n \
+            and e = :e and t = (TRUNC(SYSDATE)) and d2 = :d2");
+        // an expression left empty (NULL) is bound as NULL, and a date as a date
+        assert_eq!(rest.iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), vec!["ID", "E", "D2"]);
+    }
 
     #[test]
     fn scripts() {

@@ -119,7 +119,8 @@ enum SavedTab {
     /// A SQL editor or an object's source: the text as typed, and what it opened with, so unsaved edits stay marked.
     Sql { title: String, sql: String, saved_sql: String, is_object: bool, file_name: Option<String>, file_path: Option<String>, crlf: bool },
     /// A table's or view's Columns / Data / SQL tab: its section and the Data filter.
-    Object { name: String, view: bool, section: table_view::Section, filter: String, #[serde(default)] order: Option<(usize, bool)> },
+    Object { name: String, view: bool, #[serde(default)] sequence: bool, section: table_view::Section, filter: String,
+        #[serde(default)] order: Option<(usize, bool)> },
     /// The structure editor of an existing table, opened again with the table's current structure.
     TableEditor { name: String },
     Search,
@@ -667,7 +668,9 @@ impl App {
         cc.egui_ctx.set_theme(theme);
         let sessions = cc.storage.and_then(|st| eframe::get_value::<HashMap<String, Session>>(st, "sessions")).unwrap_or_default();
         // bind variables' values, kept across runs of the app
-        let bind_values = cc.storage.and_then(|st| eframe::get_value(st, "bind_values")).unwrap_or_default();
+        // (values saved by an earlier version, without types, are taken as text)
+        let bind_values = cc.storage.and_then(|st| eframe::get_value(st, "bind_values")
+            .or_else(|| eframe::get_value(st, "bind_values").map(crate::bind_dialog::upgrade))).unwrap_or_default();
         // "From the system" formats follow the system's current locale
         let locale = crate::settings::system_locale();
         let regional = cc.storage.and_then(|st| eframe::get_value::<Regional>(st, "regional")).unwrap_or_default()
@@ -711,7 +714,7 @@ impl App {
                 let sql = v.sql_text().unwrap_or_default();
                 Some(SavedTab::Sql { title: t.title.clone(), sql, saved_sql: String::new(), is_object: false, file_name: None, file_path: None, crlf: false })
             } else if let Some(v) = &t.table_view {
-                Some(SavedTab::Object { name: v.name.clone(), view: v.view, section: v.section, filter: t.filter.clone(), order: t.order })
+                Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, section: v.section, filter: t.filter.clone(), order: t.order })
             } else if let Some(ed) = &t.table {
                 // a table being loaded is known by its title only
                 let name = ed.orig.as_ref().map(|o| dict_name(&o.name))
@@ -778,8 +781,8 @@ impl App {
                     let t = self.tabs.last_mut().unwrap();
                     (t.saved_sql, t.file_name, t.file_path, t.crlf) = (saved_sql, file_name, file_path, crlf);
                 }
-                SavedTab::Object { name, view, section, filter, order } => {
-                    self.open_table_view(name, view);
+                SavedTab::Object { name, view, sequence, section, filter, order } => {
+                    if sequence { self.open_sequence(name) } else { self.open_table_view(name, view) }
                     let t = &mut self.tabs[self.active];
                     if let Some(v) = &mut t.table_view { v.section = section; }
                     (t.filter, t.order) = (filter, order);
@@ -894,7 +897,7 @@ impl App {
         let order = t.order.map_or(String::new(), |(c, desc)| format!("{} {}", c + 1, if desc { "DESC" } else { "ASC" }));
         let (id, sql, filter) = (t.id, t.run_text.clone().unwrap_or_else(|| t.sql.clone()), t.filter.clone());
         // bind variables get the values entered for them (asked before the run), NULL when there are none
-        let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values);
+        let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values, &self.regional);
         self.backend.run_binds(sql, binds, self.page_size, Some(id), self.autocommit, (filter, order), self.cb(ctx, move |r| Msg::Run(id, r)));
     }
 
@@ -955,7 +958,7 @@ impl App {
         t.status = trf!("Running statement {} of {}…", s.next + 1, n);
         t.run_started = Some(ctx.input(|i| i.time));
         let id = t.id;
-        let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values);
+        let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values, &self.regional);
         self.backend.run_binds(sql, binds, page, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::ScriptStep(id, r)));
     }
 
@@ -973,6 +976,16 @@ impl App {
         let t = self.tabs.last_mut().unwrap();
         t.hidden_cols = if view { 0 } else { 1 };
         t.table_view = Some(TableView::new(name, view));
+    }
+
+    /// Opens a sequence's Details / SQL tab, or shows it if it is open already.
+    fn open_sequence(&mut self, name: String) {
+        if let Some(i) = self.tabs.iter().position(|t| t.table_view.as_ref().is_some_and(|v| v.seq && v.name == name)) {
+            self.active = i;
+            return;
+        }
+        self.add_tab(name.clone(), String::new(), false);
+        self.tabs.last_mut().unwrap().table_view = Some(TableView::sequence(name));
     }
 
     /// Opens a Scheduler job's tab (its dictionary name), or shows it if it is open already; None: a new job.
@@ -1019,16 +1032,16 @@ impl App {
         let id = self.tabs[i].id;
         let Some(v) = self.tabs[i].table_view.as_mut().filter(|v| !v.is_new()) else { return };
         v.loading();
-        let (section, name, view) = (v.section, v.name.clone(), v.view);
+        let (section, name, kind) = (v.section, v.name.clone(), v.kind());
         match section {
             table_view::Section::Columns => self.backend.table(name, self.cb(ctx, move |r| Msg::TableViewColumns(id, r))),
             table_view::Section::Sql => {
-                let req = ObjReq { kind: if view { "VIEW" } else { "TABLE" }.into(), name };
+                let req = ObjReq { kind: kind.into(), name };
                 self.backend.source(req, self.cb(ctx, move |r| Msg::TableViewDdl(id, r)));
             }
             table_view::Section::Triggers => self.backend.triggers(name, self.cb(ctx, move |r| Msg::TableViewTriggers(id, r))),
             table_view::Section::Details => {
-                let req = ObjReq { kind: if view { "VIEW" } else { "TABLE" }.into(), name };
+                let req = ObjReq { kind: kind.into(), name };
                 self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
             }
             table_view::Section::Data => self.run_tab(ctx, i),
@@ -1547,6 +1560,7 @@ impl eframe::App for App {
         let mut query = None::<String>; // a table or view to SELECT * FROM in a new tab
         let mut open_table = None::<(String, bool)>;
         let mut new_view = false;
+        let mut open_seq = None::<String>;
         let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
@@ -1714,6 +1728,8 @@ impl eframe::App for App {
                 let queryable = tables || views;
                 // jobs open in their Details / Run log / SQL tab
                 let jobs = KINDS[self.kind] == "JOB";
+                // sequences open in their Details / SQL tab
+                let sequences = KINDS[self.kind] == "SEQUENCE";
                 ui.horizontal(|ui| {
                     if ui.button(tr("Search in source…")).on_hover_text(tr("Find text in views, packages, procedures, functions…")).clicked() {
                         open_search = true;
@@ -1725,14 +1741,17 @@ impl eframe::App for App {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for n in self.objects.iter().filter(|n| n.contains(&f)) {
                         let hint = tr(if queryable { "Double-click to open: columns, data, SQL" }
-                            else if jobs { "Double-click to open: details, run log, SQL" } else { "Double-click to open" });
+                            else if jobs { "Double-click to open: details, run log, SQL" }
+                            else if sequences { "Double-click to open: details, SQL" } else { "Double-click to open" });
                         let r = ui.selectable_label(false, n).on_hover_text(hint);
                         if r.double_clicked() {
-                            if queryable { open_table = Some((n.clone(), views)) }
+                            if sequences { open_seq = Some(n.clone()) }
+                            else if queryable { open_table = Some((n.clone(), views)) }
                             else if jobs { open_job = Some(Some(n.clone())) } else { open = Some(n.clone()) }
                         }
                         r.context_menu(|ui| {
                             if queryable && ui.button(tr("Open")).clicked() { open_table = Some((n.clone(), views)); ui.close(); }
+                            if sequences && ui.button(tr("Open")).clicked() { open_seq = Some(n.clone()); ui.close(); }
                             if jobs {
                                 if ui.button(tr("Open")).clicked() { open_job = Some(Some(n.clone())); ui.close(); }
                                 if ui.button(tr("New job…")).clicked() { open_job = Some(None); ui.close(); }
@@ -2120,6 +2139,7 @@ impl eframe::App for App {
             self.backend.declaration(name, self.cb(ctx, Msg::Declared));
         }
         if let Some((name, view)) = open_table { self.open_table_view(name, view); }
+        if let Some(name) = open_seq { self.open_sequence(name); }
         if new_view {
             self.add_tab("View: (new)".into(), String::new(), false);
             self.tabs.last_mut().unwrap().table_view = Some(TableView::new_view());
@@ -2228,7 +2248,7 @@ impl eframe::App for App {
             self.start_run(ctx, self.active, run_script, false);
         }
         if let Some(a) = self.bind_ask.as_mut() {
-            match crate::bind_dialog::show(ctx, a) {
+            match crate::bind_dialog::show(ctx, a, &self.regional) {
                 Some(true) => {
                     a.remember(&mut self.bind_values);
                     self.bind_values_changed = true;
@@ -3602,7 +3622,7 @@ mod tests {
         let s = Session { active: 1, tabs: vec![
             SavedTab::Sql { title: "SQL 1".into(), sql: "select 1 from dual".into(), saved_sql: String::new(), is_object: false,
                 file_name: Some("a.sql".into()), file_path: None, crlf: false },
-            SavedTab::Object { name: "EMP".into(), view: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
+            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
             SavedTab::TableEditor { name: "DEPT".into() },
             SavedTab::Search,
         ]};

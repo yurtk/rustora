@@ -1656,11 +1656,23 @@ msgid "Enter bind values"
 msgstr ""
 
 #: ui/src/bind_dialog.rs
-msgid "Values are passed as text; Oracle converts them to the type they are compared with."
+msgid "Text is converted by Oracle where it is compared with a number or a date; choose Number or Date for values used in calculations or functions (TRUNC(:d), :d + 1)."
+msgstr ""
+
+#: ui/src/bind_dialog.rs
+msgid "An Expression is SQL put into the statement in place of the variable (SYSDATE - 7)."
+msgstr ""
+
+#: ui/src/bind_dialog.rs
+msgid "Type"
 msgstr ""
 
 #: ui/src/bind_dialog.rs
 msgid "Value"
+msgstr ""
+
+#: ui/src/bind_dialog.rs
+msgid "SQL put into the statement in place of the variable, e.g. SYSDATE - 7 or TRUNC(SYSDATE, 'MM')"
 msgstr ""
 
 #: ui/src/bind_dialog.rs
@@ -1798,6 +1810,14 @@ msgid "Run the statement at the cursor (also Ctrl+Enter)"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
+msgid "Number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Expression"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr ""
 
@@ -1898,6 +1918,34 @@ msgid "Indexes"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
+msgid "Minimum value"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Maximum value"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Increment by"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cycle"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Order"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last number"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
 msgstr ""
 
@@ -1963,10 +2011,6 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Column"
-msgstr ""
-
-#. shown from a list of options or a message made elsewhere
-msgid "Type"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere
@@ -2094,6 +2138,10 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Double-click to open: details, run log, SQL"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Double-click to open: details, SQL"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

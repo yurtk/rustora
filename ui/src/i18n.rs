@@ -306,13 +306,16 @@ mod tests {
         "Its data is lost: this cannot be undone.", "It goes to the recycle bin, from where FLASHBACK TABLE can restore it.",
         "DROP VIEW commits the open transaction.", "DROP TABLE commits the open transaction.", "Drop the view (DROP VIEW)",
         "Drop the table (DROP TABLE)", "Compile the object's source",
-        "Run the statement at the cursor (also Ctrl+Enter)", "Also drop the foreign keys that refer to this view's primary or unique key",
+        "Run the statement at the cursor (also Ctrl+Enter)",
+        // the types of a bind variable
+        "Text", "Number", "Date", "Expression", "Also drop the foreign keys that refer to this view's primary or unique key",
         "Also drop the foreign keys of other tables that refer to this one",
-        // a table's or view's Details, named in db::object_details
+        // a table's, view's or sequence's Details, named in db::object_details
         "Name", "Created", "Last DDL", "Comment", "Text length", "Read only", "Check option", "Triggers", "Rows", "Blocks",
         "Empty blocks", "Average row length", "Sample size", "Last analyzed", "Statistics stale", "Size", "Tablespace",
         "Logging", "Partitioned", "Partitioning", "Partitions", "Temporary", "Index-organized", "Compression",
         "Parallel degree", "Row movement", "Cache", "Nested", "Indexes",
+        "Minimum value", "Maximum value", "Increment by", "Cycle", "Order", "Cache size", "Last number",
         "Start the job now, in the background, whatever its schedule", "Stop scheduling the job", "Schedule the job",
         "Stop the running job", "Commit or roll back first: scheduler calls commit the open transaction",
         "Every 15 minutes", "Every hour", "Every day at 02:00", "Working days at 08:00", "Every Sunday at 23:00",
@@ -325,7 +328,7 @@ mod tests {
         "Run the PL/SQL shown below (F5)", "Empty fields are left as they are. Changing the tablespace, initial extent or \
         min extents moves the table (ALTER TABLE ... MOVE ... UPDATE INDEXES).",
         "Auto-commit", "Manual commit", "Committed", "Rolled back", "Compile (F5)", "Run (F5)", "Format selection", "Format",
-        "Double-click to open: columns, data, SQL", "Double-click to open: details, run log, SQL", "Double-click to open",
+        "Double-click to open: columns, data, SQL", "Double-click to open: details, run log, SQL", "Double-click to open: details, SQL", "Double-click to open",
         "a job not created yet", "unapplied job changes", "PL/SQL to create the job", "PL/SQL to apply the changes",
         "SQL to apply", "SQL to create the table", "Unique", "Check", "Foreign key", "function", "procedure",
         "The job needs a name", "The job needs a type and an action, or a program", "The table needs a name",

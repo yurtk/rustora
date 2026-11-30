@@ -53,10 +53,10 @@ impl Backend {
         let me = self.clone();
         spawn(move || { let c = me.get()?; db::table_def(&c, &name) }, cb);
     }
-    /// Facts about a table or view (`r.kind` TABLE or VIEW), as (label, value) pairs.
+    /// Facts about a table, view or sequence (`r.kind`), as (label, value) pairs.
     pub fn details(&self, r: ObjReq, cb: impl FnOnce(Result<Vec<(String, String)>, String>) + Send + 'static) {
         let me = self.clone();
-        spawn(move || { let c = me.get()?; db::object_details(&c, &r.name, r.kind == "VIEW") }, cb);
+        spawn(move || { let c = me.get()?; db::object_details(&c, &r.name, &r.kind) }, cb);
     }
     pub fn triggers(&self, table: String, cb: impl FnOnce(Result<Vec<TriggerInfo>, String>) + Send + 'static) {
         let me = self.clone();

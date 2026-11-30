@@ -17,9 +17,13 @@ pub fn connect(r: &ConnectReq) -> Result<Connection> {
     Ok(c.connect()?)
 }
 
+/// Names of the current user's objects of a type, in the order of their characters' codes (digits before letters:
+/// `SQ_185_TTN` before `SQ_PROV`), whatever linguistic sort the session's language sets.
 pub fn objects(c: &Connection, r: &ObjReq) -> Result<Vec<String>> {
-    let rs = c.query_as::<String>("SELECT object_name FROM user_objects WHERE object_type = :1 ORDER BY 1", &[&r.kind])?;
-    Ok(rs.collect::<Result<Vec<_>, _>>()?)
+    let rs = c.query_as::<String>("SELECT object_name FROM user_objects WHERE object_type = :1", &[&r.kind])?;
+    let mut names = rs.collect::<Result<Vec<_>, _>>()?;
+    names.sort_unstable();
+    Ok(names)
 }
 
 pub fn source(c: &Connection, r: &ObjReq) -> Result<SourceResp> {
@@ -348,14 +352,15 @@ pub fn table_def(c: &Connection, name: &str) -> Result<TableDef> {
     })
 }
 
-/// Facts about a table or view of the current user, `name` as in the dictionary, as (label, value) pairs: from
-/// USER_OBJECTS, USER_TABLES and its statistics, segments and partitioning, or USER_VIEWS. Labels are in English, to
+/// Facts about a table, view or sequence (`kind`) of the current user, `name` as in the dictionary, as (label, value)
+/// pairs: from USER_OBJECTS, USER_TABLES and its statistics, segments and partitioning, USER_VIEWS or USER_SEQUENCES. Labels are in English, to
 /// be translated where they are shown; a value is empty when the dictionary has none (a table never analyzed).
-pub fn object_details(c: &Connection, name: &str, view: bool) -> Result<Vec<(String, String)>> {
+pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(String, String)>> {
+    let view = kind == "VIEW";
     let mut v: Vec<(String, String)> = vec![];
     let mut put = |label: &str, value: Option<String>| v.push((label.into(), value.unwrap_or_default().trim().to_string()));
     const TIME: &str = "'YYYY-MM-DD HH24:MI:SS'";
-    let kind = if view { "VIEW" } else { "TABLE" };
+    let kind = match kind { "VIEW" | "SEQUENCE" => kind, _ => "TABLE" };
     let Some(o) = c.query(&format!(
         "SELECT TO_CHAR(created, {TIME}), TO_CHAR(last_ddl_time, {TIME}), status
            FROM user_objects WHERE object_name = :n AND object_type = :k"), &[&name, &kind])?.next().transpose()? else {
@@ -365,6 +370,18 @@ pub fn object_details(c: &Connection, name: &str, view: bool) -> Result<Vec<(Str
     put("Created", o.get(0)?);
     put("Last DDL", o.get(1)?);
     put("Status", o.get(2)?);
+    if kind == "SEQUENCE" {
+        let Some(s) = c.query(
+            "SELECT TO_CHAR(min_value), TO_CHAR(max_value), TO_CHAR(increment_by), cycle_flag, order_flag, TO_CHAR(cache_size),
+                    TO_CHAR(last_number)
+               FROM user_sequences WHERE sequence_name = :s", &[&name])?.next().transpose()? else { return Ok(v) };
+        for (i, label) in ["Minimum value", "Maximum value", "Increment by", "Cycle", "Order", "Cache size", "Last number"].iter().enumerate() {
+            let value: Option<String> = s.get(i)?;
+            // (Y / N flags as the other details' YES / NO)
+            put(label, value.map(|x| match x.as_str() { "Y" => "YES".into(), "N" => "NO".into(), _ => x }));
+        }
+        return Ok(v);
+    }
     put("Comment", c.query_as::<Option<String>>("SELECT comments FROM user_tab_comments WHERE table_name = :t", &[&name])?
         .next().transpose()?.flatten());
     let one = |sql: &str| -> Result<Option<String>> { Ok(c.query_as::<Option<String>>(sql, &[&name])?.next().transpose()?.flatten()) };
@@ -771,13 +788,52 @@ pub fn run_out(c: &Connection, sql: &str, page: usize, autocommit: bool, filter:
     Ok((RunOut { resp, open_tx: open_tx(c)? }, cur))
 }
 
+/// Bind variables' values as typed values for the driver: text as it is, a number as NUMBER, a date as DATE.
+fn bind_values(binds: &Binds) -> Result<Vec<(&str, Box<dyn oracle::sql_type::ToSql + '_>)>> {
+    use oracle::sql_type::{OracleType, Timestamp, ToSql};
+    binds.iter().map(|(name, v, kind)| {
+        let value: Box<dyn ToSql> = match kind {
+            BindKind::Text | BindKind::Expression => Box::new(v.clone()),
+            BindKind::Number => {
+                // (checked here, for a message that names the variable)
+                if let Some(n) = v.as_deref().filter(|n| n.trim().parse::<f64>().is_err()) {
+                    anyhow::bail!("the value of :{name} is not a number: {n}");
+                }
+                Box::new(Typed(v.as_ref().map(|n| n.trim().to_string()), OracleType::Number(0, -127)))
+            }
+            BindKind::Date => {
+                let ts = match v.as_deref().map(str::trim) {
+                    None => None,
+                    Some(d) => {
+                        let p = common::regional::date_parts(d).ok_or_else(|| anyhow::anyhow!("the value of :{name} is not a date: {d}"))?;
+                        Some(Timestamp::new(p.0, p.1, p.2, p.3, p.4, p.5, 0)?)
+                    }
+                };
+                Box::new(Typed(ts, OracleType::Date))
+            }
+        };
+        Ok((name.as_str(), value))
+    }).collect()
+}
+
+/// A value bound as the given Oracle type (the driver's own pair takes only references).
+struct Typed<T>(T, oracle::sql_type::OracleType);
+
+impl<T: oracle::sql_type::ToSql> oracle::sql_type::ToSql for Typed<T> {
+    fn oratype(&self, _: &Connection) -> oracle::Result<oracle::sql_type::OracleType> { Ok(self.1.clone()) }
+    fn to_sql(&self, val: &mut oracle::SqlValue) -> oracle::Result<()> { self.0.to_sql(val) }
+}
+
 /// Runs a statement. A query returns its first `page` rows, and its cursor when it has more. Other statements are
 /// committed in auto-commit mode. A query's rows can be filtered and sorted (`filter`, `order`). `binds` gives the
 /// values of its bind variables, by name.
 pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str, binds: &Binds)
     -> Result<(RunResp, Option<Cursor>)> {
-    let named: Vec<(&str, &dyn oracle::sql_type::ToSql)> =
-        binds.iter().map(|(n, v)| (n.as_str(), v as &dyn oracle::sql_type::ToSql)).collect();
+    // parameters given as expressions go into the text; the others are bound
+    let (sql, binds) = common::sql::with_expressions(sql, binds);
+    let (sql, binds) = (sql.as_str(), &binds);
+    let typed = bind_values(binds)?;
+    let named: Vec<(&str, &dyn oracle::sql_type::ToSql)> = typed.iter().map(|(n, v)| (*n, v.as_ref())).collect();
     // (comments before or after the statement would hide its first word, and its closing `;` or `/`)
     let t = common::sql::without_edge_comments(sql).trim_end_matches('/').trim();
     if t.is_empty() { anyhow::bail!("nothing to run: the text is only comments"); }
@@ -822,6 +878,14 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn object_order() {
+        // (the order objects() gives: by character code)
+        let mut v = vec!["SQ_PROV", "SQ_185_TTN", "SQ_A", "SQ1"];
+        v.sort_unstable();
+        assert_eq!(v, vec!["SQ1", "SQ_185_TTN", "SQ_A", "SQ_PROV"]);
+    }
+
     #[test]
     fn sizes() {
         assert_eq!(super::size_shown(512), "512 bytes");

@@ -83,7 +83,7 @@ async fn table(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -
 }
 async fn details(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Vec<(String, String)>> {
     let c = conn(&s, &h)?;
-    blocking(move || db::object_details(&c, &r.name, r.kind == "VIEW")).await
+    blocking(move || db::object_details(&c, &r.name, &r.kind)).await
 }
 async fn triggers(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Vec<common::table::TriggerInfo>> {
     let c = conn(&s, &h)?;

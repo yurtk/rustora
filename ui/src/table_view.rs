@@ -1,4 +1,5 @@
-//! A table's or view's tab, opened by double-clicking it in the object browser: its Columns, Data, Triggers, Details
+//! A table's, view's or sequence's tab, opened by double-clicking it in the object browser (a sequence has only the
+//! Details and SQL sections): its Columns, Data, Triggers, Details
 //! (row count, size, statistics, ...) and SQL (DDL) sections, each loaded when first shown. The Data section is the result grid of the tab itself, drawn by the app.
 //! A view's SQL can be edited and applied (CREATE OR REPLACE VIEW); a table's is read-only. Triggers can be enabled,
 //! disabled and opened in an editor of their own.
@@ -16,6 +17,8 @@ pub struct TableView {
     pub name: String,
     /// A view: no structure editor, and the SQL section shows CREATE VIEW.
     pub view: bool,
+    /// A sequence: only its Details and SQL (read-only).
+    pub seq: bool,
     /// A view not created yet: only its SQL section, which Create (Apply) runs.
     new: bool,
     pub section: Section,
@@ -47,9 +50,20 @@ pub enum Action {
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, seq: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
             data_started: false, loading: false }
     }
+
+    /// A sequence's tab: its Details first.
+    pub fn sequence(name: String) -> Self {
+        let mut v = Self::new(name, false);
+        v.seq = true;
+        v.section = Section::Details;
+        v
+    }
+
+    /// The dictionary's type of the object.
+    pub fn kind(&self) -> &'static str { if self.seq { "SEQUENCE" } else if self.view { "VIEW" } else { "TABLE" } }
 
     /// A view to create: its SQL section with a CREATE VIEW to complete.
     pub fn new_view() -> Self {
@@ -163,15 +177,17 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
             }
             return;
         }
-        ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
-        ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
-        let triggers = match &v.triggers { Some(Ok(t)) => trf!("Triggers ({})", t.len()), _ => tr("Triggers").to_string() };
-        ui.selectable_value(&mut v.section, Section::Triggers, triggers);
+        if !v.seq {
+            ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
+            ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
+            let triggers = match &v.triggers { Some(Ok(t)) => trf!("Triggers ({})", t.len()), _ => tr("Triggers").to_string() };
+            ui.selectable_value(&mut v.section, Section::Triggers, triggers);
+        }
         ui.selectable_value(&mut v.section, Section::Details, tr("Details"));
         ui.selectable_value(&mut v.section, Section::Sql, "SQL");
         ui.separator();
         if ui.button(tr("Refresh")).on_hover_text(tr("Load this section again (F5)")).clicked() { action = Action::Load; }
-        if !v.view && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
+        if !v.view && !v.seq && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
         if v.view && v.section == Section::Sql {
             let edited = v.edited();
             if ui.add_enabled(edited && !v.applying, egui::Button::new(tr("Apply")))
@@ -380,6 +396,18 @@ mod tests {
         v.triggers_loaded(Ok(vec![t("EMP_BI", "ENABLED")])); // dropped meanwhile
         assert_eq!(v.trigger.as_deref(), Some("EMP_BI"));
         assert!(t("x", "DISABLED").switch_sql(true).ends_with("x\" ENABLE"));
+    }
+
+    #[test]
+    fn sequence_tab() {
+        let mut v = TableView::sequence("SQ_PROV".into());
+        assert_eq!((v.section, v.kind()), (Section::Details, "SEQUENCE"));
+        assert!(v.needs_load());
+        v.loading();
+        v.details_loaded(Ok(vec![("Last number".into(), "185".into())]));
+        assert!(!v.needs_load() && !v.edited());
+        v.section = Section::Sql;
+        assert!(v.needs_load());
     }
 
     #[test]

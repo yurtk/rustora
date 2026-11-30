@@ -46,8 +46,22 @@ pub struct RunReq {
     #[serde(default)]
     pub binds: Binds,
 }
-/// Bind variables' values by name; None is NULL.
-pub type Binds = Vec<(String, Option<String>)>;
+/// Bind variables' values by name, and the type each is bound as; None is NULL. A number is in the database's form
+/// (`1234.5`), a date in the grid's (`2026-11-30` or `2026-11-30 14:05:00`).
+pub type Binds = Vec<(String, Option<String>, BindKind)>;
+
+/// The type a bind variable's value is passed as.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum BindKind {
+    /// VARCHAR2: Oracle converts it where it is compared with a number or date.
+    #[default]
+    Text,
+    Number,
+    /// DATE (with its time of day).
+    Date,
+    /// SQL put into the statement in place of the variable, in brackets (`SYSDATE - 7`): not bound.
+    Expression,
+}
 fn default_page() -> usize { 500 }
 fn yes() -> bool { true }
 

@@ -39,7 +39,8 @@ local storage on the web).
 
 ## Object browser
 
-Pick an object type, then double-click an object. The list is read again when you pick a type, after a statement
+Pick an object type, then double-click an object. Names are listed by character code: digits before letters
+(`SQ_185_TTN` before `SQ_PROV`). The list is read again when you pick a type, after a statement
 or script from the SQL editor changes the database, and after RustOra's own changes (table editor, Drop…, New view…);
 the **⟳** button at the right of the type reads it again for changes made elsewhere (another tool or session).
 
@@ -60,6 +61,9 @@ the **⟳** button at the right of the type reads it again for changes made else
   from the statistics, so they are empty or out of date until DBMS_STATS has run), the size of its segments,
   tablespace, partitioning, compression, logging and the like; for a view whether it is read-only or has a check
   option.
+- **Sequences** open a tab with **Details** (created and last changed, status, minimum and maximum value,
+  increment, cycle, order, cache size and last number: the next value to be written to disk, which is past the
+  values the cache hands out) and **SQL** (its DDL, read-only).
 - **Scheduler jobs** (JOB) open a tab with **Details**, **Run log** and **SQL** sections; see
   [Scheduler jobs](#scheduler-jobs). Programs (PROGRAM) and schedules (SCHEDULE) open the DBMS_SCHEDULER calls that
   create them.
@@ -84,12 +88,18 @@ TYPE) ends at a `/` alone on a line, as in SQL*Plus. Comments between statements
 reports how many rows it returns. Stop interrupts the running statement and ends the script. A database object's
 source (opened from the object browser) is compiled whole, not split.
 
-**Bind variables.** A statement with bind variables (`:p_id`, `:1`) first asks for their values; a value left empty is
-an empty string (NULL for Oracle), and the NULL box binds NULL whatever the field holds. Values are passed as text, and
-Oracle converts them to the type they are compared with (dates in the session's date format). They are remembered by
-name, also after logging out, quitting or a crash (they are saved with RustOra's settings as soon as you click Run, as
-plain text): the next run offers them again, and sorting or filtering the result reuses them. `:NEW` and
-`:OLD` in a trigger being created are not bind variables and are not asked for.
+**Bind variables.** A statement with bind variables (`:p_id`, `:1`) first asks for their values, and the type each
+is passed as. **Text** (the default) is converted by Oracle where it is compared with a number or a date (a date in
+the session's date format). **Number** and **Date** are passed as a NUMBER and a DATE, typed in the regional formats
+of **Settings** (the field shows an example; the database's form, `2026-11-30 14:05:00` or `1234.5`, works too):
+choose them for values used in calculations or functions, such as `TRUNC(:d)` or `:d + 1`, where text gives
+ORA-01722 "invalid number". A Date's value that is not a date (`SYSDATE`, `TRUNC(SYSDATE) - 1`) is taken as an
+expression. **Expression** puts SQL into the statement in place of the variable, in brackets
+(`SYSDATE - 7`, `TRUNC(SYSDATE, 'MM')`, a subquery): it is not bound but becomes part of the statement, so it is
+checked and run with it. An empty value, or the NULL box, binds NULL. Values and types are remembered by name,
+also after logging out, quitting or a crash (they are saved with RustOra's settings as soon as you click Run, as plain
+text): the next run offers them again, and sorting or filtering the result reuses them. `:NEW` and `:OLD` in a
+trigger being created are not bind variables and are not asked for.
 
 **Completion.** After two letters of a table name (after FROM, JOIN, INTO, UPDATE, USING or a comma in the FROM list)
 the editor offers your tables and views. Column names are offered for the tables of the statement, after `alias.` or

@@ -1656,12 +1656,24 @@ msgid "Enter bind values"
 msgstr "Saisir les valeurs des variables"
 
 #: ui/src/bind_dialog.rs
-msgid "Values are passed as text; Oracle converts them to the type they are compared with."
-msgstr "Les valeurs sont transmises comme du texte ; Oracle les convertit dans le type auquel elles sont comparées."
+msgid "Text is converted by Oracle where it is compared with a number or a date; choose Number or Date for values used in calculations or functions (TRUNC(:d), :d + 1)."
+msgstr "Oracle convertit le texte là où il est comparé à un nombre ou à une date ; pour les valeurs utilisées dans des calculs ou des fonctions (TRUNC(:d), :d + 1), choisissez « Nombre » ou « Date »."
+
+#: ui/src/bind_dialog.rs
+msgid "An Expression is SQL put into the statement in place of the variable (SYSDATE - 7)."
+msgstr "Une « Expression » est du SQL mis dans l’instruction à la place de la variable (SYSDATE - 7)."
+
+#: ui/src/bind_dialog.rs
+msgid "Type"
+msgstr "Type"
 
 #: ui/src/bind_dialog.rs
 msgid "Value"
 msgstr "Valeur"
+
+#: ui/src/bind_dialog.rs
+msgid "SQL put into the statement in place of the variable, e.g. SYSDATE - 7 or TRUNC(SYSDATE, 'MM')"
+msgstr "SQL mis dans l’instruction à la place de la variable, p. ex. SYSDATE - 7 ou TRUNC(SYSDATE, 'MM')"
 
 #: ui/src/bind_dialog.rs
 msgid "Bind NULL instead of a value"
@@ -1798,6 +1810,14 @@ msgid "Run the statement at the cursor (also Ctrl+Enter)"
 msgstr "Exécuter l’instruction sous le curseur (aussi Ctrl+Entrée)"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Number"
+msgstr "Nombre"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Expression"
+msgstr "Expression"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr "Supprimer aussi les clés étrangères qui font référence à la clé primaire ou unique de cette vue"
 
@@ -1898,6 +1918,34 @@ msgid "Indexes"
 msgstr "Index"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Minimum value"
+msgstr "Valeur minimale"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Maximum value"
+msgstr "Valeur maximale"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Increment by"
+msgstr "Incrément"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cycle"
+msgstr "Cyclique"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Order"
+msgstr "Ordonnée"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size"
+msgstr "Taille du cache"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last number"
+msgstr "Dernier numéro"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
 msgstr "Lancer le job maintenant, en arrière-plan, quelle que soit sa planification"
 
@@ -1964,10 +2012,6 @@ msgstr "Arguments"
 #. shown from a list of options or a message made elsewhere
 msgid "Column"
 msgstr "Colonne"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Type"
-msgstr "Type"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Null?"
@@ -2095,6 +2139,10 @@ msgstr "Double-clic pour ouvrir : colonnes, données, SQL"
 #. shown from a list of options or a message made elsewhere
 msgid "Double-click to open: details, run log, SQL"
 msgstr "Double-clic pour ouvrir : détails, journal d'exécution, SQL"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Double-click to open: details, SQL"
+msgstr "Double-clic pour ouvrir : détails, SQL"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Double-click to open"

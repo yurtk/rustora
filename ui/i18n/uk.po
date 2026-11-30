@@ -120,7 +120,7 @@ msgstr "Пошук у коді"
 
 #: ui/src/app.rs
 msgid "Language and territory not set: \"{}\" / \"{}\" are not valid names"
-msgstr "Мову й територію не встановлено: «{}» / «{}» — недопустимі назви"
+msgstr "Мову й територію не встановлено: «{}» / «{}» - недопустимі назви"
 
 #: ui/src/app.rs
 msgid "BLOB texts that are not UTF-8 now open as {}"
@@ -180,7 +180,7 @@ msgstr "{}+ рядків (тут лише кількість: «Виконати
 
 #: ui/src/app.rs
 msgid "{}. line {}: {} — {} ({})"
-msgstr "{}. рядок {}: {} — {} ({})"
+msgstr "{}. рядок {}: {} - {} ({})"
 
 #: ui/src/app.rs
 msgid "Script stopped at statement {} of {}: {} ran"
@@ -767,7 +767,7 @@ msgstr "Вставити"
 
 #: ui/src/app.rs
 msgid "Go to where it is declared: in this text (a cursor, variable, parameter, local procedure…), otherwise the database object's definition in a new tab"
-msgstr "Перейти туди, де це оголошено: у цьому тексті (курсор, змінна, параметр, локальна процедура…), інакше — до визначення об'єкта бази даних у новій вкладці"
+msgstr "Перейти туди, де це оголошено: у цьому тексті (курсор, змінна, параметр, локальна процедура…), інакше - до визначення об'єкта бази даних у новій вкладці"
 
 #: ui/src/app.rs
 msgid "Open declaration of {}"
@@ -1387,7 +1387,7 @@ msgstr "Спостереження"
 
 #: ui/src/debugger.rs
 msgid "variable or parameter, Enter to add"
-msgstr "змінна або параметр, Enter — додати"
+msgstr "змінна або параметр, Enter - додати"
 
 #: ui/src/debugger.rs
 msgid "Call stack"
@@ -1427,7 +1427,7 @@ msgstr "Copyright (c) 2026 автори RustOra."
 
 #: ui/src/about.rs
 msgid "Oracle Instant Client is not part of RustOra and comes under Oracle's own licence. \"Oracle\" is a trademark of Oracle Corporation; RustOra is not affiliated with or endorsed by Oracle."
-msgstr "Oracle Instant Client не входить до RustOra і поширюється за власною ліцензією Oracle. «Oracle» — торговельна марка Oracle Corporation; RustOra не пов'язана з Oracle і не схвалена нею."
+msgstr "Oracle Instant Client не входить до RustOra і поширюється за власною ліцензією Oracle. «Oracle» - торговельна марка Oracle Corporation; RustOra не пов'язана з Oracle і не схвалена нею."
 
 #: ui/src/about.rs
 msgid "Third-party licences"
@@ -1569,7 +1569,7 @@ msgstr "Шукає в коді ваших пакетів, тіл пакетів,
 
 #: ui/src/source_search.rs
 msgid "{} line(s) in {} object(s){} — click a line to open it"
-msgstr "{} рядк(ів) у {} об'єкт(ах){} — клацніть рядок, щоб відкрити його"
+msgstr "{} рядк(ів) у {} об'єкт(ах){} - клацніть рядок, щоб відкрити його"
 
 #: ui/src/source_search.rs
 msgid " (first 1000 lines only)"
@@ -1656,12 +1656,24 @@ msgid "Enter bind values"
 msgstr "Введіть значення змінних"
 
 #: ui/src/bind_dialog.rs
-msgid "Values are passed as text; Oracle converts them to the type they are compared with."
-msgstr "Значення передаються як текст; Oracle перетворює їх на тип, з яким вони порівнюються."
+msgid "Text is converted by Oracle where it is compared with a number or a date; choose Number or Date for values used in calculations or functions (TRUNC(:d), :d + 1)."
+msgstr "Текст Oracle перетворює там, де його порівнюють із числом чи датою; для значень у обчисленнях або функціях (TRUNC(:d), :d + 1) оберіть «Число» або «Дата»."
+
+#: ui/src/bind_dialog.rs
+msgid "An Expression is SQL put into the statement in place of the variable (SYSDATE - 7)."
+msgstr "«Вираз» - це SQL, що підставляється в оператор замість змінної (SYSDATE - 7)."
+
+#: ui/src/bind_dialog.rs
+msgid "Type"
+msgstr "Тип"
 
 #: ui/src/bind_dialog.rs
 msgid "Value"
 msgstr "Значення"
+
+#: ui/src/bind_dialog.rs
+msgid "SQL put into the statement in place of the variable, e.g. SYSDATE - 7 or TRUNC(SYSDATE, 'MM')"
+msgstr "SQL, що підставляється в оператор замість змінної, напр. SYSDATE - 7 або TRUNC(SYSDATE, 'MM')"
 
 #: ui/src/bind_dialog.rs
 msgid "Bind NULL instead of a value"
@@ -1798,6 +1810,14 @@ msgid "Run the statement at the cursor (also Ctrl+Enter)"
 msgstr "Виконати оператор під курсором (також Ctrl+Enter)"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Number"
+msgstr "Число"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Expression"
+msgstr "Вираз"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Also drop the foreign keys that refer to this view's primary or unique key"
 msgstr "Також видалити зовнішні ключі, що посилаються на первинний або унікальний ключ цього подання"
 
@@ -1898,6 +1918,34 @@ msgid "Indexes"
 msgstr "Індекси"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Minimum value"
+msgstr "Мінімальне значення"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Maximum value"
+msgstr "Максимальне значення"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Increment by"
+msgstr "Крок"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cycle"
+msgstr "Циклічна"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Order"
+msgstr "Упорядкована"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Cache size"
+msgstr "Розмір кешу"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Last number"
+msgstr "Останнє число"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Start the job now, in the background, whatever its schedule"
 msgstr "Запустити завдання зараз, у фоні, незалежно від розкладу"
 
@@ -1964,10 +2012,6 @@ msgstr "Аргументи"
 #. shown from a list of options or a message made elsewhere
 msgid "Column"
 msgstr "Стовпець"
-
-#. shown from a list of options or a message made elsewhere
-msgid "Type"
-msgstr "Тип"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Null?"
@@ -2090,15 +2134,19 @@ msgstr "Форматувати виділене"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Double-click to open: columns, data, SQL"
-msgstr "Подвійне клацання — відкрити: стовпці, дані, SQL"
+msgstr "Подвійне клацання - відкрити: стовпці, дані, SQL"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Double-click to open: details, run log, SQL"
-msgstr "Подвійне клацання — відкрити: подробиці, журнал запусків, SQL"
+msgstr "Подвійне клацання - відкрити: подробиці, журнал запусків, SQL"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Double-click to open: details, SQL"
+msgstr "Подвійне клацання - відкрити: подробиці, SQL"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Double-click to open"
-msgstr "Подвійне клацання — відкрити"
+msgstr "Подвійне клацання - відкрити"
 
 #. shown from a list of options or a message made elsewhere
 msgid "a job not created yet"
@@ -2150,7 +2198,7 @@ msgstr "Таблиці потрібен принаймні один стовпе
 
 #. shown from a list of options or a message made elsewhere
 msgid "\"{}\" is not a date: write it as YYYY-MM-DD HH:MI:SS, optionally with a time zone"
-msgstr "«{}» — не дата: запишіть як YYYY-MM-DD HH:MI:SS, за бажанням із часовим поясом"
+msgstr "«{}» - не дата: запишіть як YYYY-MM-DD HH:MI:SS, за бажанням із часовим поясом"
 
 #. shown from a list of options or a message made elsewhere
 msgid "not connected"
@@ -2162,7 +2210,7 @@ msgstr "запит уже не відкритий; виконайте його �
 
 #. shown from a list of options or a message made elsewhere
 msgid "{} is not a database object you can open"
-msgstr "{} — не об'єкт бази даних, який можна відкрити"
+msgstr "{} - не об'єкт бази даних, який можна відкрити"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Empty fields use the database defaults."
