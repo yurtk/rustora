@@ -46,6 +46,22 @@ msgid "Compiled with errors: {}, warnings: {}"
 msgstr "Compilado con errores: {}, advertencias: {}"
 
 #: ui/src/app.rs
+msgid "{} is removed for good: it cannot be restored then."
+msgstr "{} se elimina definitivamente: después no se podrá restaurar."
+
+#: ui/src/app.rs
+msgid "Table {} comes back under its original name."
+msgstr "La tabla {} vuelve con su nombre original."
+
+#: ui/src/app.rs
+msgid "This commits your open transaction, as all DDL does."
+msgstr "Esto confirma su transacción abierta, como todo DDL."
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+msgid "Cancel"
+msgstr "Cancelar"
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr "cambios de tabla sin aplicar"
 
@@ -151,6 +167,10 @@ msgid "Running statement {} of {}…"
 msgstr "Ejecutando la sentencia {} de {}…"
 
 #: ui/src/app.rs
+msgid "dropped"
+msgstr "eliminado"
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr "Conectado"
 
@@ -197,6 +217,14 @@ msgstr "Secuencia {} modificada"
 #: ui/src/app.rs
 msgid "Materialized view {} changed"
 msgstr "Vista materializada {} modificada"
+
+#: ui/src/app.rs
+msgid "{} purged from the recycle bin"
+msgstr "{} purgado de la papelera"
+
+#: ui/src/app.rs
+msgid "Table {} restored"
+msgstr "Tabla {} restaurada"
 
 #: ui/src/app.rs
 msgid "Database link {} works"
@@ -334,10 +362,6 @@ msgstr "Revertir y cerrar"
 msgid "Close"
 msgstr "Cerrar"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
-msgid "Cancel"
-msgstr "Cancelar"
-
 #: ui/src/app.rs
 msgid "Connect"
 msgstr "Conectar"
@@ -369,10 +393,6 @@ msgstr "Guardar contraseña"
 #: ui/src/app.rs
 msgid "Keep the password in the system credential store (not in the settings file)"
 msgstr "Guardar la contraseña en el almacén de credenciales del sistema (no en el archivo de ajustes)"
-
-#: ui/src/app.rs
-msgid "Object browser"
-msgstr "Explorador de objetos"
 
 #: ui/src/app.rs
 msgid "Refresh: read the list from the database again"
@@ -1370,6 +1390,22 @@ msgid "Open the object the synonym stands for"
 msgstr "Abrir el objeto al que se refiere el sinónimo"
 
 #: ui/src/table_view.rs
+msgid "Restore"
+msgstr "Restaurar"
+
+#: ui/src/table_view.rs
+msgid "FLASHBACK TABLE … TO BEFORE DROP: the table comes back under its original name, with its indexes, triggers and constraints (not when another table has that name now)"
+msgstr "FLASHBACK TABLE … TO BEFORE DROP: la tabla vuelve con su nombre original, con sus índices, triggers y restricciones (no si otra tabla tiene ahora ese nombre)"
+
+#: ui/src/table_view.rs
+msgid "Purge…"
+msgstr "Purgar…"
+
+#: ui/src/table_view.rs
+msgid "Remove it from the recycle bin for good: it cannot be restored then"
+msgstr "Eliminarlo definitivamente de la papelera: después no se podrá restaurar"
+
+#: ui/src/table_view.rs
 msgid "Test"
 msgstr "Probar"
 
@@ -2220,6 +2256,154 @@ msgstr "Estado del destino"
 #. shown from a list of options or a message made elsewhere
 msgid "Host"
 msgstr "Host"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Contents"
+msgstr "Contenido"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Block size"
+msgstr "Tamaño de bloque"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Extent management"
+msgstr "Gestión de extensiones"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Allocation type"
+msgstr "Tipo de asignación"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Segment space management"
+msgstr "Gestión del espacio de segmentos"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Bigfile"
+msgstr "Bigfile"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Data files"
+msgstr "Archivos de datos"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Max size"
+msgstr "Tamaño máximo"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Used"
+msgstr "Usado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Free"
+msgstr "Libre"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your usage"
+msgstr "Su uso"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your quota"
+msgstr "Su cuota"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your default"
+msgstr "Su predeterminado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "User ID"
+msgstr "ID de usuario"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Account status"
+msgstr "Estado de la cuenta"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Locked"
+msgstr "Bloqueado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Expires"
+msgstr "Caduca"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Default tablespace"
+msgstr "Tablespace predeterminado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Temporary tablespace"
+msgstr "Tablespace temporal"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Profile"
+msgstr "Perfil"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Objects you can see"
+msgstr "Objetos visibles para usted"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Original name"
+msgstr "Nombre original"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Operation"
+msgstr "Operación"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Dropped"
+msgstr "Eliminado"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Drop SCN"
+msgstr "SCN de eliminación"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partition"
+msgstr "Partición"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Can be restored"
+msgstr "Restaurable"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Can be purged"
+msgstr "Purgable"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Space (blocks)"
+msgstr "Espacio (bloques)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Name in recycle bin"
+msgstr "Nombre en la papelera"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Database objects"
+msgstr "Objetos de la base de datos"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Back to the objects of your schema"
+msgstr "Volver a los objetos de su esquema"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Purge from the recycle bin"
+msgstr "Purgar de la papelera"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Restore from the recycle bin"
+msgstr "Restaurar desde la papelera"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Purging…"
+msgstr "Purgando…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Restoring…"
+msgstr "Restaurando…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The database's objects: public synonyms and database links, recycle bin, tablespaces, users"
+msgstr "Objetos de la base de datos: sinónimos y enlaces de base de datos públicos, papelera, tablespaces, usuarios"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Kind"

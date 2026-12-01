@@ -37,7 +37,7 @@ debug PL/SQL. It is a single self-contained program and also runs in the browser
 - **Data editing**: edit cells, add and delete rows, and save everything in one transaction.
 - **Object browser**: tables and views with Columns / Data / Triggers / Details / SQL tabs; materialized views, sequences,
   synonyms and database links with their details; DDL and source of other objects, edited and
-  compiled in place.
+  compiled in place; and the database's public synonyms and links, recycle bin, tablespaces and users.
 - **Table editor**: columns, constraints, indexes and storage, with a preview of the DDL.
 - **PL/SQL debugger**: breakpoints, stepping, watches, call stack and DBMS_OUTPUT, through Oracle's DBMS_DEBUG
   package (the database's own debug protocol; no JDWP or listener setup needed).

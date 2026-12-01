@@ -27,6 +27,9 @@ pub struct TableView {
     pub java: Option<&'static str>,
     /// A materialized view: Columns, Data, Details and SQL, all read-only.
     pub mview: bool,
+    /// One of the database's objects (its type: PUBLIC SYNONYM, PUBLIC DATABASE LINK, RECYCLE BIN, TABLESPACE, USER): only
+    /// its Details and SQL.
+    pub db: Option<&'static str>,
     /// Edit was clicked before the Details were loaded: the dialog opens once they are.
     edit_pending: bool,
     /// A view not created yet: only its SQL section, which Create (Apply) runs.
@@ -61,11 +64,13 @@ pub enum Action {
     /** Load the Details (whatever section is shown), for Edit. */ LoadDetails,
     /** Open the object a synonym (its name) stands for. */ OpenTarget(String),
     /** Try a database link (its name). */ TestLink(String),
+    /** Restore an object from the recycle bin (FLASHBACK TABLE), or purge it (`purge`): the statement, and the
+    object's original name. */ Recycle { sql: String, purge: bool, what: String },
 }
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, seq: false, syn: false, link: false, java: None, mview: false, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, seq: false, syn: false, link: false, java: None, mview: false, db: None, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
             data_started: false, loading: false }
     }
 
@@ -100,8 +105,16 @@ impl TableView {
         v
     }
 
-    /// Only Details and SQL: a sequence, synonym, database link, Java class or resource.
-    pub fn details_only(&self) -> bool { self.seq || self.syn || self.link || self.java.is_some() }
+    /// One of the database's objects' tab (`kind`): its Details first.
+    pub fn database(name: String, kind: &'static str) -> Self {
+        let mut v = Self::new(name, false);
+        v.db = Some(kind);
+        v.section = Section::Details;
+        v
+    }
+
+    /// Only Details and SQL: a sequence, synonym, database link, Java class or resource, one of the database's objects.
+    pub fn details_only(&self) -> bool { self.seq || self.syn || self.link || self.java.is_some() || self.db.is_some() }
 
     /// A synonym's tab: its Details first.
     pub fn synonym(name: String) -> Self {
@@ -120,7 +133,7 @@ impl TableView {
 
     /// The dictionary's type of the object.
     pub fn kind(&self) -> &'static str {
-        if let Some(k) = self.java { k } else if self.seq { "SEQUENCE" } else if self.syn { "SYNONYM" } else if self.link { "DATABASE LINK" } else if self.mview { "MATERIALIZED VIEW" } else if self.view { "VIEW" } else { "TABLE" }
+        if let Some(k) = self.db.or(self.java) { k } else if self.seq { "SEQUENCE" } else if self.syn { "SYNONYM" } else if self.link { "DATABASE LINK" } else if self.mview { "MATERIALIZED VIEW" } else if self.view { "VIEW" } else { "TABLE" }
     }
 
     /// A view to create: its SQL section with a CREATE VIEW to complete.
@@ -267,10 +280,25 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
             }
         }
         // a synonym: the object it stands for, as "Open declaration" opens it
-        if v.syn && ui.button(tr("Open target")).on_hover_text(tr("Open the object the synonym stands for")).clicked() {
+        if (v.syn || v.db == Some("PUBLIC SYNONYM")) && ui.button(tr("Open target")).on_hover_text(tr("Open the object the synonym stands for")).clicked() {
             action = Action::OpenTarget(v.name.clone());
         }
-        if v.link && ui.button(tr("Test")).on_hover_text(tr("Check that the link works: SELECT 1 FROM dual over it")).clicked() {
+        // an object in the recycle bin: Restore (a table that can be), Purge… (a table or index that can be)
+        if let Some(Ok(d)) = v.details.as_ref().filter(|_| v.db == Some("RECYCLE BIN")) {
+            let get = |l: &str| d.iter().find(|(k, _)| k == l).map_or("", |(_, v)| v.as_str());
+            let (kind, orig) = (get("Type").to_string(), get("Original name").to_string());
+            let bin = format!("\"{}\"", v.name.rsplit(" · ").next().unwrap_or(&v.name).replace('"', "\"\""));
+            if kind == "TABLE" && get("Can be restored") == "YES" && ui.button(tr("Restore"))
+                .on_hover_text(tr("FLASHBACK TABLE … TO BEFORE DROP: the table comes back under its original name, with its indexes, \
+                    triggers and constraints (not when another table has that name now)")).clicked() {
+                action = Action::Recycle { sql: format!("FLASHBACK TABLE {bin} TO BEFORE DROP"), purge: false, what: orig.clone() };
+            }
+            if (kind == "TABLE" || kind == "INDEX") && get("Can be purged") == "YES" && ui.button(tr("Purge…"))
+                .on_hover_text(tr("Remove it from the recycle bin for good: it cannot be restored then")).clicked() {
+                action = Action::Recycle { sql: format!("PURGE {kind} {bin}"), purge: true, what: orig };
+            }
+        }
+        if (v.link || v.db == Some("PUBLIC DATABASE LINK")) && ui.button(tr("Test")).on_hover_text(tr("Check that the link works: SELECT 1 FROM dual over it")).clicked() {
             action = Action::TestLink(v.name.clone());
         }
         if !v.view && !v.details_only() && !v.mview && ui.button(tr("Edit table…")).on_hover_text(tr("Open the table structure editor")).clicked() { action = Action::Edit; }
@@ -488,6 +516,12 @@ mod tests {
     fn java_tab() {
         let v = TableView::java("com/acme/Util".into(), "JAVA CLASS");
         assert_eq!((v.section, v.kind(), v.details_only()), (Section::Details, "JAVA CLASS", true));
+    }
+
+    #[test]
+    fn database_object_tab() {
+        let v = TableView::database("USERS".into(), "TABLESPACE");
+        assert_eq!((v.section, v.kind(), v.details_only()), (Section::Details, "TABLESPACE", true));
     }
 
     #[test]

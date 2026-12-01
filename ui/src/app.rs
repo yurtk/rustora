@@ -26,6 +26,9 @@ const KINDS: &[&str] = &["TABLE", "VIEW", "MATERIALIZED VIEW", "PROCEDURE", "FUN
     "DATABASE LINK", "INDEX", "TYPE", "JAVA SOURCE", "JAVA CLASS", "JAVA RESOURCE",
     "JOB", "PROGRAM", "SCHEDULE"];
 
+/// The database's objects, which are no user's: the browser's other list (🗄), for occasional use.
+const DB_KINDS: &[&str] = &["PUBLIC SYNONYM", "PUBLIC DATABASE LINK", "RECYCLE BIN", "TABLESPACE", "USER"];
+
 enum Msg {
     Connected(Result<(), String>),
     /// The session's language and territory right after connecting (the database's default).
@@ -62,6 +65,8 @@ enum Msg {
     MviewAltered(u64, Result<String, String>),
     /// A database link has been tried: its name, and the result.
     LinkTested(String, Result<RunOut, String>),
+    /// An object restored from the recycle bin or purged (its tab, whether purged, its original name).
+    Recycled(u64, bool, String, Result<String, String>),
     /// A statement of a script has run: the tab, and its result.
     ScriptStep(u64, Result<RunOut, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
@@ -128,6 +133,8 @@ enum SavedTab {
     /// A table's or view's Columns / Data / SQL tab: its section and the Data filter.
     Object { name: String, view: bool, #[serde(default)] sequence: bool, #[serde(default)] synonym: bool, #[serde(default)] link: bool, #[serde(default)] java: Option<String>,
         #[serde(default)] mview: bool,
+        /// One of the database's objects (its type, from DB_KINDS).
+        #[serde(default)] database: Option<String>,
         section: table_view::Section, filter: String,
         #[serde(default)] order: Option<(usize, bool)> },
     /// The structure editor of an existing table, opened again with the table's current structure.
@@ -362,6 +369,46 @@ fn compile_status(errors: &[ErrorMark]) -> (String, bool) {
 
 /// A statement of a script: its text, the line it starts on, and where the source of the PL/SQL unit it creates starts.
 type ScriptStmt = (String, usize, Option<(usize, usize)>);
+
+/// Restoring or purging an object of the recycle bin, asked first: its tab, the statement, whether it purges, and the
+/// object's original name.
+#[derive(Clone)]
+struct RecycleAsk {
+    tab: u64,
+    sql: String,
+    purge: bool,
+    what: String,
+    busy: bool,
+    error: Option<String>,
+}
+
+/// Asks before purging an object of the recycle bin (which cannot be undone), or before restoring one would commit an
+/// open transaction (`open_tx`). Returns true to go on, false to cancel.
+fn recycle_dialog(ctx: &egui::Context, a: &RecycleAsk, open_tx: bool) -> Option<bool> {
+    let mut answer = None;
+    let m = egui::Modal::new(egui::Id::unique("recycle_ask")).show(ctx, |ui| {
+        ui.set_width(440.);
+        ui.heading(tr(if a.purge { "Purge from the recycle bin" } else { "Restore from the recycle bin" }));
+        ui.label(if a.purge { trf!("{} is removed for good: it cannot be restored then.", a.what) }
+            else { trf!("Table {} comes back under its original name.", a.what) });
+        ui.add(egui::Label::new(RichText::new(&a.sql).monospace()).selectable(true));
+        if open_tx {
+            ui.colored_label(ui.visuals().warn_fg_color, tr("This commits your open transaction, as all DDL does."));
+        }
+        if let Some(e) = &a.error { ui.colored_label(ui.visuals().error_fg_color, e); }
+        ui.add_space(8.);
+        ui.horizontal(|ui| {
+            let go = tr(if a.purge { "Purge" } else { "Restore" });
+            if ui.add_enabled_ui(!a.busy, |ui| dialog_button(ui, go)).inner.clicked() { answer = Some(true); }
+            // the safe choice is the default: Enter cancels
+            if default_button(ui, tr("Cancel")).clicked() { answer = Some(false); }
+            if a.busy { ui.spinner(); }
+        });
+    });
+    if m.should_close() && answer.is_none() && !a.busy { answer = Some(false); } // Esc or a click outside
+    if answer == Some(false) { dialog_closed(ctx); }
+    answer
+}
 
 /// A script being run, one statement after another.
 struct Script {
@@ -649,6 +696,9 @@ pub struct App {
     connected: bool,
     login: ConnectReq,
     kind: usize,
+    /// The browser lists the database's objects (DB_KINDS, `db_kind`) instead of the user's (KINDS, `kind`).
+    db_list: bool,
+    db_kind: usize,
     filter: String,
     objects: Vec<String>,
     tabs: Vec<Tab>,
@@ -716,6 +766,8 @@ pub struct App {
     mview_edit: Option<(u64, crate::mview_dialog::MviewEdit)>,
     /// New bind values to write to disk at once (otherwise the app's state is saved only every 30 s and on exit).
     bind_values_changed: bool,
+    /// Restore or purge of a recycle bin object, waiting for an answer (see `recycle_dialog`).
+    recycle_ask: Option<RecycleAsk>,
     /// The texts of the "Search in source" tabs as last written to disk (with the session).
     searches_saved: Vec<(String, bool)>,
 }
@@ -753,10 +805,10 @@ impl App {
         let regional = cc.storage.and_then(|st| eframe::get_value::<Regional>(st, "regional")).unwrap_or_default()
             .resolved(locale.as_deref());
         Self {
-            backend: Backend::default(), connected: false, login, kind: 0, filter: String::new(),
+            backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], recycle_ask: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -771,6 +823,13 @@ impl App {
     fn load_names(&self, ctx: &egui::Context) {
         let sql = "SELECT object_name, object_type FROM user_objects WHERE object_type IN ('TABLE', 'VIEW') ORDER BY object_name";
         self.backend.run(sql.into(), 100_000, None, true, Default::default(), self.cb(ctx, Msg::Names));
+    }
+
+    /// Runs a recycle bin object's restore or purge.
+    fn recycle(&mut self, ctx: &egui::Context, a: RecycleAsk) {
+        let RecycleAsk { tab, sql, purge, what, .. } = a;
+        self.status = tr(if purge { "Purging…" } else { "Restoring…" }).into();
+        self.backend.exec(vec![sql], self.cb(ctx, move |r| Msg::Recycled(tab, purge, what, r)));
     }
 
     fn close_tab(&mut self, i: usize) {
@@ -792,7 +851,7 @@ impl App {
                 Some(SavedTab::Sql { title: t.title.clone(), sql, saved_sql: String::new(), is_object: false, file_name: None, file_path: None, crlf: false })
             } else if let Some(v) = &t.table_view {
                 Some(SavedTab::Object { name: v.name.clone(), view: v.view, sequence: v.seq, synonym: v.syn, link: v.link, java: v.java.map(str::to_string), mview: v.mview,
-                    section: v.section, filter: t.filter.clone(), order: t.order })
+                    database: v.db.map(str::to_string), section: v.section, filter: t.filter.clone(), order: t.order })
             } else if let Some(ed) = &t.table {
                 // a table being loaded is known by its title only
                 let name = ed.orig.as_ref().map(|o| dict_name(&o.name))
@@ -859,9 +918,11 @@ impl App {
                     let t = self.tabs.last_mut().unwrap();
                     (t.saved_sql, t.file_name, t.file_path, t.crlf) = (saved_sql, file_name, file_path, crlf);
                 }
-                SavedTab::Object { name, view, sequence, synonym, link, java, mview, section, filter, order } => {
+                SavedTab::Object { name, view, sequence, synonym, link, java, mview, database, section, filter, order } => {
                     let java = java.as_deref().and_then(|k| ["JAVA CLASS", "JAVA RESOURCE"].into_iter().find(|j| *j == k));
-                    if let Some(k) = java { self.open_java(name, k) }
+                    let db = database.as_deref().and_then(|k| DB_KINDS.iter().copied().find(|d| *d == k));
+                    if let Some(k) = db { self.open_database_object(name, k) }
+                    else if let Some(k) = java { self.open_java(name, k) }
                     else if sequence { self.open_sequence(name) } else if synonym { self.open_synonym(name) } else if link { self.open_link(name) } else if mview { self.open_mview(name) } else { self.open_table_view(name, view) }
                     let t = &mut self.tabs[self.active];
                     if let Some(v) = &mut t.table_view { v.section = section; }
@@ -1099,6 +1160,18 @@ impl App {
         self.tabs.last_mut().unwrap().table_view = Some(TableView::link(name));
     }
 
+    /// Opens the Details / SQL tab of one of the database's objects (`kind` from DB_KINDS), or shows it if it is open
+    /// already. A recycle bin entry (`ORIGINAL · TYPE · BIN$…`) is titled with its original name.
+    fn open_database_object(&mut self, name: String, kind: &'static str) {
+        if let Some(i) = self.tabs.iter().position(|t| t.table_view.as_ref().is_some_and(|v| v.db == Some(kind) && v.name == name)) {
+            self.active = i;
+            return;
+        }
+        let title = if kind == "RECYCLE BIN" { format!("{} ({})", name.split(" · ").next().unwrap_or(&name), tr("dropped")) } else { name.clone() };
+        self.add_tab(title, String::new(), false);
+        self.tabs.last_mut().unwrap().table_view = Some(TableView::database(name, kind));
+    }
+
     /// Opens a synonym's Details / SQL tab, or shows it if it is open already.
     fn open_synonym(&mut self, name: String) {
         if let Some(i) = self.tabs.iter().position(|t| t.table_view.as_ref().is_some_and(|v| v.syn && v.name == name)) {
@@ -1189,8 +1262,11 @@ impl App {
         self.active = self.tabs.len() - 1;
     }
 
+    /// The type of the objects the browser lists.
+    fn kind_name(&self) -> &'static str { if self.db_list { DB_KINDS[self.db_kind] } else { KINDS[self.kind] } }
+
     fn refresh(&self, ctx: &egui::Context) {
-        let b = ObjReq { kind: KINDS[self.kind].into(), name: String::new() };
+        let b = ObjReq { kind: self.kind_name().into(), name: String::new() };
         self.backend.objects(b, self.cb(ctx, Msg::Objects));
     }
 
@@ -1328,7 +1404,7 @@ impl App {
                         if let Some(n) = name { t.sql = common::scheduler::log_sql(&n, true); t.saved_sql = t.sql.clone(); }
                     }
                 }
-                if ok && KINDS[self.kind] == "JOB" { self.refresh(ctx); }
+                if ok && self.kind_name() == "JOB" { self.refresh(ctx); }
             }
             Msg::TableViewColumns(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
                 v.columns_loaded(r);
@@ -1382,7 +1458,7 @@ impl App {
                             t.saved_sql = t.sql.clone();
                             self.status = trf!("View {} created", common::table::display_name(&name));
                             t.title = name;
-                            if KINDS[self.kind] == "VIEW" { self.refresh(ctx); }
+                            if self.kind_name() == "VIEW" { self.refresh(ctx); }
                         }
                     }
                 }
@@ -1491,7 +1567,7 @@ impl App {
                             t.title = name;
                             self.load_table_view(ctx, i);
                         }
-                        if KINDS[self.kind] == "SEQUENCE" { self.refresh(ctx); }
+                        if self.kind_name() == "SEQUENCE" { self.refresh(ctx); }
                     }
                     Err(e) => if let Some((_, d)) = self.seq_edit.as_mut() {
                         d.busy = false;
@@ -1515,6 +1591,24 @@ impl App {
                     Err(e) => if let Some((_, d)) = self.mview_edit.as_mut() {
                         d.busy = false;
                         d.error = Some(crate::i18n::tr_msg(&e).to_string());
+                    },
+                }
+            }
+            Msg::Recycled(id, purge, what, r) => {
+                self.open_tx = false; // DDL commits, even when it fails
+                match r {
+                    Ok(_) => {
+                        if self.recycle_ask.take().is_some() { dialog_closed(ctx); }
+                        // the entry is gone from the recycle bin: so is its tab
+                        if let Some(i) = self.tabs.iter().position(|t| t.id == id) { self.close_tab(i); }
+                        self.status = if purge { trf!("{} purged from the recycle bin", what) } else { trf!("Table {} restored", what) };
+                        self.cols.clear();
+                        self.load_names(ctx);
+                        self.refresh(ctx);
+                    }
+                    Err(e) => match self.recycle_ask.as_mut() {
+                        Some(a) => { a.busy = false; a.error = Some(crate::i18n::tr_msg(&e).to_string()); }
+                        None => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e).to_string()),
                     },
                 }
             }
@@ -1692,7 +1786,8 @@ impl App {
                         }
                     }
                 }
-                if KINDS[self.kind] == "TABLE" { self.refresh(ctx); }
+                // (a dropped table goes to the recycle bin)
+                if ["TABLE", "RECYCLE BIN"].contains(&self.kind_name()) { self.refresh(ctx); }
             }
             Msg::NlsDefault(r) => match r {
                 Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) => {
@@ -1762,6 +1857,7 @@ impl eframe::App for App {
         let mut open_syn = None::<String>;
         let mut open_link = None::<String>;
         let mut open_java = None::<(String, &'static str)>;
+        let mut open_db = None::<(String, &'static str)>; // one of the database's objects (DB_KINDS), and its type
         let mut open_job = None::<Option<String>>; // a Scheduler job to open (None: a new one) // a table or view (true) to open its Columns / Data / SQL tab
         // Some(Some(name)): edit that table; Some(None): new table
         let mut edit_table = None::<Option<String>>;
@@ -1894,17 +1990,28 @@ impl eframe::App for App {
                 ui.add_space(4.);
                 do_connect = ui.button(tr("Connect")).clicked() || pw || cs;
             } else {
-                ui.label(RichText::new(tr("Object browser")).strong());
+                ui.label(RichText::new(tr(if self.db_list { "Database objects" } else { "Object browser" })).strong());
                 ui.horizontal(|ui| {
-                    egui::ComboBox::from_id_salt("kind").height(400.).selected_text(KINDS[self.kind]).show_ui(ui, |ui| {
-                        for (i, k) in KINDS.iter().enumerate() {
-                            if ui.selectable_value(&mut self.kind, i, *k).clicked() { do_refresh = true; }
+                    let (list, at) = if self.db_list { (DB_KINDS, &mut self.db_kind) } else { (KINDS, &mut self.kind) };
+                    egui::ComboBox::from_id_salt("kind").height(400.).selected_text(list[*at]).show_ui(ui, |ui| {
+                        for (i, k) in list.iter().enumerate() {
+                            if ui.selectable_value(at, i, *k).clicked() { do_refresh = true; }
                         }
                     });
                     // objects created, changed or dropped elsewhere (another tool or session) show up on a refresh;
                     // at the right end of the row (⟳ is in egui's built-in icon font)
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.small_button("⟳").on_hover_text(tr("Refresh: read the list from the database again")).clicked() {
+                            do_refresh = true;
+                        }
+                        // the database's objects, for occasional use: a dim icon without a frame (framed while on)
+                        let icon = RichText::new("🗄").small();
+                        let icon = if self.db_list { icon } else { icon.weak() };
+                        let tip = tr(if self.db_list { "Back to the objects of your schema" }
+                            else { "The database's objects: public synonyms and database links, recycle bin, tablespaces, users" });
+                        if ui.add(egui::Button::selectable(self.db_list, icon)).on_hover_text(tip).clicked() {
+                            self.db_list = !self.db_list;
+                            self.objects.clear();
                             do_refresh = true;
                         }
                     });
@@ -1924,20 +2031,22 @@ impl eframe::App for App {
                 ui.separator();
                 // (any case: Java names, and quoted ones, are in mixed case)
                 let f = self.filter.to_uppercase();
-                let tables = KINDS[self.kind] == "TABLE";
+                let tables = self.kind_name() == "TABLE";
                 // tables and views open in a Columns / Data / SQL tab on double-click
-                let views = KINDS[self.kind] == "VIEW";
+                let views = self.kind_name() == "VIEW";
                 // materialized views too, read-only, with their refresh details
-                let mviews = KINDS[self.kind] == "MATERIALIZED VIEW";
+                let mviews = self.kind_name() == "MATERIALIZED VIEW";
                 let queryable = tables || views || mviews;
                 // jobs open in their Details / Run log / SQL tab
-                let jobs = KINDS[self.kind] == "JOB";
+                let jobs = self.kind_name() == "JOB";
                 // sequences and synonyms open in their Details / SQL tab
-                let sequences = KINDS[self.kind] == "SEQUENCE";
-                let synonyms = KINDS[self.kind] == "SYNONYM";
-                let links = KINDS[self.kind] == "DATABASE LINK";
+                let sequences = self.kind_name() == "SEQUENCE";
+                let synonyms = self.kind_name() == "SYNONYM";
+                let links = self.kind_name() == "DATABASE LINK";
                 // Java classes and resources open in a Details / SQL tab (a Java source opens as source, like PL/SQL)
-                let java = ["JAVA CLASS", "JAVA RESOURCE"].into_iter().find(|k| *k == KINDS[self.kind]);
+                let java = ["JAVA CLASS", "JAVA RESOURCE"].into_iter().find(|k| *k == self.kind_name());
+                // the database's objects too
+                let db = self.db_list.then(|| DB_KINDS[self.db_kind]);
                 ui.horizontal(|ui| {
                     if ui.button(tr("Search in source…")).on_hover_text(tr("Find text in views, packages, procedures, functions…")).clicked() {
                         open_search = true;
@@ -1952,10 +2061,12 @@ impl eframe::App for App {
                         for n in self.objects.iter().filter(|n| n.to_uppercase().contains(&f)) {
                             let hint = tr(if queryable { "Double-click to open: columns, data, SQL" }
                                 else if jobs { "Double-click to open: details, run log, SQL" }
-                                else if sequences || synonyms || links || java.is_some() { "Double-click to open: details, SQL" } else { "Double-click to open" });
+                                else if sequences || synonyms || links || java.is_some() || db.is_some() { "Double-click to open: details, SQL" }
+                                else { "Double-click to open" });
                             let r = ui.selectable_label(false, n).on_hover_text(hint);
                             if r.double_clicked() {
-                                if sequences { open_seq = Some(n.clone()) }
+                                if let Some(k) = db { open_db = Some((n.clone(), k)) }
+                                else if sequences { open_seq = Some(n.clone()) }
                                 else if synonyms { open_syn = Some(n.clone()) }
                             else if links { open_link = Some(n.clone()) }
                             else if let Some(k) = java { open_java = Some((n.clone(), k)) }
@@ -1971,6 +2082,7 @@ impl eframe::App for App {
                                 if sequences && ui.button(tr("Open")).clicked() { open_seq = Some(n.clone()); ui.close(); }
                                 if synonyms && ui.button(tr("Open")).clicked() { open_syn = Some(n.clone()); ui.close(); }
                             if links && ui.button(tr("Open")).clicked() { open_link = Some(n.clone()); ui.close(); }
+                            if let Some(k) = db.filter(|_| ui.button(tr("Open")).clicked()) { open_db = Some((n.clone(), k)); ui.close(); }
                             if let Some(k) = java.filter(|_| ui.button(tr("Open")).clicked()) { open_java = Some((n.clone(), k)); ui.close(); }
                                 if jobs {
                                     if ui.button(tr("Open")).clicked() { open_job = Some(Some(n.clone())); ui.close(); }
@@ -1986,8 +2098,9 @@ impl eframe::App for App {
                                     let tip = tr(if views { "Drop the view (DROP VIEW)" } else { "Drop the table (DROP TABLE)" });
                                     if ui.button(tr("Drop…")).on_hover_text(tip).clicked() { drop_table = Some((n.clone(), views)); ui.close(); }
                                 }
-                                if ui.button(tr("View DDL")).clicked() { open = Some(n.clone()); ui.close(); }
-                                if DEBUGGABLE.contains(&KINDS[self.kind]) && ui.button(tr("Debug…")).clicked() { debug = Some(n.clone()); ui.close(); }
+                                // (the database's objects show their DDL in their tab's SQL section)
+                                if db.is_none() && ui.button(tr("View DDL")).clicked() { open = Some(n.clone()); ui.close(); }
+                                if DEBUGGABLE.contains(&self.kind_name()) && ui.button(tr("Debug…")).clicked() { debug = Some(n.clone()); ui.close(); }
                             });
                         }
                     });
@@ -2268,6 +2381,11 @@ impl eframe::App for App {
                     self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
                 }
             }
+            // restoring runs at once (unless it would commit an open transaction); purging asks first
+            Some((i, table_view::Action::Recycle { sql, purge, what })) if self.connected => {
+                let ask = RecycleAsk { tab: self.tabs[i].id, sql, purge, what, busy: false, error: None };
+                if purge || self.open_tx { self.recycle_ask = Some(ask); } else { self.recycle(ctx, ask); }
+            }
             Some((_, table_view::Action::TestLink(name))) if self.connected => {
                 self.status = trf!("Testing database link {}…", name);
                 let n = name.clone();
@@ -2376,6 +2494,19 @@ impl eframe::App for App {
                 None => {}
             }
         }
+        if let Some(a) = self.recycle_ask.as_mut() {
+            match recycle_dialog(ctx, a, self.open_tx) {
+                Some(true) if self.connected => {
+                    a.busy = true;
+                    a.error = None;
+                    let a = a.clone();
+                    self.recycle(ctx, a);
+                }
+                Some(true) => a.error = Some(tr("Not connected").into()),
+                Some(false) => self.recycle_ask = None,
+                None => {}
+            }
+        }
         if let Some(d) = self.drop_table.as_mut() {
             match crate::drop_table::show(ctx, d, self.connected && self.open_tx) {
                 Some(crate::drop_table::Answer::Drop(sql)) if self.connected => {
@@ -2399,7 +2530,7 @@ impl eframe::App for App {
         if do_connect { self.backend.connect(self.login.clone(), self.cb(ctx, Msg::Connected)); }
         if do_refresh { self.refresh(ctx); }
         if let Some(name) = open {
-            let kind = KINDS[self.kind].to_string();
+            let kind = self.kind_name().to_string();
             let b = ObjReq { kind: kind.clone(), name: name.clone() };
             self.backend.source(b, self.cb(ctx, move |r| Msg::Source(kind, name, r)));
         }
@@ -2433,6 +2564,7 @@ impl eframe::App for App {
         if let Some(name) = open_syn { self.open_synonym(name); }
         if let Some(name) = open_link { self.open_link(name); }
         if let Some((name, kind)) = open_java { self.open_java(name, kind); }
+        if let Some((name, kind)) = open_db { self.open_database_object(name, kind); }
         if new_view {
             self.add_tab("View: (new)".into(), String::new(), false);
             self.tabs.last_mut().unwrap().table_view = Some(TableView::new_view());
@@ -2458,7 +2590,7 @@ impl eframe::App for App {
             }
         }
         if let Some(name) = debug {
-            let kind = KINDS[self.kind].to_string();
+            let kind = self.kind_name().to_string();
             self.add_tab(format!("Debug: {name}"), String::new(), false);
             let t = self.tabs.last_mut().unwrap();
             t.debug = Some(DebugTab::new());
@@ -4014,7 +4146,8 @@ mod tests {
         let s = Session { active: 1, tabs: vec![
             SavedTab::Sql { title: "SQL 1".into(), sql: "select 1 from dual".into(), saved_sql: String::new(), is_object: false,
                 file_name: Some("a.sql".into()), file_path: None, crlf: false },
-            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, synonym: false, link: false, java: None, mview: false, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
+            SavedTab::Object { name: "EMP".into(), view: false, sequence: false, synonym: false, link: false, java: None, mview: false, database: None, section: crate::table_view::Section::Data, filter: "SAL > 1".into(), order: Some((2, true)) },
+            SavedTab::Object { name: "USERS".into(), view: false, sequence: false, synonym: false, link: false, java: None, mview: false, database: Some("TABLESPACE".into()), section: crate::table_view::Section::Details, filter: String::new(), order: None },
             SavedTab::TableEditor { name: "DEPT".into() },
             SavedTab::Search,
             SavedTab::SearchText { query: "dbms_output".into(), match_case: true },
@@ -4169,3 +4302,4 @@ mod tests {
         assert_eq!(out, "ID,NAME\n1,\"a,b\"\n2,\n3,\"say \"\"hi\"\"\nbye\"\n");
     }
 }
+

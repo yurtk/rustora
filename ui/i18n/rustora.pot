@@ -46,6 +46,22 @@ msgid "Compiled with errors: {}, warnings: {}"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "{} is removed for good: it cannot be restored then."
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Table {} comes back under its original name."
+msgstr ""
+
+#: ui/src/app.rs
+msgid "This commits your open transaction, as all DDL does."
+msgstr ""
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+msgid "Cancel"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr ""
 
@@ -151,6 +167,10 @@ msgid "Running statement {} of {}…"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "dropped"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr ""
 
@@ -196,6 +216,14 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Materialized view {} changed"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "{} purged from the recycle bin"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Table {} restored"
 msgstr ""
 
 #: ui/src/app.rs
@@ -334,10 +362,6 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
-msgid "Cancel"
-msgstr ""
-
 #: ui/src/app.rs
 msgid "Connect"
 msgstr ""
@@ -368,10 +392,6 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Keep the password in the system credential store (not in the settings file)"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Object browser"
 msgstr ""
 
 #: ui/src/app.rs
@@ -1370,6 +1390,22 @@ msgid "Open the object the synonym stands for"
 msgstr ""
 
 #: ui/src/table_view.rs
+msgid "Restore"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "FLASHBACK TABLE … TO BEFORE DROP: the table comes back under its original name, with its indexes, triggers and constraints (not when another table has that name now)"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Purge…"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Remove it from the recycle bin for good: it cannot be restored then"
+msgstr ""
+
+#: ui/src/table_view.rs
 msgid "Test"
 msgstr ""
 
@@ -2219,6 +2255,154 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Host"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Contents"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Block size"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Extent management"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Allocation type"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Segment space management"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Bigfile"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Data files"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Max size"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Used"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Free"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your usage"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your quota"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your default"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "User ID"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Account status"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Locked"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Expires"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Default tablespace"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Temporary tablespace"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Profile"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Objects you can see"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Original name"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Operation"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Dropped"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Drop SCN"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partition"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Can be restored"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Can be purged"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Space (blocks)"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Name in recycle bin"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Database objects"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Back to the objects of your schema"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Purge from the recycle bin"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Restore from the recycle bin"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Purging…"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Restoring…"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "The database's objects: public synonyms and database links, recycle bin, tablespaces, users"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

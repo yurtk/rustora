@@ -93,6 +93,27 @@ or session).
 - **Other objects** open their DDL or source (via DBMS_METADATA). Edit it and press F5 to compile; compile errors are
   marked in the editor (see [Compile errors](#sql-editor)).
 
+**Database objects.** The dim **🗄** button next to **⟳** switches the list to the database's objects, which belong
+to no schema of yours; click it again to go back. Each opens a tab with **Details** and **SQL**:
+
+- **PUBLIC SYNONYM**: its target (with **Open target**), and its CREATE PUBLIC SYNONYM.
+- **PUBLIC DATABASE LINK**: its user and host, with **Test**.
+- **RECYCLE BIN**: your dropped objects, the last dropped first, listed as `EMP · TABLE · BIN$…`. Details give the
+  original name, type, tablespace, when it was dropped, and whether it can be restored or purged. **Restore**
+  (FLASHBACK TABLE … TO BEFORE DROP) brings a table back under its original name, with its indexes, triggers and
+  constraints; it fails when another table has that name now (the SQL section then gives the statement with RENAME
+  TO, to run in an editor). **Purge…** removes a table or index for good, after asking. Both close the tab and read
+  the list again; like all DDL, they commit an open transaction (Restore asks first then).
+- **TABLESPACE**: status, contents, block size, extent and segment space management; your quota and usage, and
+  whether it is your default; with access to DBA_DATA_FILES and DBA_FREE_SPACE also its files, size, used and free
+  space.
+- **USER**: its ID and when it was created, and the number of its objects you can see; its account (status, lock
+  and expiry dates, default and temporary tablespaces, profile) for yourself, and for any user with access to
+  DBA_USERS.
+
+The SQL of a tablespace or user comes from DBMS_METADATA, which needs the SELECT_CATALOG_ROLE for them (except your
+own user).
+
 Right-click a table for **Edit table…** / **New table…** (see [Table editor](#table-editor)), a table or view for
 **Drop…**, and a program unit for **Debug…** (see [PL/SQL debugger](#plsql-debugger)). **Drop…** asks first and shows
 the statement on its SQL tab: **Cascade constraints** also drops the foreign keys of other tables that refer to it, and

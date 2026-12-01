@@ -46,6 +46,22 @@ msgid "Compiled with errors: {}, warnings: {}"
 msgstr "Скомпільовано з помилками: {}, попередженнями: {}"
 
 #: ui/src/app.rs
+msgid "{} is removed for good: it cannot be restored then."
+msgstr "{} буде видалено остаточно: відновити її потім не можна."
+
+#: ui/src/app.rs
+msgid "Table {} comes back under its original name."
+msgstr "Таблиця {} повернеться під своєю початковою назвою."
+
+#: ui/src/app.rs
+msgid "This commits your open transaction, as all DDL does."
+msgstr "Це зафіксує вашу відкриту транзакцію, як і будь-який DDL."
+
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+msgid "Cancel"
+msgstr "Скасувати"
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr "незастосовані зміни таблиці"
 
@@ -151,6 +167,10 @@ msgid "Running statement {} of {}…"
 msgstr "Виконується оператор {} з {}…"
 
 #: ui/src/app.rs
+msgid "dropped"
+msgstr "видалена"
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr "Підключено"
 
@@ -197,6 +217,14 @@ msgstr "Послідовність {} змінено"
 #: ui/src/app.rs
 msgid "Materialized view {} changed"
 msgstr "Матеріалізоване подання {} змінено"
+
+#: ui/src/app.rs
+msgid "{} purged from the recycle bin"
+msgstr "{} остаточно видалено з кошика"
+
+#: ui/src/app.rs
+msgid "Table {} restored"
+msgstr "Таблицю {} відновлено"
 
 #: ui/src/app.rs
 msgid "Database link {} works"
@@ -334,10 +362,6 @@ msgstr "Відкотити й закрити"
 msgid "Close"
 msgstr "Закрити"
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
-msgid "Cancel"
-msgstr "Скасувати"
-
 #: ui/src/app.rs
 msgid "Connect"
 msgstr "Підключитися"
@@ -369,10 +393,6 @@ msgstr "Зберегти пароль"
 #: ui/src/app.rs
 msgid "Keep the password in the system credential store (not in the settings file)"
 msgstr "Зберігати пароль у системному сховищі облікових даних (не у файлі налаштувань)"
-
-#: ui/src/app.rs
-msgid "Object browser"
-msgstr "Огляд об'єктів"
 
 #: ui/src/app.rs
 msgid "Refresh: read the list from the database again"
@@ -1370,6 +1390,22 @@ msgid "Open the object the synonym stands for"
 msgstr "Відкрити об’єкт, на який указує синонім"
 
 #: ui/src/table_view.rs
+msgid "Restore"
+msgstr "Відновити"
+
+#: ui/src/table_view.rs
+msgid "FLASHBACK TABLE … TO BEFORE DROP: the table comes back under its original name, with its indexes, triggers and constraints (not when another table has that name now)"
+msgstr "FLASHBACK TABLE … TO BEFORE DROP: таблиця повертається під початковою назвою, з її індексами, тригерами та обмеженнями (не тоді, коли цю назву вже має інша таблиця)"
+
+#: ui/src/table_view.rs
+msgid "Purge…"
+msgstr "Очистити…"
+
+#: ui/src/table_view.rs
+msgid "Remove it from the recycle bin for good: it cannot be restored then"
+msgstr "Видалити з кошика остаточно: відновити потім не можна"
+
+#: ui/src/table_view.rs
 msgid "Test"
 msgstr "Перевірити"
 
@@ -2220,6 +2256,154 @@ msgstr "Стан об’єкта"
 #. shown from a list of options or a message made elsewhere
 msgid "Host"
 msgstr "Хост"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Contents"
+msgstr "Вміст"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Block size"
+msgstr "Розмір блоку"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Extent management"
+msgstr "Керування екстентами"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Allocation type"
+msgstr "Тип виділення"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Segment space management"
+msgstr "Керування простором сегментів"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Bigfile"
+msgstr "Bigfile"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Data files"
+msgstr "Файли даних"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Max size"
+msgstr "Максимальний розмір"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Used"
+msgstr "Використано"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Free"
+msgstr "Вільно"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your usage"
+msgstr "Ваше використання"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your quota"
+msgstr "Ваша квота"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Your default"
+msgstr "Ваш за замовчуванням"
+
+#. shown from a list of options or a message made elsewhere
+msgid "User ID"
+msgstr "ID користувача"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Account status"
+msgstr "Стан облікового запису"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Locked"
+msgstr "Заблоковано"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Expires"
+msgstr "Спливає"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Default tablespace"
+msgstr "Табличний простір за замовчуванням"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Temporary tablespace"
+msgstr "Тимчасовий табличний простір"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Profile"
+msgstr "Профіль"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Objects you can see"
+msgstr "Видимі вам об'єкти"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Original name"
+msgstr "Початкова назва"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Operation"
+msgstr "Операція"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Dropped"
+msgstr "Видалено"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Drop SCN"
+msgstr "SCN видалення"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Partition"
+msgstr "Секція"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Can be restored"
+msgstr "Можна відновити"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Can be purged"
+msgstr "Можна очистити"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Space (blocks)"
+msgstr "Місце (блоки)"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Name in recycle bin"
+msgstr "Назва в кошику"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Database objects"
+msgstr "Об'єкти бази даних"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Back to the objects of your schema"
+msgstr "Назад до об'єктів вашої схеми"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Purge from the recycle bin"
+msgstr "Очистити з кошика"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Restore from the recycle bin"
+msgstr "Відновити з кошика"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Purging…"
+msgstr "Очищення…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Restoring…"
+msgstr "Відновлення…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "The database's objects: public synonyms and database links, recycle bin, tablespaces, users"
+msgstr "Об'єкти бази даних: публічні синоніми та зв'язки баз даних, кошик, табличні простори, користувачі"
 
 #. shown from a list of options or a message made elsewhere
 msgid "Kind"

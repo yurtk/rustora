@@ -20,13 +20,66 @@ pub fn connect(r: &ConnectReq) -> Result<Connection> {
 /// Names of the current user's objects of a type, in the order of their characters' codes (digits before letters:
 /// `SQ_185_TTN` before `SQ_PROV`), whatever linguistic sort the session's language sets.
 pub fn objects(c: &Connection, r: &ObjReq) -> Result<Vec<String>> {
-    let rs = c.query_as::<String>("SELECT object_name FROM user_objects WHERE object_type = :1", &[&r.kind])?;
+    // the database's objects, which are no user's (the browser's ⛁ list)
+    let sql = match r.kind.as_str() {
+        "PUBLIC SYNONYM" => "SELECT object_name FROM all_objects WHERE owner = 'PUBLIC' AND object_type = 'SYNONYM'",
+        // (ALL_OBJECTS lists only the user's own database links: public ones are in ALL_DB_LINKS)
+        "PUBLIC DATABASE LINK" => "SELECT db_link FROM all_db_links WHERE owner = 'PUBLIC'",
+        "TABLESPACE" => "SELECT tablespace_name FROM user_tablespaces",
+        "USER" => "SELECT username FROM all_users",
+        "RECYCLE BIN" => return recycle_bin(c),
+        _ => "SELECT object_name FROM user_objects WHERE object_type = :1",
+    };
+    let rs = if sql.contains(":1") { c.query_as::<String>(sql, &[&r.kind])? } else { c.query_as::<String>(sql, &[])? };
     let mut names = rs.collect::<Result<Vec<_>, _>>()?;
     names.sort_unstable();
     Ok(names)
 }
 
+/// The current user's recycle bin, the last dropped first: `ORIGINAL · TYPE · BIN$…` (the last part is the name an
+/// entry is opened by, see `recycle_name`).
+fn recycle_bin(c: &Connection) -> Result<Vec<String>> {
+    let rs = c.query_as::<(Option<String>, Option<String>, String)>(
+        "SELECT original_name, type, object_name FROM user_recyclebin ORDER BY droptime DESC, object_name", &[])?;
+    rs.map(|r| r.map(|(o, t, n)| format!("{} · {} · {n}", o.unwrap_or_default(), t.unwrap_or_default())).map_err(Into::into)).collect()
+}
+
+/// The name in the recycle bin of an entry as listed by `recycle_bin` (a name as it is stays as it is).
+pub fn recycle_name(entry: &str) -> &str { entry.rsplit(" · ").next().unwrap_or(entry) }
+
+/// What can be done with an object in the recycle bin, as SQL to run in an editor: restore it, or purge it.
+fn recycle_sql(c: &Connection, name: &str) -> Result<String> {
+    let Some(r) = c.query("SELECT original_name, type, droptime, can_undrop, can_purge FROM user_recyclebin WHERE object_name = :n", &[&name])?
+        .next().transpose()? else { anyhow::bail!("{name} is not in the recycle bin") };
+    let col = |i: usize| -> Result<String> { Ok(r.get::<_, Option<String>>(i)?.unwrap_or_default()) };
+    let (orig, kind, dropped, undrop, purge) = (col(0)?, col(1)?, col(2)?, col(3)?, col(4)?);
+    let q = format!("\"{}\"", name.replace('"', "\"\""));
+    let mut t = format!("-- {orig}: {} dropped {dropped}\n", kind.to_lowercase());
+    if kind == "TABLE" && undrop == "YES" {
+        t += &format!("\n-- restore it (with its indexes, triggers and constraints):\nFLASHBACK TABLE {q} TO BEFORE DROP;\n");
+        t += &format!("-- or under another name:\n-- FLASHBACK TABLE {q} TO BEFORE DROP RENAME TO new_name;\n");
+    } else {
+        t += "\n-- it is restored with its table (FLASHBACK TABLE … TO BEFORE DROP)\n";
+    }
+    if purge == "YES" && (kind == "TABLE" || kind == "INDEX") {
+        t += &format!("\n-- remove it for good (it cannot be restored then):\n-- PURGE {kind} {q};\n");
+    }
+    Ok(t)
+}
+
 pub fn source(c: &Connection, r: &ObjReq) -> Result<SourceResp> {
+    // the database's objects: public ones in the PUBLIC schema; tablespaces and users have no schema
+    let (kind, schema) = match r.kind.as_str() {
+        "PUBLIC SYNONYM" => ("SYNONYM", Some("PUBLIC")),
+        "PUBLIC DATABASE LINK" => ("DB_LINK", Some("PUBLIC")),
+        "TABLESPACE" | "USER" => (r.kind.as_str(), None),
+        "RECYCLE BIN" => return Ok(SourceResp { text: recycle_sql(c, recycle_name(&r.name))? }),
+        _ => ("", None),
+    };
+    if !kind.is_empty() {
+        let text = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL(:1, :2, :3) FROM dual", &[&kind, &r.name, &schema])?;
+        return Ok(SourceResp { text: text.trim().to_string() });
+    }
     // scheduler objects: DBMS_SCHEDULER calls that create them
     // (DBMS_METADATA's names: scheduler objects are DBMS_SCHEDULER calls, a database link is a DB_LINK)
     let kind = match r.kind.as_str() {
@@ -362,6 +415,9 @@ pub fn table_def(c: &Connection, name: &str) -> Result<TableDef> {
 /// pairs: from USER_OBJECTS, USER_TABLES and its statistics, segments and partitioning, USER_VIEWS or USER_SEQUENCES. Labels are in English, to
 /// be translated where they are shown; a value is empty when the dictionary has none (a table never analyzed).
 pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(String, String)>> {
+    if ["PUBLIC SYNONYM", "PUBLIC DATABASE LINK", "TABLESPACE", "USER", "RECYCLE BIN"].contains(&kind) {
+        return database_object_details(c, name, kind);
+    }
     let view = kind == "VIEW";
     let mut v: Vec<(String, String)> = vec![];
     let mut put = |label: &str, value: Option<String>| v.push((label.into(), value.unwrap_or_default().trim().to_string()));
@@ -401,22 +457,7 @@ pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(Str
     if kind == "SYNONYM" {
         let Some(s) = c.query("SELECT table_owner, table_name, db_link FROM user_synonyms WHERE synonym_name = :s", &[&name])?
             .next().transpose()? else { return Ok(v) };
-        let (owner, object, link): (Option<String>, String, Option<String>) = (s.get(0)?, s.get(1)?, s.get(2)?);
-        let mut target = match &owner { Some(o) => format!("{}.{}", display_name(o), display_name(&object)), None => display_name(&object) };
-        if let Some(l) = &link { target += &format!("@{l}"); }
-        put("Target", Some(target));
-        put("Database link", link.clone());
-        // the object it stands for, when it is in this database and can be seen (another synonym's target is not followed)
-        if link.is_none() {
-            let found = c.query("SELECT object_type, status FROM all_objects WHERE owner = :o AND object_name = :n AND object_type NOT IN
-                    ('PACKAGE BODY', 'TYPE BODY', 'TABLE PARTITION', 'INDEX PARTITION') ORDER BY object_type",
-                &[&owner.unwrap_or_default(), &object])?.next().transpose()?;
-            match found {
-                Some(t) => { put("Target type", t.get(0)?); put("Target status", t.get(1)?); }
-                // (not there, or not visible to this user: shown as a dash)
-                None => put("Target type", None),
-            }
-        }
+        for (label, value) in synonym_target(c, s.get(0)?, s.get(1)?, s.get(2)?)? { put(label, value); }
         return Ok(v);
     }
     if kind == "SEQUENCE" {
@@ -510,6 +551,124 @@ pub fn object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(Str
 }
 
 /// A size in bytes, as `12.5 MB (13107200 bytes)`.
+/// A synonym's target (owner, object, database link) as Details rows.
+fn synonym_target(c: &Connection, owner: Option<String>, object: String, link: Option<String>) -> Result<Vec<(&'static str, Option<String>)>> {
+    let mut v = vec![];
+    let mut target = match &owner { Some(o) => format!("{}.{}", display_name(o), display_name(&object)), None => display_name(&object) };
+    if let Some(l) = &link { target += &format!("@{l}"); }
+    v.push(("Target", Some(target)));
+    v.push(("Database link", link.clone()));
+    // the object it stands for, when it is in this database and can be seen (another synonym's target is not followed)
+    if link.is_none() {
+        let found = c.query("SELECT object_type, status FROM all_objects WHERE owner = :o AND object_name = :n AND object_type NOT IN
+                ('PACKAGE BODY', 'TYPE BODY', 'TABLE PARTITION', 'INDEX PARTITION') ORDER BY object_type",
+            &[&owner.unwrap_or_default(), &object])?.next().transpose()?;
+        match found {
+            Some(t) => { v.push(("Target type", t.get(0)?)); v.push(("Target status", t.get(1)?)); }
+            // (not there, or not visible to this user: shown as a dash)
+            None => v.push(("Target type", None)),
+        }
+    }
+    Ok(v)
+}
+
+/// Details of the database's objects, which are no user's: a public synonym or database link, a tablespace, a user,
+/// an object in the current user's recycle bin (labels in English). What needs access to DBA views (a tablespace's
+/// size, another user's account) is left out without it.
+fn database_object_details(c: &Connection, name: &str, kind: &str) -> Result<Vec<(String, String)>> {
+    const TIME: &str = "'YYYY-MM-DD HH24:MI:SS'";
+    let mut v: Vec<(String, String)> = vec![];
+    let mut put = |label: &str, value: Option<String>| v.push((label.into(), value.unwrap_or_default().trim().to_string()));
+    let not_found = || anyhow::anyhow!("{} {name} not found", kind.to_lowercase());
+    // (a query of a DBA view fails without access to it: its rows are then left out)
+    let first = |sql: &str, name: &str| c.query(sql, &[&name]).ok().and_then(|mut r| r.next()).and_then(|r| r.ok());
+    match kind {
+        "PUBLIC DATABASE LINK" => {
+            // (not in ALL_OBJECTS, which lists only the user's own database links)
+            let l = c.query(&format!("SELECT TO_CHAR(created, {TIME}), username, host FROM all_db_links WHERE owner = 'PUBLIC' AND db_link = :l"),
+                &[&name])?.next().transpose()?.ok_or_else(not_found)?;
+            put("Name", Some(name.to_string()));
+            put("Created", l.get(0)?);
+            put("User", l.get(1)?);
+            put("Host", l.get(2)?);
+        }
+        "PUBLIC SYNONYM" => {
+            let o = c.query(&format!("SELECT TO_CHAR(created, {TIME}), TO_CHAR(last_ddl_time, {TIME}), status FROM all_objects
+                    WHERE owner = 'PUBLIC' AND object_name = :n AND object_type = 'SYNONYM'"), &[&name])?.next().transpose()?.ok_or_else(not_found)?;
+            put("Name", Some(name.to_string()));
+            put("Created", o.get(0)?);
+            put("Last DDL", o.get(1)?);
+            put("Status", o.get(2)?);
+            if let Some(s) = c.query("SELECT table_owner, table_name, db_link FROM all_synonyms WHERE owner = 'PUBLIC' AND synonym_name = :s",
+                &[&name])?.next().transpose()? {
+                for (label, value) in synonym_target(c, s.get(0)?, s.get(1)?, s.get(2)?)? { put(label, value); }
+            }
+        }
+        "TABLESPACE" => {
+            let t = c.query("SELECT status, contents, TO_CHAR(block_size), logging, extent_management, allocation_type,
+                    segment_space_management, bigfile FROM user_tablespaces WHERE tablespace_name = :t", &[&name])?
+                .next().transpose()?.ok_or_else(not_found)?;
+            put("Name", Some(name.to_string()));
+            let labels = ["Status", "Contents", "Block size", "Logging", "Extent management", "Allocation type",
+                "Segment space management", "Bigfile"];
+            for (i, label) in labels.iter().enumerate() { put(label, t.get(i)?); }
+            let temp = t.get::<_, Option<String>>(1)?.as_deref() == Some("TEMPORARY");
+            let files = if temp { "dba_temp_files" } else { "dba_data_files" };
+            if let Some(f) = first(&format!("SELECT COUNT(*), SUM(bytes), SUM(GREATEST(maxbytes, bytes)) FROM {files} WHERE tablespace_name = :t"), name) {
+                let (n, size, max): (u64, Option<u64>, Option<u64>) = (f.get(0)?, f.get(1)?, f.get(2)?);
+                put("Data files", Some(n.to_string()));
+                put("Size", size.map(size_shown));
+                put("Max size", max.map(size_shown));
+                if !temp {
+                    if let Some(free) = first("SELECT SUM(bytes) FROM dba_free_space WHERE tablespace_name = :t", name) {
+                        let free: Option<u64> = free.get(0)?;
+                        put("Used", size.map(|s| size_shown(s.saturating_sub(free.unwrap_or(0)))));
+                        put("Free", Some(size_shown(free.unwrap_or(0))));
+                    }
+                }
+            }
+            if let Some(q) = first("SELECT bytes, max_bytes FROM user_ts_quotas WHERE tablespace_name = :t", name) {
+                let (used, max): (u64, i64) = (q.get(0)?, q.get(1)?);
+                put("Your usage", Some(size_shown(used)));
+                put("Your quota", Some(if max < 0 { "UNLIMITED".into() } else { size_shown(max as u64) }));
+            }
+            if let Some(u) = c.query("SELECT default_tablespace, temporary_tablespace FROM user_users", &[])?.next().transpose()? {
+                let (d, tmp): (Option<String>, Option<String>) = (u.get(0)?, u.get(1)?);
+                let yes = d.as_deref() == Some(name) || tmp.as_deref() == Some(name);
+                put("Your default", Some(if yes { "YES" } else { "NO" }.into()));
+            }
+        }
+        "USER" => {
+            let u = c.query(&format!("SELECT TO_CHAR(user_id), TO_CHAR(created, {TIME}) FROM all_users WHERE username = :u"), &[&name])?
+                .next().transpose()?.ok_or_else(not_found)?;
+            put("Name", Some(name.to_string()));
+            put("User ID", u.get(0)?);
+            put("Created", u.get(1)?);
+            // the account: any user's with access to DBA_USERS, else the current user's own
+            let cols = format!("account_status, TO_CHAR(lock_date, {TIME}), TO_CHAR(expiry_date, {TIME}), default_tablespace, temporary_tablespace");
+            let account = first(&format!("SELECT {cols}, profile FROM dba_users WHERE username = :u"), name)
+                .or_else(|| first(&format!("SELECT {cols}, NULL FROM user_users WHERE username = :u"), name));
+            if let Some(a) = account {
+                let labels = ["Account status", "Locked", "Expires", "Default tablespace", "Temporary tablespace", "Profile"];
+                for (i, label) in labels.iter().enumerate() { put(label, a.get(i)?); }
+            }
+            if let Some(n) = first("SELECT TO_CHAR(COUNT(*)) FROM all_objects WHERE owner = :u", name) { put("Objects you can see", n.get(0)?); }
+        }
+        _ => {
+            // RECYCLE BIN
+            let n = recycle_name(name);
+            let r = c.query("SELECT original_name, type, operation, ts_name, createtime, droptime, TO_CHAR(dropscn), partition_name,
+                    can_undrop, can_purge, TO_CHAR(space) FROM user_recyclebin WHERE object_name = :n", &[&n])?
+                .next().transpose()?.ok_or_else(|| anyhow::anyhow!("{n} is not in the recycle bin"))?;
+            let labels = ["Original name", "Type", "Operation", "Tablespace", "Created", "Dropped", "Drop SCN", "Partition",
+                "Can be restored", "Can be purged", "Space (blocks)"];
+            for (i, label) in labels.iter().enumerate() { put(label, r.get(i)?); }
+            put("Name in recycle bin", Some(n.to_string()));
+        }
+    }
+    Ok(v)
+}
+
 fn size_shown(b: u64) -> String {
     let (n, u) = [(1u64 << 30, "GB"), (1 << 20, "MB"), (1 << 10, "KB")].into_iter().find(|(m, _)| b >= *m).unwrap_or((1, ""));
     if u.is_empty() { format!("{b} bytes") } else { format!("{:.1} {u} ({b} bytes)", b as f64 / n as f64) }
