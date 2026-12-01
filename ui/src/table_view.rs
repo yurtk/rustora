@@ -250,6 +250,8 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
         }
         if !v.details_only() {
             ui.selectable_value(&mut v.section, Section::Columns, tr("Columns"));
+            // a view's SQL is what it is, so it comes right after the columns
+            if v.view { ui.selectable_value(&mut v.section, Section::Sql, "SQL"); }
             ui.selectable_value(&mut v.section, Section::Data, tr("Data"));
             if !v.mview {
                 let triggers = match &v.triggers { Some(Ok(t)) => trf!("Triggers ({})", t.len()), _ => tr("Triggers").to_string() };
@@ -257,7 +259,7 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
             }
         }
         ui.selectable_value(&mut v.section, Section::Details, tr("Details"));
-        ui.selectable_value(&mut v.section, Section::Sql, "SQL");
+        if !v.view { ui.selectable_value(&mut v.section, Section::Sql, "SQL"); }
         ui.separator();
         if ui.button(tr("Refresh")).on_hover_text(tr("Load this section again (F5)")).clicked() { action = Action::Load; }
         if v.seq || v.mview {

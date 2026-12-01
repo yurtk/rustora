@@ -772,8 +772,8 @@ pub struct App {
     recycle_ask: Option<RecycleAsk>,
     /// Log out was clicked with a transaction open: commit or roll back first?
     logout_ask: bool,
-    /// The tab whose SQL editor was shown last: choosing another one puts the focus in its editor.
-    editor_shown: Option<u64>,
+    /// The editor shown in the last frame (a SQL tab's or a view's SQL): one shown anew takes the focus.
+    editor_shown: Option<egui::Id>,
     /// The session's tabs are to be written to disk now (after a logout).
     session_dirty: bool,
     /// The texts of the "Search in source" tabs as last written to disk (with the session).
@@ -2241,6 +2241,8 @@ impl eframe::App for App {
             });
         }
 
+        // the editor drawn this frame (a SQL tab's or a view's SQL)
+        let mut editor_now: Option<egui::Id> = None;
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (i, t) in self.tabs.iter().enumerate() {
@@ -2269,10 +2271,15 @@ impl eframe::App for App {
                         if rerun { rerun_tab = Some(id); }
                     } else {
                         // a view's SQL in the SQL editor: line numbers, completion, find / replace, formatter, ...
-                        let (ac, find, cols, names) = (&mut t.ac, &mut t.find, &self.cols, &self.names);
+                        let (ac, find, cols, names, editor_shown) = (&mut t.ac, &mut t.find, &self.cols, &self.names, self.editor_shown);
                         let a = table_view::body(ui, v, |ui, text| {
                             let d;
-                            (want_cols, d, _) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find, false, &[], false);
+                            // shown again (its tab or SQL section chosen): the focus, with the cursor where it was left
+                            let eid = egui::Id::unique(("view_editor", id));
+                            let reveal = editor_shown != Some(eid);
+                            if reveal { ui.memory_mut(|m| m.request_focus(eid)); }
+                            editor_now = Some(eid);
+                            (want_cols, d, _) = editor(ui, text, eid, ac, cols, names, find, false, &[], reveal);
                             declaration = d.map(|(n, _)| (n, None));
                         });
                         if !matches!(a, table_view::Action::None) { view_action = Some((active, a)); }
@@ -2357,7 +2364,8 @@ impl eframe::App for App {
                     t.find.select = Some(m.at);
                 }
                 // a tab just chosen: its editor takes the focus, with the cursor where it was left, scrolled into view
-                let reveal = self.editor_shown.replace(t.id) != Some(t.id);
+                let reveal = self.editor_shown != Some(eid);
+                editor_now = Some(eid);
                 if reveal { ctx.memory_mut(|m| m.request_focus(eid)); }
                 let (d, back);
                 (want_cols, d, back) = editor(ui, &mut t.sql, eid, &mut t.ac, &self.cols, &self.names, &mut t.find, !self.back.is_empty(),
@@ -2378,6 +2386,8 @@ impl eframe::App for App {
                 }
             }
         });
+        // no editor shown this frame: the next one shown is chosen anew, and takes the focus
+        self.editor_shown = editor_now;
 
         if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique(STOP_REQUEST))).is_some() { self.backend.cancel(); }
         self.blob_viewer(ctx);

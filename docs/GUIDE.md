@@ -50,7 +50,7 @@ after a statement or script from the SQL editor changes the database, and after 
 Drop…, New view…); the **⟳** button at the right of the type reads it again for changes made elsewhere (another tool
 or session).
 
-- **Tables and views** open a tab with **Columns**, **Data**, **Triggers**, **Details** and **SQL** sections. A view's data is read-only; its SQL
+- **Tables and views** open a tab with **Columns**, **Data**, **Triggers**, **Details** and **SQL** sections (a view shows **SQL** second, after Columns). A view's data is read-only; its SQL
   can be edited in the SQL editor (line numbers, completion, find / replace, formatter): **Apply** or F5 runs it to
   replace the view, **Revert** discards the edits. Before replacing the view, Apply checks the edited SQL: it creates
   the view under a temporary name without FORCE, then drops it. If the query has an error (a missing table or
