@@ -22,6 +22,11 @@ impl Backend {
             cb(x.map(|c| { *slot.lock().unwrap() = Some(c.session); }))
         });
     }
+    /// Ends the session on the gateway (its connection closes there).
+    pub fn disconnect(&self) {
+        self.post("/api/disconnect", &(), |_: Result<(), String>| {});
+        *self.session.lock().unwrap() = None;
+    }
     pub fn objects(&self, r: ObjReq, cb: impl FnOnce(Result<Vec<String>, String>) + Send + 'static) { self.post("/api/objects", &r, cb) }
     pub fn source(&self, r: ObjReq, cb: impl FnOnce(Result<SourceResp, String>) + Send + 'static) { self.post("/api/source", &r, cb) }
     pub fn columns(&self, table: String, cb: impl FnOnce(Result<Vec<String>, String>) + Send + 'static) {

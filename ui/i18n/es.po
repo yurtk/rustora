@@ -147,6 +147,10 @@ msgid "Not connected"
 msgstr "Sin conexión"
 
 #: ui/src/app.rs
+msgid "Logged out"
+msgstr "Sesión cerrada"
+
+#: ui/src/app.rs
 msgid "Search in source"
 msgstr "Buscar en el código"
 
@@ -363,6 +367,14 @@ msgid "Close"
 msgstr "Cerrar"
 
 #: ui/src/app.rs
+msgid "Log out"
+msgstr "Cerrar sesión"
+
+#: ui/src/app.rs
+msgid "Close the connection; the tabs are kept for your next login"
+msgstr "Cerrar la conexión; las pestañas se conservan para el próximo inicio de sesión"
+
+#: ui/src/app.rs
 msgid "Connect"
 msgstr "Conectar"
 
@@ -450,6 +462,22 @@ msgstr "Ver DDL"
 #: ui/src/app.rs
 msgid "Debug…"
 msgstr "Depurar…"
+
+#: ui/src/app.rs
+msgid "Log out?"
+msgstr "¿Cerrar sesión?"
+
+#: ui/src/app.rs
+msgid "The session has uncommitted changes. Commit them before logging out?"
+msgstr "La sesión tiene cambios sin confirmar. ¿Confirmarlos antes de cerrar sesión?"
+
+#: ui/src/app.rs
+msgid "Commit and log out"
+msgstr "Confirmar y cerrar sesión"
+
+#: ui/src/app.rs
+msgid "Roll back and log out"
+msgstr "Revertir y cerrar sesión"
 
 #: ui/src/app.rs
 msgid "Run script (Shift+F5)"
@@ -2400,6 +2428,14 @@ msgstr "Purgando…"
 #. shown from a list of options or a message made elsewhere
 msgid "Restoring…"
 msgstr "Restaurando…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Committed and logged out"
+msgstr "Confirmado y sesión cerrada"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rolled back and logged out"
+msgstr "Revertido y sesión cerrada"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The database's objects: public synonyms and database links, recycle bin, tablespaces, users"

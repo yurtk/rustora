@@ -25,6 +25,11 @@ Connect with user, password and a connect string such as `host:1521/SERVICE`, as
 "Save password" (desktop only) keeps the password in the system credential store (Secret Service on Linux, Windows
 Credential Manager on Windows), never in the settings file.
 
+**Log out** (top of the object browser, next to `USER@connect string`) closes the connection; the login form comes
+back. The tabs stay open and are kept for that login: logging in again as the same user goes on with them, and
+logging in as another user puts them away and opens that user's. With an open transaction it asks first whether to
+commit or roll back. Without "Save password", the password field is cleared.
+
 ## Sessions
 
 The open tabs are remembered per login (user and connect string) and opened again on that login's next connect:

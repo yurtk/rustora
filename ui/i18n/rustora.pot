@@ -147,6 +147,10 @@ msgid "Not connected"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Logged out"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Search in source"
 msgstr ""
 
@@ -363,6 +367,14 @@ msgid "Close"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Log out"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Close the connection; the tabs are kept for your next login"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Connect"
 msgstr ""
 
@@ -449,6 +461,22 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Debug…"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Log out?"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "The session has uncommitted changes. Commit them before logging out?"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Commit and log out"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Roll back and log out"
 msgstr ""
 
 #: ui/src/app.rs
@@ -2399,6 +2427,14 @@ msgstr ""
 
 #. shown from a list of options or a message made elsewhere
 msgid "Restoring…"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Committed and logged out"
+msgstr ""
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rolled back and logged out"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

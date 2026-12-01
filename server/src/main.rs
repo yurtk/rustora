@@ -61,6 +61,12 @@ async fn connect(State(s): State<Sessions>, Json(r): Json<ConnectReq>) -> Rsp<Co
     install_signal_handlers(); // in case the Oracle client just replaced them
     Ok(Json(ConnectResp { session: id }))
 }
+/// Ends a session: its debugger stops, and its connection closes once no running call uses it.
+async fn disconnect(State(s): State<Sessions>, h: HeaderMap) -> Rsp<()> {
+    let id = h.get("x-session").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let Some(ss) = s.lock().unwrap().remove(&id) else { return Ok(Json(())) };
+    blocking(move || { ss.debugger.stop(); Ok(()) }).await
+}
 async fn objects(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Vec<String>> {
     let c = conn(&s, &h)?;
     blocking(move || db::objects(&c, &r)).await
@@ -184,6 +190,7 @@ async fn main() {
     tokio::spawn(async { let _ = tokio::signal::ctrl_c().await; std::process::exit(0) });
     let app = Router::new()
         .route("/api/connect", post(connect))
+        .route("/api/disconnect", post(disconnect))
         .route("/api/objects", post(objects))
         .route("/api/source", post(source))
         .route("/api/columns", post(columns))

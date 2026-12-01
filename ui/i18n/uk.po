@@ -147,6 +147,10 @@ msgid "Not connected"
 msgstr "Не підключено"
 
 #: ui/src/app.rs
+msgid "Logged out"
+msgstr "Ви вийшли"
+
+#: ui/src/app.rs
 msgid "Search in source"
 msgstr "Пошук у коді"
 
@@ -363,6 +367,14 @@ msgid "Close"
 msgstr "Закрити"
 
 #: ui/src/app.rs
+msgid "Log out"
+msgstr "Вийти"
+
+#: ui/src/app.rs
+msgid "Close the connection; the tabs are kept for your next login"
+msgstr "Закрити з'єднання; вкладки збережуться до наступного входу"
+
+#: ui/src/app.rs
 msgid "Connect"
 msgstr "Підключитися"
 
@@ -450,6 +462,22 @@ msgstr "Показати DDL"
 #: ui/src/app.rs
 msgid "Debug…"
 msgstr "Налагодити…"
+
+#: ui/src/app.rs
+msgid "Log out?"
+msgstr "Вийти?"
+
+#: ui/src/app.rs
+msgid "The session has uncommitted changes. Commit them before logging out?"
+msgstr "У сеансі є незафіксовані зміни. Зафіксувати їх перед виходом?"
+
+#: ui/src/app.rs
+msgid "Commit and log out"
+msgstr "Зафіксувати й вийти"
+
+#: ui/src/app.rs
+msgid "Roll back and log out"
+msgstr "Відкотити й вийти"
 
 #: ui/src/app.rs
 msgid "Run script (Shift+F5)"
@@ -2400,6 +2428,14 @@ msgstr "Очищення…"
 #. shown from a list of options or a message made elsewhere
 msgid "Restoring…"
 msgstr "Відновлення…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Committed and logged out"
+msgstr "Зафіксовано, ви вийшли"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rolled back and logged out"
+msgstr "Відкочено, ви вийшли"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The database's objects: public synonyms and database links, recycle bin, tablespaces, users"

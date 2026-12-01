@@ -147,6 +147,10 @@ msgid "Not connected"
 msgstr "Non connecté"
 
 #: ui/src/app.rs
+msgid "Logged out"
+msgstr "Déconnecté"
+
+#: ui/src/app.rs
 msgid "Search in source"
 msgstr "Rechercher dans le source"
 
@@ -363,6 +367,14 @@ msgid "Close"
 msgstr "Fermer"
 
 #: ui/src/app.rs
+msgid "Log out"
+msgstr "Se déconnecter"
+
+#: ui/src/app.rs
+msgid "Close the connection; the tabs are kept for your next login"
+msgstr "Fermer la connexion ; les onglets sont conservés pour la prochaine connexion"
+
+#: ui/src/app.rs
 msgid "Connect"
 msgstr "Se connecter"
 
@@ -450,6 +462,22 @@ msgstr "Voir le DDL"
 #: ui/src/app.rs
 msgid "Debug…"
 msgstr "Déboguer…"
+
+#: ui/src/app.rs
+msgid "Log out?"
+msgstr "Se déconnecter ?"
+
+#: ui/src/app.rs
+msgid "The session has uncommitted changes. Commit them before logging out?"
+msgstr "La session a des modifications non validées. Les valider avant de se déconnecter ?"
+
+#: ui/src/app.rs
+msgid "Commit and log out"
+msgstr "Valider et se déconnecter"
+
+#: ui/src/app.rs
+msgid "Roll back and log out"
+msgstr "Annuler et se déconnecter"
 
 #: ui/src/app.rs
 msgid "Run script (Shift+F5)"
@@ -2400,6 +2428,14 @@ msgstr "Purge…"
 #. shown from a list of options or a message made elsewhere
 msgid "Restoring…"
 msgstr "Restauration…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Committed and logged out"
+msgstr "Validé et déconnecté"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rolled back and logged out"
+msgstr "Annulé et déconnecté"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The database's objects: public synonyms and database links, recycle bin, tablespaces, users"

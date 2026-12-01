@@ -33,6 +33,14 @@ impl Backend {
             Ok(())
         }, cb);
     }
+    /// Ends the session: the debugger stops, cursors close, and the connection closes once no running call uses it.
+    pub fn disconnect(&self) {
+        let c = self.conn.lock().unwrap().take();
+        *self.login.lock().unwrap() = None;
+        self.cursors.lock().unwrap().clear();
+        let debugger = self.debugger.clone();
+        std::thread::spawn(move || { debugger.stop(); drop(c); });
+    }
     pub fn objects(&self, r: ObjReq, cb: impl FnOnce(Result<Vec<String>, String>) + Send + 'static) {
         let me = self.clone();
         spawn(move || { let c = me.get()?; db::objects(&c, &r) }, cb);

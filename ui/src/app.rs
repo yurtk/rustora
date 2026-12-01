@@ -40,6 +40,8 @@ enum Msg {
     Run(u64, Result<RunOut, String>),
     /// Commit (true) or rollback ended; whether a transaction is still open; close the app afterwards.
     TxEnded(bool, Result<bool, String>, bool),
+    /// The transaction was committed (true) or rolled back before logging out.
+    TxEndedLogout(bool, Result<bool, String>),
     Columns(String, Result<Vec<String>, String>),
     /// Tab id, the edits that were sent, whether rows were added or deleted, and the outcome.
     Saved(u64, Vec<((usize, usize), Option<String>)>, bool, Result<String, String>),
@@ -768,6 +770,12 @@ pub struct App {
     bind_values_changed: bool,
     /// Restore or purge of a recycle bin object, waiting for an answer (see `recycle_dialog`).
     recycle_ask: Option<RecycleAsk>,
+    /// Log out was clicked with a transaction open: commit or roll back first?
+    logout_ask: bool,
+    /// The tab whose SQL editor was shown last: choosing another one puts the focus in its editor.
+    editor_shown: Option<u64>,
+    /// The session's tabs are to be written to disk now (after a logout).
+    session_dirty: bool,
     /// The texts of the "Search in source" tabs as last written to disk (with the session).
     searches_saved: Vec<(String, bool)>,
 }
@@ -808,7 +816,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], recycle_ask: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, session_dirty: false, recycle_ask: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -830,6 +838,25 @@ impl App {
         let RecycleAsk { tab, sql, purge, what, .. } = a;
         self.status = tr(if purge { "Purging…" } else { "Restoring…" }).into();
         self.backend.exec(vec![sql], self.cb(ctx, move |r| Msg::Recycled(tab, purge, what, r)));
+    }
+
+    /// Ends the connection. The tabs stay, and are kept for this login (logging in as another user puts them away and
+    /// opens that user's); a password that is not to be saved is forgotten.
+    fn logout(&mut self) {
+        if let Some(owner) = &self.session_owner { self.sessions.insert(owner.clone(), self.session()); }
+        self.session_dirty = true;
+        self.blob = None;
+        self.backend.disconnect();
+        self.connected = false;
+        self.open_tx = false;
+        self.objects.clear();
+        self.names.clear();
+        self.cols.clear();
+        self.tablespaces.clear();
+        if !self.save_password { self.login.password.clear(); }
+        self.focus_password = true;
+        self.status = tr("Logged out").into();
+        self.status_error = None;
     }
 
     fn close_tab(&mut self, i: usize) {
@@ -1715,6 +1742,16 @@ impl App {
                     Err(e) => set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)),
                 }
             },
+            Msg::TxEndedLogout(commit, r) => {
+                self.tx_busy = false;
+                match r {
+                    Ok(_) => {
+                        self.logout();
+                        self.status = tr(if commit { "Committed and logged out" } else { "Rolled back and logged out" }).into();
+                    }
+                    Err(e) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
+                }
+            }
             Msg::TxEnded(commit, r, close) => {
                 self.tx_busy = false;
                 match r {
@@ -1964,7 +2001,19 @@ impl eframe::App for App {
         // the grid's cells read the formats from here
         ctx.data_mut(|d| d.insert_temp(regional_id(), std::sync::Arc::new(self.regional.clone())));
 
+        let mut logout = false;
         egui::Panel::left("browser").default_size(260.).show(ui, |ui| {
+            if self.connected {
+                // who is connected, and Log out at the right
+                ui.horizontal(|ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        logout = ui.add_enabled(!self.tx_busy, egui::Button::new(tr("Log out")).small())
+                            .on_hover_text(tr("Close the connection; the tabs are kept for your next login")).clicked();
+                        ui.add(egui::Label::new(RichText::new(session_key(&self.login)).weak()).truncate());
+                    });
+                });
+                ui.separator();
+            }
             if !self.connected {
                 ui.label(RichText::new(tr("Connect")).strong());
                 ui.label(tr("User")); ui.text_edit_singleline(&mut self.login.user);
@@ -2108,6 +2157,32 @@ impl eframe::App for App {
             }
         });
 
+        if logout {
+            if self.open_tx { self.logout_ask = true; } else { self.logout(); }
+        }
+        if self.logout_ask {
+            let mut answer = None::<Option<bool>>; // Some(commit), None: cancel
+            let m = egui::Modal::new(egui::Id::unique("logout_ask")).show(ctx, |ui| {
+                ui.heading(tr("Log out?"));
+                ui.label(tr("The session has uncommitted changes. Commit them before logging out?"));
+                ui.add_space(8.);
+                ui.horizontal(|ui| {
+                    if dialog_button(ui, tr("Commit and log out")).clicked() { answer = Some(Some(true)); }
+                    if dialog_button(ui, tr("Roll back and log out")).clicked() { answer = Some(Some(false)); }
+                    // the safe choice is the default: Enter stays connected
+                    if default_button(ui, tr("Cancel")).clicked() { answer = Some(None); }
+                });
+            });
+            if m.should_close() && answer.is_none() { answer = Some(None); } // Esc or a click outside
+            if let Some(a) = answer {
+                dialog_closed(ctx);
+                self.logout_ask = false;
+                if let Some(commit) = a {
+                    self.tx_busy = true;
+                    self.backend.end_tx(commit, self.cb(ctx, move |r| Msg::TxEndedLogout(commit, r)));
+                }
+            }
+        }
         let mut close = None::<usize>;
         // F5 runs the statement at the cursor, Shift+F5 the whole text as a script
         let (f5, shift) = ctx.input(|i| (i.key_pressed(egui::Key::F5), i.modifiers.shift));
@@ -2197,7 +2272,7 @@ impl eframe::App for App {
                         let (ac, find, cols, names) = (&mut t.ac, &mut t.find, &self.cols, &self.names);
                         let a = table_view::body(ui, v, |ui, text| {
                             let d;
-                            (want_cols, d, _) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find, false, &[]);
+                            (want_cols, d, _) = editor(ui, text, egui::Id::unique(("view_editor", id)), ac, cols, names, find, false, &[], false);
                             declaration = d.map(|(n, _)| (n, None));
                         });
                         if !matches!(a, table_view::Action::None) { view_action = Some((active, a)); }
@@ -2281,9 +2356,12 @@ impl eframe::App for App {
                     if let Some(c) = cursor { push_back(&mut self.back, (t.id, (c, c))); }
                     t.find.select = Some(m.at);
                 }
+                // a tab just chosen: its editor takes the focus, with the cursor where it was left, scrolled into view
+                let reveal = self.editor_shown.replace(t.id) != Some(t.id);
+                if reveal { ctx.memory_mut(|m| m.request_focus(eid)); }
                 let (d, back);
                 (want_cols, d, back) = editor(ui, &mut t.sql, eid, &mut t.ac, &self.cols, &self.names, &mut t.find, !self.back.is_empty(),
-                    &t.compile_errors);
+                    &t.compile_errors, reveal);
                 go_back |= back;
                 // a name declared in this text (a cursor, variable, local procedure…) is gone to here; others are looked
                 // up in the database
@@ -2695,7 +2773,7 @@ impl eframe::App for App {
         }
         // the texts typed in "Search in source" tabs too: the session is written once one changes
         let searches: Vec<(String, bool)> = self.tabs.iter().filter_map(|t| t.search.as_ref()).map(|f| (f.query.clone(), f.match_case)).collect();
-        if searches != self.searches_saved {
+        if searches != self.searches_saved || std::mem::take(&mut self.session_dirty) {
             if let (Some(st), Some(owner)) = (frame.storage_mut(), self.session_owner.clone()) {
                 self.sessions.insert(owner, self.session());
                 eframe::set_value(st, "sessions", &self.sessions);
@@ -3762,7 +3840,7 @@ pub(crate) fn page_cursor(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::Text
 /// was clicked at), and whether "Back" was chosen in the menu (`can_back`: there is somewhere to go back to).
 #[allow(clippy::too_many_arguments)]
 fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completion, cols: &ColCache, names: &[(String, String)], find: &mut Find,
-    can_back: bool, errors: &[ErrorMark]) -> (Vec<String>, Option<(String, usize)>, bool) {
+    can_back: bool, errors: &[ErrorMark], reveal: bool) -> (Vec<String>, Option<(String, usize)>, bool) {
     let mut declaration = None;
     let mut back = false;
     let ctx = ui.ctx().clone();
@@ -3893,6 +3971,13 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                     let r = egui::Rect::from_x_y_ranges(left..=left, r.min.y - 2. * row_h..=r.max.y - 2. * row_h);
                     ui.scroll_to_rect(r, Some(Align::Min));
                 } else {
+                    ui.scroll_to_rect(r.expand(row_h), None);
+                }
+            }
+            // (`reveal`: the tab was just chosen; the cursor is scrolled to only when it is out of view)
+            if reveal {
+                if let Some(c) = o.state.cursor.char_range() {
+                    let r = o.galley.pos_from_cursor(c.primary).translate(o.galley_pos.to_vec2());
                     ui.scroll_to_rect(r.expand(row_h), None);
                 }
             }

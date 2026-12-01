@@ -335,6 +335,7 @@ mod tests {
         "Type", "Operation", "Tablespace", "Dropped", "Drop SCN", "Partition", "Can be restored", "Can be purged",
         "Space (blocks)", "Name in recycle bin", "Database objects", "Back to the objects of your schema",
         "Purge from the recycle bin", "Restore from the recycle bin", "Purge", "Restore", "Purging…", "Restoring…",
+        "Committed and logged out", "Rolled back and logged out",
         "The database's objects: public synonyms and database links, recycle bin, tablespaces, users",
         "Kind", "Accessibility", "Abstract", "Final", "Inner", "Debug", "Source", "Superclass", "Outer class",
         "Start the job now, in the background, whatever its schedule", "Stop scheduling the job", "Schedule the job",

@@ -147,6 +147,10 @@ msgid "Not connected"
 msgstr "Non connesso"
 
 #: ui/src/app.rs
+msgid "Logged out"
+msgstr "Disconnesso"
+
+#: ui/src/app.rs
 msgid "Search in source"
 msgstr "Cerca nel sorgente"
 
@@ -363,6 +367,14 @@ msgid "Close"
 msgstr "Chiudi"
 
 #: ui/src/app.rs
+msgid "Log out"
+msgstr "Esci"
+
+#: ui/src/app.rs
+msgid "Close the connection; the tabs are kept for your next login"
+msgstr "Chiudi la connessione; le schede restano per il prossimo accesso"
+
+#: ui/src/app.rs
 msgid "Connect"
 msgstr "Connetti"
 
@@ -450,6 +462,22 @@ msgstr "Mostra DDL"
 #: ui/src/app.rs
 msgid "Debug…"
 msgstr "Debug…"
+
+#: ui/src/app.rs
+msgid "Log out?"
+msgstr "Uscire?"
+
+#: ui/src/app.rs
+msgid "The session has uncommitted changes. Commit them before logging out?"
+msgstr "La sessione ha modifiche non confermate. Confermarle prima di uscire?"
+
+#: ui/src/app.rs
+msgid "Commit and log out"
+msgstr "Conferma ed esci"
+
+#: ui/src/app.rs
+msgid "Roll back and log out"
+msgstr "Annulla ed esci"
 
 #: ui/src/app.rs
 msgid "Run script (Shift+F5)"
@@ -2400,6 +2428,14 @@ msgstr "Eliminazione…"
 #. shown from a list of options or a message made elsewhere
 msgid "Restoring…"
 msgstr "Ripristino…"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Committed and logged out"
+msgstr "Confermato e disconnesso"
+
+#. shown from a list of options or a message made elsewhere
+msgid "Rolled back and logged out"
+msgstr "Annullato e disconnesso"
 
 #. shown from a list of options or a message made elsewhere
 msgid "The database's objects: public synonyms and database links, recycle bin, tablespaces, users"
