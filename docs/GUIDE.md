@@ -213,7 +213,10 @@ statement ends, the status line shows how long it took (as seen by the app, incl
   column… puts its name into the filter bar, to type the condition after it; Remove filter. Filters are added with AND.
 
 The **Filter** bar above a result (and a table's Data section) reruns the query with a WHERE condition on its columns.
-A new query starts unsorted and unfiltered.
+Typing the start of a column name there lists the matching columns under the cursor: Up / Down choose, Enter or Tab
+inserts one, Esc closes the list.
+A new query starts unsorted and unfiltered. A table's filter and sorting are kept with the session; if Oracle refuses them
+when the tab is opened again, they are removed and all rows are shown, with the reason in the status line.
 
 **Selecting and copying.** Select cells by clicking, dragging or Shift+clicking, or a whole column by its name
 (Ctrl+A all, Esc none). From the keyboard:

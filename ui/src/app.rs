@@ -270,6 +270,11 @@ struct Tab {
     order: Option<(usize, bool)>,
     /// Put the cursor at the end of the filter bar on the next frame.
     focus_filter: bool,
+    /// The filter and sorting were restored with the session and not run yet: when Oracle refuses them, the rows are
+    /// read again without them, so the tab is not left empty.
+    restored_shape: bool,
+    /// Why the restored filter and sorting were removed, put before the status of the rows read without them.
+    shape_note: Option<String>,
     last_run_sql: String,
     cell: Option<CellEdit>,
     saving: bool,
@@ -428,7 +433,7 @@ impl Tab {
         Self {
             id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
-            filter: String::new(), order: None, focus_filter: false, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, job: None, debug: None, find: Find::default(),
+            filter: String::new(), order: None, focus_filter: false, restored_shape: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
             script: None, script_log: vec![], run_text: None, unit_at: None, compile_errors: vec![],
         }
@@ -953,6 +958,7 @@ impl App {
                     else if sequence { self.open_sequence(name) } else if synonym { self.open_synonym(name) } else if link { self.open_link(name) } else if mview { self.open_mview(name) } else { self.open_table_view(name, view) }
                     let t = &mut self.tabs[self.active];
                     if let Some(v) = &mut t.table_view { v.section = section; }
+                    t.restored_shape = !filter.trim().is_empty() || order.is_some();
                     (t.filter, t.order) = (filter, order);
                 }
                 SavedTab::TableEditor { name } => self.open_table_editor(ctx, Some(name)),
@@ -1516,6 +1522,9 @@ impl App {
                 // some tables have no ROWID (external tables): when Oracle refuses it (a lost connection is no reason),
                 // their Data section reads them without it, read-only
                 let refused = matches!(&r, Err(e) if e.contains("ORA-") && !common::is_cancelled(e));
+                // a filter or sorting restored with the session, refused: the rows again without them (once)
+                let restored = self.tabs.iter_mut().position(|t| t.id == id)
+                    .filter(|&i| std::mem::take(&mut self.tabs[i].restored_shape) && refused);
                 let no_rowid = self.tabs.iter().position(|t| t.id == id)
                     .filter(|&i| { let t = &self.tabs[i]; refused && t.hidden_cols > 0 && t.filter.trim().is_empty() && t.order.is_none() });
                 // a job's run log on a database without its ERRORS / OUTPUT columns: read again without them
@@ -1525,7 +1534,16 @@ impl App {
                     Some((i, common::scheduler::log_fallback(&t.sql, name, e)?))
                 });
                 let (now, mut ddl) = (ctx.input(|i| i.time), false);
-                if let Some((i, sql)) = log_retry {
+                if let (Some(i), Err(e)) = (restored, &r) {
+                    let started = self.tabs[i].run_started;
+                    let t = &mut self.tabs[i];
+                    let what = if t.filter.trim().is_empty() { String::new() } else { format!(" (WHERE {})", t.filter.trim()) };
+                    t.shape_note = Some(trf!("The saved filter and sorting failed and were removed{}: {}", what, crate::i18n::tr_msg(e)));
+                    t.filter.clear();
+                    t.order = None;
+                    self.run_tab(ctx, i);
+                    self.tabs[i].run_started = started;
+                } else if let Some((i, sql)) = log_retry {
                     let started = self.tabs[i].run_started;
                     let t = &mut self.tabs[i];
                     (t.sql, t.saved_sql) = (sql.clone(), sql);
@@ -1568,10 +1586,11 @@ impl App {
                         }
                         Ok(rows @ RunResp::Rows { .. }) => {
                             if let RunResp::Rows { rows: r, edit, more, .. } = &rows { t.status = rows_status(r.len(), *more, edit.as_ref()); }
+                            if let Some(n) = t.shape_note.take() { t.status = format!("{n} · {}", t.status); }
                             t.result = Some(rows);
                             t.grid_shown = true;
                         }
-                        Err(e) => { set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)); t.result = None; }
+                        Err(e) => { t.shape_note = None; set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)); t.result = None; }
                     }
                     if let Some(s) = took { t.status += &trf!(" · took {}", duration(s)); }
                 }
@@ -3467,8 +3486,68 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             let clear = !filter.is_empty() && ui.small_button("✖").on_hover_text(tr("Remove the filter")).clicked();
             let applied = ui.button(tr("Apply")).on_hover_text(tr("Run the query with this condition (Enter)")).clicked();
             // a fixed id: the ✖ appearing before it must not change its id (that would drop the focus)
-            let r = ui.add(egui::TextEdit::singleline(&mut *filter).id_salt("result_filter")
-                .hint_text(tr("WHERE condition, e.g. SAL > 1000 AND ENAME LIKE 'S%'")).desired_width(ui.available_width() - 40.));
+            let fid = ui.make_persistent_id("result_filter");
+            // completion of the result's column names: (open, selected item). Its keys are taken before the field sees
+            // them: Up / Down choose, Enter / Tab insert, Escape closes
+            let ac_id = fid.with("completion");
+            let (mut ac_open, mut ac_sel) = ui.data(|d| d.get_temp::<(bool, usize)>(ac_id)).unwrap_or_default();
+            let focused = ui.memory(|m| m.has_focus(fid));
+            let columns: &[String] = match result {
+                Some(RunResp::Rows { columns, .. }) => columns.get(*hidden_cols..).unwrap_or_default(),
+                _ => &[],
+            };
+            let cursor_at = |ui: &egui::Ui| -> Option<usize> {
+                TextEditState::load(ui.ctx(), fid).and_then(|s| s.cursor.char_range()).map(|c| c.primary.index.into())
+            };
+            let mut matches = match cursor_at(ui) { Some(c) if ac_open && focused => filter_completions(filter, c, columns), _ => None };
+            let mut accept = None;
+            if let Some((_, items)) = &matches {
+                ui.input_mut(|i| {
+                    if i.consume_key(Modifiers::NONE, Key::ArrowDown) { ac_sel = (ac_sel + 1) % items.len(); }
+                    if i.consume_key(Modifiers::NONE, Key::ArrowUp) { ac_sel = (ac_sel + items.len() - 1) % items.len(); }
+                    if i.consume_key(Modifiers::NONE, Key::Enter) || i.consume_key(Modifiers::NONE, Key::Tab) { accept = Some(ac_sel); }
+                    if i.consume_key(Modifiers::NONE, Key::Escape) { ac_open = false; }
+                });
+            }
+            let out = egui::TextEdit::singleline(&mut *filter).id(fid)
+                .hint_text(tr("WHERE condition, e.g. SAL > 1000 AND ENAME LIKE 'S%'")).desired_width(ui.available_width() - 40.).show(ui);
+            let r = out.response;
+            // the list opens under the text cursor (within the field, which may be scrolled)
+            let list_x = |at: usize| (out.galley_pos.x + out.galley.pos_from_cursor(CCursor::new(at)).left())
+                .clamp(r.rect.left(), r.rect.right() - 40.);
+            if r.changed() {
+                // typing opens the list when the word before the cursor starts a column's name
+                matches = cursor_at(ui).and_then(|c| filter_completions(filter, c, columns));
+                (ac_open, ac_sel) = (matches.is_some(), 0);
+            }
+            if !ac_open || !r.has_focus() { matches = None; }
+            if let Some((_, items)) = matches.as_ref().filter(|_| accept.is_none()) {
+                ac_sel = ac_sel.min(items.len() - 1);
+                egui::Area::new(fid.with("completion_list")).order(Order::Foreground).fixed_pos(pos2(list_x(cursor_at(ui).unwrap_or(0)), r.rect.bottom() + 2.))
+                    .show(ui.ctx(), |ui| egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        egui::ScrollArea::vertical().max_height(220.).show(ui, |ui| {
+                            for (k, item) in items.iter().enumerate() {
+                                let l = ui.add(egui::Button::selectable(k == ac_sel, RichText::new(item).monospace()));
+                                if k == ac_sel { l.scroll_to_me(None); }
+                                if l.clicked() { accept = Some(k); }
+                            }
+                        });
+                    }));
+            }
+            if let (Some(k), Some((start, items))) = (accept, &matches) {
+                let chars: Vec<char> = filter.chars().collect();
+                let end = cursor_at(ui).unwrap_or(*start).min(chars.len());
+                // the rest of the word after the cursor is replaced too
+                let end = end + chars[end..].iter().take_while(|c| is_ident_char(**c)).count();
+                let item = &items[k];
+                *filter = chars[..*start].iter().copied().chain(item.chars()).chain(chars[end..].iter().copied()).collect();
+                let mut st = TextEditState::load(ui.ctx(), fid).unwrap_or_default();
+                st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(start + item.chars().count()))));
+                st.store(ui.ctx(), fid);
+                r.request_focus();
+                ac_open = false;
+            }
+            ui.data_mut(|d| d.insert_temp(ac_id, (ac_open, ac_sel)));
             // "Filter by this column…" put the column's name there: the condition is typed after it
             if std::mem::take(focus_filter) {
                 r.request_focus();
@@ -4195,8 +4274,43 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
     }).inner
 }
 
+/// A name's character, for the filter bar's completion (letters, digits, `_ $ #`, and a quoted name's `"`).
+fn is_ident_char(c: char) -> bool { c.is_alphanumeric() || "_$#\"".contains(c) }
+
+/// The filter bar's completion: the column names that the word before the char index `cursor` starts (ignoring case),
+/// in their SQL form, and where that word starts. None in a string literal, after no word, or when the only name is the
+/// word itself.
+fn filter_completions(text: &str, cursor: usize, columns: &[String]) -> Option<(usize, Vec<String>)> {
+    let chars: Vec<char> = text.chars().collect();
+    let cursor = cursor.min(chars.len());
+    if chars[..cursor].iter().filter(|&&c| c == '\'').count() % 2 == 1 { return None; }
+    let start = cursor - chars[..cursor].iter().rev().take_while(|c| is_ident_char(**c)).count();
+    // a number is not a name
+    if start == cursor || chars[start].is_ascii_digit() { return None; }
+    let word = chars[start..cursor].iter().filter(|&&c| c != '"').collect::<String>().to_uppercase();
+    let mut items: Vec<String> = columns.iter().filter(|c| c.to_uppercase().starts_with(&word))
+        .map(|c| common::table::display_name(c)).collect();
+    items.dedup();
+    let typed: String = chars[start..cursor].iter().collect();
+    if items.is_empty() || (items.len() == 1 && items[0].eq_ignore_ascii_case(&typed)) { return None; }
+    Some((start, items))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn filter_bar_completion() {
+        use super::filter_completions;
+        let cols: Vec<String> = ["EMPNO", "ENAME", "SAL", "Mixed Case"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(filter_completions("e", 1, &cols), Some((0, vec!["EMPNO".into(), "ENAME".into()])));
+        assert_eq!(filter_completions("sal > 1 and en", 14, &cols), Some((12, vec!["ENAME".into()])));
+        assert_eq!(filter_completions("ENAME", 5, &cols), None);
+        assert_eq!(filter_completions("ename = 'e", 10, &cols), None);
+        assert_eq!(filter_completions("sal > 1", 7, &cols), None);
+        assert_eq!(filter_completions("\"mi", 3, &cols), Some((0, vec!["\"Mixed Case\"".into()])));
+        assert_eq!(filter_completions("x ", 2, &cols), None);
+    }
+
     #[test]
     fn schema_of_login() {
         use super::schema_of;

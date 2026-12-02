@@ -211,6 +211,10 @@ msgid "Opened {} {}"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "The saved filter and sorting failed and were removed{}: {}"
+msgstr ""
+
+#: ui/src/app.rs
 msgid " · took {}"
 msgstr ""
 
