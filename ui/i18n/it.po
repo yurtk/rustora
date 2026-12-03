@@ -57,7 +57,7 @@ msgstr "La tabella {} torna con il suo nome originale."
 msgid "This commits your open transaction, as all DDL does."
 msgstr "Questo esegue il commit della transazione aperta, come ogni DDL."
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -94,7 +94,7 @@ msgid "No results"
 msgstr "Nessun risultato"
 
 #. position: "3 of 12" (search results)
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/diff_view.rs
 msgid "{} of {}"
 msgstr "{} di {}"
 
@@ -142,7 +142,7 @@ msgstr "Sostituisci tutto"
 msgid "{} replaced"
 msgstr "{} sostituiti"
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/diff_view.rs
 msgid "Not connected"
 msgstr "Non connesso"
 
@@ -153,6 +153,10 @@ msgstr "Disconnesso"
 #: ui/src/app.rs
 msgid "Search in source"
 msgstr "Cerca nel sorgente"
+
+#: ui/src/app.rs
+msgid "Changed by the diff and not compiled yet: check it, then press F5"
+msgstr "Modificato dal diff e non ancora compilato: controllare, poi premere F5"
 
 #: ui/src/app.rs
 msgid "Language and territory not set: \"{}\" / \"{}\" are not valid names"
@@ -183,12 +187,12 @@ msgid "Connected; the password could not be saved: {}"
 msgstr "Connesso; impossibile salvare la password: {}"
 
 #: ui/src/app.rs
-msgid "Opened {}"
-msgstr "Aperto {}"
-
-#: ui/src/app.rs
 msgid "Saved {}"
 msgstr "Salvato {}"
+
+#: ui/src/app.rs
+msgid "Opened {}"
+msgstr "Aperto {}"
 
 #: ui/src/app.rs
 msgid "Cancelled"
@@ -491,13 +495,13 @@ msgstr "Esegui script (Maiusc+F5)"
 msgid "Run all the statements, one after another, with a log; stops at the first error"
 msgstr "Esegui tutte le istruzioni una dopo l’altra, con un registro; si ferma al primo errore"
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/diff_view.rs
 msgid "Open…"
 msgstr "Apri…"
 
-#: ui/src/app.rs
-msgid "Open a SQL file in a new tab (Ctrl+O)"
-msgstr "Apri un file SQL in una nuova scheda (Ctrl+O)"
+#: ui/src/app.rs ui/src/diff_view.rs
+msgid "Open a SQL or diff file in a new tab (Ctrl+O)"
+msgstr "Apri un file SQL o diff in una nuova scheda (Ctrl+O)"
 
 #: ui/src/app.rs
 msgid "Save to {} (Ctrl+S)"
@@ -564,6 +568,10 @@ msgstr "Chiudendo questa scheda si perde: {}."
 #: ui/src/app.rs
 msgid "Close tab"
 msgstr "Chiudi scheda"
+
+#: ui/src/app.rs
+msgid "The tab {} has changes of its own: compile them, or close it first."
+msgstr "La scheda {} ha modifiche proprie: compilarle o chiuderla prima."
 
 #: ui/src/app.rs
 msgid "Saving…"
@@ -1053,7 +1061,7 @@ msgstr "Elimina"
 msgid "Loading…"
 msgstr "Caricamento…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
 msgid "Name"
 msgstr "Nome"
 
@@ -1277,7 +1285,7 @@ msgid "Unique"
 msgstr "Univoco"
 
 #. kind of table constraint (CHECK)
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/diff_apply.rs
 msgid "Check"
 msgstr "Controllo"
 
@@ -1931,6 +1939,138 @@ msgstr "Ultimo aggiornamento"
 #: ui/src/mview_dialog.rs
 msgid "Staleness"
 msgstr "Stato di aggiornamento"
+
+#: ui/src/diff_view.rs
+msgid "Open as text"
+msgstr "Apri come testo"
+
+#: ui/src/diff_view.rs
+msgid "Open the diff file itself in an editor tab"
+msgstr "Apri il file diff stesso in una scheda dell'editor"
+
+#: ui/src/diff_view.rs
+msgid "The diff looks incomplete: it cannot be applied"
+msgstr "Il diff sembra incompleto: non può essere applicato"
+
+#: ui/src/diff_view.rs
+msgid "Apply to database…"
+msgstr "Applica al database…"
+
+#: ui/src/diff_view.rs
+msgid "Make these changes in the object's current source, and open it in an editor tab to check and compile"
+msgstr "Apportare queste modifiche al sorgente attuale dell'oggetto e aprirlo in una scheda dell'editor per controllarlo e compilarlo"
+
+#: ui/src/diff_view.rs
+msgid "Previous change"
+msgstr "Modifica precedente"
+
+#: ui/src/diff_view.rs
+msgid "Next change"
+msgstr "Modifica successiva"
+
+#: ui/src/diff_view.rs
+msgid "{} change(s)"
+msgstr "{} modifica/modifiche"
+
+#: ui/src/diff_view.rs
+msgid "Incomplete?"
+msgstr "Incompleto?"
+
+#: ui/src/diff_view.rs
+msgid "The line counts in the file do not match its lines: it was cut short or edited, and lines may be missing here"
+msgstr "I numeri di righe nel file non corrispondono alle sue righe: è stato troncato o modificato e qui possono mancare righe"
+
+#: ui/src/diff_view.rs
+msgid "Before"
+msgstr "Prima"
+
+#: ui/src/diff_view.rs
+msgid "After"
+msgstr "Dopo"
+
+#: ui/src/diff_apply.rs
+msgid "The part {} fits in several places: make this change by hand."
+msgstr "La parte {} va bene in più punti: apportare questa modifica a mano."
+
+#: ui/src/diff_apply.rs
+msgid "The part {} has no lines around it to find its place by: make this change by hand."
+msgstr "La parte {} non ha righe intorno con cui trovare il suo posto: apportare questa modifica a mano."
+
+#: ui/src/diff_apply.rs
+msgid "The part {} does not fit: the database has another text there."
+msgstr "La parte {} non va bene: il database ha un altro testo in quel punto."
+
+#: ui/src/diff_apply.rs
+msgid "The diff expects: {}"
+msgstr "Il diff si aspetta: {}"
+
+#: ui/src/diff_apply.rs
+msgid "The database has, on line {}: {}"
+msgstr "Il database ha, alla riga {}: {}"
+
+#: ui/src/diff_apply.rs
+msgid "Apply to database"
+msgstr "Applica al database"
+
+#: ui/src/diff_apply.rs
+msgid "The changes are made in the object's current source, and the result opens in an editor tab. The database changes only when you compile it there."
+msgstr "Le modifiche vengono apportate al sorgente attuale dell'oggetto e il risultato si apre in una scheda dell'editor. Il database cambia solo quando lo si compila lì."
+
+#: ui/src/diff_apply.rs
+msgid "File"
+msgstr "File"
+
+#: ui/src/diff_apply.rs
+msgid "Object type"
+msgstr "Tipo di oggetto"
+
+#: ui/src/diff_apply.rs
+msgid "(choose)"
+msgstr "(scegliere)"
+
+#: ui/src/diff_apply.rs
+msgid "in schema {}"
+msgstr "nello schema {}"
+
+#: ui/src/diff_apply.rs
+msgid "This diff creates or deletes the whole file: there is no source to change."
+msgstr "Questo diff crea o elimina l'intero file: non c'è un sorgente da modificare."
+
+#: ui/src/diff_apply.rs
+msgid "The database has all these changes already."
+msgstr "Il database ha già tutte queste modifiche."
+
+#: ui/src/diff_apply.rs
+msgid "All the changes fit: {} part(s) of the diff."
+msgstr "Tutte le modifiche vanno bene: {} parte/i del diff."
+
+#: ui/src/diff_apply.rs
+msgid "{} of them at other lines: the source has changed since, elsewhere."
+msgstr "{} di esse in altre righe: nel frattempo il sorgente è cambiato altrove."
+
+#: ui/src/diff_apply.rs
+msgid "{} more part(s) are in the database already, and were left as they are."
+msgstr "Altre {} parte/i sono già nel database e sono state lasciate come sono."
+
+#: ui/src/diff_apply.rs
+msgid "The trigger is disabled, and stays so after compiling."
+msgstr "Il trigger è disabilitato e lo resta dopo la compilazione."
+
+#: ui/src/diff_apply.rs
+msgid "Save the current source to a file first"
+msgstr "Salvare prima il sorgente attuale in un file"
+
+#: ui/src/diff_apply.rs
+msgid "Compiling commits at once and cannot be rolled back: running this file puts the old source back"
+msgstr "La compilazione viene confermata subito e non può essere annullata: eseguire questo file ripristina il vecchio sorgente"
+
+#: ui/src/diff_apply.rs
+msgid "Open in editor"
+msgstr "Apri nell'editor"
+
+#: ui/src/diff_apply.rs
+msgid "Read the object's source, and see whether the changes fit"
+msgstr "Leggere il sorgente dell'oggetto e vedere se le modifiche vanno bene"
 
 #. shown from a list of options or a message made elsewhere
 msgid "ISO 8601 (2026-11-20)"

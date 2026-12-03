@@ -283,6 +283,21 @@ pub fn created_unit(sql: &str) -> Option<CreatedUnit> {
     Some(CreatedUnit { kind, owner, name, at })
 }
 
+/// DBMS_METADATA gives a trigger as two statements, with nothing between them: CREATE TRIGGER, and `ALTER TRIGGER …
+/// ENABLE` (or DISABLE). The first one alone, and the second one; a text without it as it is.
+pub fn trigger_state(sql: &str) -> (&str, Option<&str>) {
+    if created_unit(sql).is_none_or(|u| u.kind != "TRIGGER") { return (sql, None); }
+    let toks = lex(sql);
+    let code: Vec<&Tok> = toks.iter().filter(|t| t.k != K::Comment).collect();
+    let is = |t: &Tok, w: &str| sql[t.s..t.e].eq_ignore_ascii_case(w);
+    let end = code.len() - code.iter().rev().take_while(|t| is(t, ";")).count();
+    let Some(alter) = code[..end].iter().rposition(|t| t.k == K::Ident && is(t, "ALTER")) else { return (sql, None) };
+    // ALTER TRIGGER [owner .] name ENABLE
+    let c = &code[alter..end];
+    if !matches!(c.len(), 4 | 6) || !is(c[1], "TRIGGER") || !(is(c[c.len() - 1], "ENABLE") || is(c[c.len() - 1], "DISABLE")) { return (sql, None); }
+    (sql[..c[0].s].trim_end().trim_end_matches('/').trim_end(), Some(&sql[c[0].s..c[c.len() - 1].e]))
+}
+
 /// The line and column (both from 0, the column in chars) of byte `at` of `text`.
 pub fn line_col(text: &str, at: usize) -> (usize, usize) {
     let before = &text[..at];
@@ -593,6 +608,18 @@ mod tests {
         ] {
             assert!(single_table(q).is_none(), "{q}");
         }
+    }
+
+    #[test]
+    fn trigger_states() {
+        let unit = "CREATE OR REPLACE TRIGGER \"HR\".\"T\" before insert on emp\nbegin null; end t;";
+        assert_eq!(trigger_state(&format!("{unit}\n\nALTER TRIGGER \"HR\".\"T\" DISABLE")), (unit, Some("ALTER TRIGGER \"HR\".\"T\" DISABLE")));
+        assert_eq!(trigger_state(&format!("{unit}\n/\nalter trigger t enable;\n")), (unit, Some("alter trigger t enable")));
+        assert_eq!(trigger_state(unit), (unit, None));
+        let other = "CREATE PROCEDURE p IS BEGIN NULL; END; ALTER TRIGGER t ENABLE";
+        assert_eq!(trigger_state(other), (other, None));
+        let inside = "CREATE TRIGGER t before insert on emp begin execute immediate 'x'; /* ALTER TRIGGER t ENABLE */ end;";
+        assert_eq!(trigger_state(inside), (inside, None));
     }
 
     #[test]

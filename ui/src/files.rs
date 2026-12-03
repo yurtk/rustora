@@ -1,4 +1,4 @@
-//! Opening and saving SQL files. On the desktop: native file dialogs and direct writes, on a worker thread because
+//! Opening and saving SQL files (and opening diffs, see `diff_view`). On the desktop: native file dialogs and direct writes, on a worker thread because
 //! the dialogs block. In the browser: its file picker, and saving is a download (a page cannot write to the disk).
 //!
 //! The editor always holds `\n` line ends; a file's own line ends are remembered and restored when saving.
@@ -14,7 +14,7 @@ pub struct OpenedFile {
 pub struct SavedFile { pub path: Option<String>, pub name: String }
 
 /// File types offered by the file dialogs.
-const EXTENSIONS: &[&str] = &["sql", "pks", "pkb", "prc", "fnc", "trg", "vw", "tab", "txt"];
+const EXTENSIONS: &[&str] = &["sql", "pks", "pkb", "prc", "fnc", "trg", "vw", "tab", "txt", "diff", "patch"];
 
 /// Text of a file's bytes, without a UTF-8 byte order mark, with `\n` line ends, and whether it used `\r\n`.
 /// Other encodings are refused: opening them lossily would corrupt the file when it is saved again.

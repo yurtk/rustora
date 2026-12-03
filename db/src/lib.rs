@@ -1074,6 +1074,8 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
     let is_unit = head.starts_with("declare") || head.starts_with("begin")
         || (head.starts_with("create") && !common::sql::creates_view(t)
             && ["procedure", "function", "package", "trigger", "type"].iter().any(|k| head.contains(k)));
+    // a trigger as DBMS_METADATA gives it: its ALTER TRIGGER … ENABLE / DISABLE is a statement of its own
+    let (t, state) = if is_unit { common::sql::trigger_state(t) } else { (t, None) };
     let stmt = c.execute_named(if is_unit { t } else { t.trim_end_matches(';') }, &named)?;
     let n = stmt.row_count().unwrap_or(0);
     if autocommit { c.commit()?; }
@@ -1086,7 +1088,12 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
                   ORDER BY sequence", &[&u.owner, &u.name, &u.kind])?;
             let errors = rows.map(|r| r.map(|(line, position, text, attr)| CompileError {
                 line, position, text: text.trim_end().to_string(), warning: attr.as_deref() == Some("WARNING") }))
-                .collect::<Result<_, _>>()?;
+                .collect::<Result<Vec<_>, _>>()?;
+            // (CREATE OR REPLACE enables a disabled trigger. One with errors is disabled again too, as it would fail every
+            // change of its table; its compile errors matter more than a failure here)
+            if let Some(Err(e)) = state.map(|s| c.execute(s, &[])) {
+                if errors.is_empty() { return Err(e.into()); }
+            }
             return Ok((RunResp::Compiled(errors), None));
         }
     }

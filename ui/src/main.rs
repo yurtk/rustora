@@ -9,6 +9,8 @@ mod app;
 mod clipboard;
 mod complete;
 mod debugger;
+mod diff_apply;
+mod diff_view;
 mod drop_table;
 mod files;
 mod format;

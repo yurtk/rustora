@@ -57,7 +57,7 @@ msgstr ""
 msgid "This commits your open transaction, as all DDL does."
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr ""
 
@@ -94,7 +94,7 @@ msgid "No results"
 msgstr ""
 
 #. position: "3 of 12" (search results)
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/diff_view.rs
 msgid "{} of {}"
 msgstr ""
 
@@ -142,7 +142,7 @@ msgstr ""
 msgid "{} replaced"
 msgstr ""
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/diff_view.rs
 msgid "Not connected"
 msgstr ""
 
@@ -152,6 +152,10 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Search in source"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Changed by the diff and not compiled yet: check it, then press F5"
 msgstr ""
 
 #: ui/src/app.rs
@@ -183,11 +187,11 @@ msgid "Connected; the password could not be saved: {}"
 msgstr ""
 
 #: ui/src/app.rs
-msgid "Opened {}"
+msgid "Saved {}"
 msgstr ""
 
 #: ui/src/app.rs
-msgid "Saved {}"
+msgid "Opened {}"
 msgstr ""
 
 #: ui/src/app.rs
@@ -491,12 +495,12 @@ msgstr ""
 msgid "Run all the statements, one after another, with a log; stops at the first error"
 msgstr ""
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/diff_view.rs
 msgid "Open…"
 msgstr ""
 
-#: ui/src/app.rs
-msgid "Open a SQL file in a new tab (Ctrl+O)"
+#: ui/src/app.rs ui/src/diff_view.rs
+msgid "Open a SQL or diff file in a new tab (Ctrl+O)"
 msgstr ""
 
 #: ui/src/app.rs
@@ -563,6 +567,10 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Close tab"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "The tab {} has changes of its own: compile them, or close it first."
 msgstr ""
 
 #: ui/src/app.rs
@@ -1053,7 +1061,7 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
 msgid "Name"
 msgstr ""
 
@@ -1277,7 +1285,7 @@ msgid "Unique"
 msgstr ""
 
 #. kind of table constraint (CHECK)
-#: ui/src/table_editor.rs
+#: ui/src/table_editor.rs ui/src/diff_apply.rs
 msgid "Check"
 msgstr ""
 
@@ -1930,6 +1938,138 @@ msgstr ""
 
 #: ui/src/mview_dialog.rs
 msgid "Staleness"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Open as text"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Open the diff file itself in an editor tab"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "The diff looks incomplete: it cannot be applied"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Apply to database…"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Make these changes in the object's current source, and open it in an editor tab to check and compile"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Previous change"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Next change"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "{} change(s)"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Incomplete?"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "The line counts in the file do not match its lines: it was cut short or edited, and lines may be missing here"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "Before"
+msgstr ""
+
+#: ui/src/diff_view.rs
+msgid "After"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The part {} fits in several places: make this change by hand."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The part {} has no lines around it to find its place by: make this change by hand."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The part {} does not fit: the database has another text there."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The diff expects: {}"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The database has, on line {}: {}"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "Apply to database"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The changes are made in the object's current source, and the result opens in an editor tab. The database changes only when you compile it there."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "File"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "Object type"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "(choose)"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "in schema {}"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "This diff creates or deletes the whole file: there is no source to change."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The database has all these changes already."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "All the changes fit: {} part(s) of the diff."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "{} of them at other lines: the source has changed since, elsewhere."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "{} more part(s) are in the database already, and were left as they are."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "The trigger is disabled, and stays so after compiling."
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "Save the current source to a file first"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "Compiling commits at once and cannot be rolled back: running this file puts the old source back"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "Open in editor"
+msgstr ""
+
+#: ui/src/diff_apply.rs
+msgid "Read the object's source, and see whether the changes fit"
 msgstr ""
 
 #. shown from a list of options or a message made elsewhere

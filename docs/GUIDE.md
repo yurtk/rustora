@@ -195,6 +195,27 @@ Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.
 text. Files are UTF-8 (other encodings are refused rather than corrupted) and keep their line ends. In the web build,
 Open uses the browser's file picker and Save downloads the file.
 
+**Diff files.** Open… also takes `.diff` and `.patch` files in the unified format (`diff -u`, `git diff`), and shows them
+in two panels, **Before** and **After**, that scroll together: removed lines in red, added ones in green, and the part
+of an edited line that differs marked darker. **Previous change** / **Next change** go through the changes. Only the
+lines the file has are shown, with the numbers they have in the whole text. The tab is read-only;
+**Open as text** opens the file itself in an editor. A file in another format opens as text.
+
+**Applying a diff.** **Apply to database…** in a diff's tab makes its changes in the source the database has now, for
+procedures, functions, packages, triggers, types and views of your schema. The dialog shows the object it found in the
+diff or its file name (choose another if needed); **Check** reads the source and tells whether the changes fit:
+
+- A change is made only where the lines around it are the same, also when they have moved to other lines. What others
+  changed elsewhere is kept. If a part does not fit, or fits in several places, nothing is changed, and the dialog shows
+  the first line that differs.
+- Changes the database has already are recognized and not made twice.
+- **Open in editor** opens the result in the object's tab, at the first change. The database is not changed until you
+  compile it there (F5). Before that, the source as it was is saved to a file (`NAME.before.trg`): compiling commits at
+  once, and running that file as a script (Shift+F5) puts the old source back.
+
+Tables are changed with ALTER TABLE, not this way. A trigger's source ends with `ALTER TRIGGER … ENABLE` or `DISABLE`:
+compiling runs it after CREATE TRIGGER, so a disabled trigger stays disabled.
+
 ## Query results
 
 **Paging.** A query returns its first "Page size" rows (500 by default, set at the right of the result bar or as "Rows to fetch" in **Settings**). "Fetch

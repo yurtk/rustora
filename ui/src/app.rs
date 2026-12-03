@@ -9,6 +9,7 @@ use egui_extras::{Column, TableBuilder};
 use crate::backend::Backend;
 use crate::{complete, files, secrets};
 use crate::debugger::{self, DebugTab};
+use crate::diff_view::{self, DiffView};
 use crate::source_search::{self, SourceSearch};
 use crate::table_editor::{self, TableEditor};
 use crate::table_view::{self, TableView};
@@ -37,6 +38,9 @@ enum Msg {
     NlsApplied((String, String), Result<RunOut, String>),
     Objects(Result<Vec<String>, String>),
     Source(String, String, Result<SourceResp, String>),
+    /// The current source of the object a diff is applied to, and the answer to saving it to a file.
+    DiffSource(String, Result<SourceResp, String>),
+    DiffSourceSaved(Result<Option<files::SavedFile>, String>),
     Run(u64, Result<RunOut, String>),
     /// Commit (true) or rollback ended; whether a transaction is still open; close the app afterwards.
     TxEnded(bool, Result<bool, String>, bool),
@@ -147,6 +151,8 @@ enum SavedTab {
     SearchText { query: String, match_case: bool },
     /// A Scheduler job's tab.
     Job { name: String, section: job_view::Section },
+    /// A diff file: its text, as the file may be gone by then.
+    Diff { title: String, text: String, file_path: Option<String>, crlf: bool },
 }
 
 /// The tabs open when a login's session ended, opened again on its next login (user and connect string). Results,
@@ -295,6 +301,8 @@ struct Tab {
     table: Option<TableEditor>,
     /// Set for the "Search in source" tab.
     search: Option<SourceSearch>,
+    /// A diff file, shown before / after.
+    diff: Option<DiffView>,
     /// Set for a table's Columns / Data / SQL tab; `sql` holds its Data query.
     table_view: Option<TableView>,
     /// Set for a Scheduler job's tab; `sql` holds its Run log query.
@@ -433,7 +441,7 @@ impl Tab {
         Self {
             id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
-            filter: String::new(), order: None, focus_filter: false, restored_shape: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, table_view: None, job: None, debug: None, find: Find::default(),
+            filter: String::new(), order: None, focus_filter: false, restored_shape: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, diff: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
             script: None, script_log: vec![], run_text: None, unit_at: None, compile_errors: vec![],
         }
@@ -441,7 +449,7 @@ impl Tab {
 
     /// This tab is a SQL (or object source) editor, not a special tab.
     fn is_sql_editor(&self) -> bool {
-        self.table.is_none() && self.search.is_none() && self.debug.is_none() && self.table_view.is_none() && self.job.is_none()
+        self.table.is_none() && self.search.is_none() && self.diff.is_none() && self.debug.is_none() && self.table_view.is_none() && self.job.is_none()
     }
 
     /// The tab shows its result grid in a section of its own (a table's Data, a job's Run log), not in the results panel.
@@ -764,6 +772,8 @@ pub struct App {
     session_owner: Option<String>,
     /// The Drop dialog of a table, from the object browser's menu.
     drop_table: Option<crate::drop_table::DropTable>,
+    /// "Apply to database…" of a diff tab.
+    diff_apply: Option<crate::diff_apply::ApplyDiff>,
     /// Bind variables' values entered this session, and the dialog asking for them before a run.
     bind_values: crate::bind_dialog::Remembered,
     bind_ask: Option<crate::bind_dialog::BindAsk>,
@@ -821,7 +831,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, session_dirty: false, recycle_ask: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, session_dirty: false, recycle_ask: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -893,6 +903,8 @@ impl App {
                 Some(SavedTab::SearchText { query: f.query.clone(), match_case: f.match_case })
             } else if let Some(j) = &t.job {
                 j.name.clone().map(|name| SavedTab::Job { name, section: j.section })
+            } else if let Some(d) = &t.diff {
+                Some(SavedTab::Diff { title: t.title.clone(), text: d.text.clone(), file_path: t.file_path.clone(), crlf: t.crlf })
             } else if t.debug.is_some() {
                 None
             } else {
@@ -908,7 +920,7 @@ impl App {
     }
 
     /// On a login: the open tabs are remembered for the login they belonged to, and the new login's remembered tabs
-    /// are opened. On the first login after start, tabs with typed SQL stay open too. Logging in again as the same
+    /// are opened. On the first login after start, tabs with typed SQL and diffs stay open too. Logging in again as the same
     /// user keeps the tabs as they are.
     fn switch_session(&mut self, ctx: &egui::Context) {
         let key = session_key(&self.login);
@@ -922,7 +934,7 @@ impl App {
             return;
         };
         // the tabs that go: their cursors and debug sessions end
-        let keep: Vec<bool> = self.tabs.iter().map(|t| first && t.search.is_none() && t.unsaved().iter().any(|u| u == tr("typed SQL"))).collect();
+        let keep: Vec<bool> = self.tabs.iter().map(|t| first && (t.diff.is_some() || t.search.is_none() && t.unsaved().iter().any(|u| u == tr("typed SQL")))).collect();
         let mut i = 0;
         self.tabs.retain(|t| {
             let k = keep[i];
@@ -972,8 +984,33 @@ impl App {
                     self.open_job(Some(name));
                     if let Some(j) = &mut self.tabs[self.active].job { j.section = section; }
                 }
+                SavedTab::Diff { title, text, file_path, crlf } => if let Some(d) = DiffView::parse(&text) {
+                    self.add_tab(title, String::new(), false);
+                    let t = self.tabs.last_mut().unwrap();
+                    (t.diff, t.file_path, t.crlf) = (Some(d), file_path, crlf);
+                },
             }
         }
+    }
+
+    /// Opens the source a diff was applied to in the object's editor tab, not compiled yet, at the first change.
+    fn open_patched(&mut self, ctx: &egui::Context) {
+        let Some(d) = self.diff_apply.take() else { return };
+        dialog_closed(ctx);
+        let Some(p) = d.patched() else { return };
+        let (kind, name) = d.object();
+        let title = format!("{kind}: {name}");
+        match self.tabs.iter().position(|t| t.title == title && t.is_sql_editor()) {
+            Some(i) => self.active = i,
+            None => self.add_tab(title, String::new(), true),
+        }
+        let t = &mut self.tabs[self.active];
+        (t.sql, t.saved_sql, t.is_object) = (p.text.clone(), p.before.clone(), true);
+        t.compile_errors.clear();
+        t.status = tr("Changed by the diff and not compiled yet: check it, then press F5").into();
+        let starts = line_starts(&t.sql);
+        let at = starts[p.line.min(starts.len() - 1)].1; // (lines removed at the end: there is none after them)
+        t.find.select = Some((at, at));
     }
 
     /// Opens the structure editor of a table (its dictionary name), or of a new table.
@@ -1337,6 +1374,19 @@ impl App {
                 self.add_tab(format!("{kind}: {name}"), r.text, true);
                 if let Some((q, case, line)) = jump { self.tabs.last_mut().unwrap().find.jump(q, case, line); }
             }
+            // (not the answer to a dialog cancelled meanwhile)
+            Msg::DiffSource(name, r) => if let Some(d) = self.diff_apply.as_mut().filter(|d| d.waits_for(&name)) { d.read(r.map(|s| s.text)); },
+            Msg::DiffSourceSaved(r) => {
+                self.file_dialog = false;
+                match r {
+                    Ok(Some(f)) => {
+                        self.open_patched(ctx);
+                        self.status = trf!("Saved {}", f.path.as_deref().unwrap_or(&f.name));
+                    }
+                    Ok(None) => {} // the file dialog was cancelled: back in this one
+                    Err(e) => if let Some(d) = self.diff_apply.as_mut() { d.error = Some(crate::i18n::tr_msg(&e)); },
+                }
+            }
             Msg::DebugTemplate(id, r) => if let Some(d) = self.debug_tab(id) { d.loaded(r) },
             Msg::DebugStopped(id, run, r) => if let Some(d) = self.debug_tab(id) { d.stopped(run, r) },
             Msg::DebugValues(id, r) => if let Some(d) = self.debug_tab(id) { d.values(r) },
@@ -1345,9 +1395,20 @@ impl App {
                 self.file_dialog = false;
                 match r {
                     Ok(Some(f)) => {
-                        // a file already open in a tab is shown there, with any edits it has
-                        match f.path.as_ref().and_then(|p| self.tabs.iter().position(|t| t.file_path.as_ref() == Some(p))) {
-                            Some(i) => self.active = i,
+                        // a diff is shown before / after (as text when it has no changes in the unified format)
+                        let diff = if diff_view::is_diff_name(&f.name) { DiffView::parse(&f.text) } else { None };
+                        // a file already open in a tab is shown there, with any edits it has; a diff as it is now
+                        let open = f.path.as_ref().and_then(|p| self.tabs.iter().position(|t| t.file_path.as_ref() == Some(p) && t.diff.is_some() == diff.is_some()));
+                        match open {
+                            Some(i) => {
+                                self.active = i;
+                                if diff.is_some() { (self.tabs[i].diff, self.tabs[i].crlf) = (diff, f.crlf); }
+                            }
+                            None if diff.is_some() => {
+                                self.add_tab(f.name.clone(), String::new(), false);
+                                let t = self.tabs.last_mut().unwrap();
+                                (t.diff, t.file_path, t.crlf) = (diff, f.path, f.crlf);
+                            }
                             None => {
                                 self.add_tab(f.name.clone(), f.text, false);
                                 let t = self.tabs.last_mut().unwrap();
@@ -2212,6 +2273,7 @@ impl eframe::App for App {
         let mut go_back = false; // Alt+Left, Back
         // Ctrl+O, Ctrl+S, Ctrl+Shift+S (the more specific shortcut first: extra Shift is ignored otherwise)
         let mut file_cmd = None::<FileCmd>;
+        let mut diff_text = None::<usize>; // "Open as text" of a diff
         let mut outline_key = false; // Ctrl+Shift+O: the outline's filter
         if !self.close_prompt && self.close_ask.is_none() {
             ctx.input_mut(|i| {
@@ -2229,7 +2291,7 @@ impl eframe::App for App {
         // (a table's tab shows its grid as its Data section instead)
         let mut view_action = None::<(usize, table_view::Action)>;
         let mut job_action = None::<(usize, job_view::Action)>;
-        if self.tabs.get(self.active).is_none_or(|t| !t.grid_in_section()) {
+        if self.tabs.get(self.active).is_none_or(|t| !t.grid_in_section() && t.diff.is_none()) {
             // Each tab has its own results panel, which keeps the height it is dragged to: a small one until a query
             // returns rows there, then one half the window high. A database object's source (procedure, function,
             // package, a DDL to run) never shows rows: it has only the status line, for the compile result (and its errors).
@@ -2324,6 +2386,16 @@ impl eframe::App for App {
                 debug_action = ui.push_id(("debug", id), |ui| debugger::show(ui, d)).inner;
             } else if let Some(s) = self.tabs.get_mut(self.active).and_then(|t| t.search.as_mut()) {
                 search_action = source_search::show(ui, s);
+            } else if let Some(t) = self.tabs.get_mut(active).filter(|t| t.diff.is_some()) {
+                let path = t.file_path.as_deref();
+                let d = t.diff.as_mut().unwrap();
+                match ui.push_id(("diff", t.id), |ui| diff_view::show(ui, d, path, self.connected)).inner {
+                    diff_view::Action::Apply =>
+                        self.diff_apply = Some(crate::diff_apply::ApplyDiff::new(d, schema_of(&self.login.user))),
+                    diff_view::Action::Open => file_cmd = Some(FileCmd::Open),
+                    diff_view::Action::OpenAsText => diff_text = Some(active),
+                    diff_view::Action::None => {}
+                }
             } else if let Some((id, ed)) = self.tabs.get_mut(self.active).and_then(|t| Some((t.id, t.table.as_mut()?))) {
                 table_action = ui.push_id(("table", id), |ui| table_editor::show(ui, ed, &self.tablespaces)).inner;
             } else if let Some(t) = self.tabs.get_mut(self.active) {
@@ -2335,7 +2407,7 @@ impl eframe::App for App {
                         run_script = true;
                     }
                     ui.separator();
-                    if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL file in a new tab (Ctrl+O)")).clicked() { file_cmd = Some(FileCmd::Open); }
+                    if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL or diff file in a new tab (Ctrl+O)")).clicked() { file_cmd = Some(FileCmd::Open); }
                     let save_tip = match &t.file_path {
                         Some(p) => trf!("Save to {} (Ctrl+S)", p),
                         None => tr("Save to a file (Ctrl+S)").to_string(),
@@ -2614,6 +2686,30 @@ impl eframe::App for App {
                 None => {}
             }
         }
+        if let Some(d) = self.diff_apply.as_mut() {
+            // (it stays, without answering, while the old source is being saved)
+            match crate::diff_apply::show(ctx, d).filter(|_| !self.file_dialog) {
+                Some(crate::diff_apply::Answer::Read(req)) => {
+                    let object = format!("{} {}", req.kind, req.name);
+                    self.backend.source(req, self.cb(ctx, move |r| Msg::DiffSource(object, r)));
+                }
+                Some(crate::diff_apply::Answer::Open) => {
+                    let (kind, name) = d.object();
+                    let title = format!("{kind}: {name}");
+                    if self.tabs.iter().any(|t| t.title == title && t.is_sql_editor() && t.sql_changed()) {
+                        d.error = Some(trf!("The tab {} has changes of its own: compile them, or close it first.", title));
+                    } else if let Some((name, text)) = d.restore_script().filter(|_| d.keep()) {
+                        d.error = None;
+                        self.file_dialog = cfg!(not(target_arch = "wasm32"));
+                        files::save(None, name, text, cfg!(windows), self.cb(ctx, Msg::DiffSourceSaved));
+                    } else {
+                        self.open_patched(ctx);
+                    }
+                }
+                Some(crate::diff_apply::Answer::Cancel) => self.diff_apply = None,
+                None => {}
+            }
+        }
         if let Some(d) = self.drop_table.as_mut() {
             match crate::drop_table::show(ctx, d, self.connected && self.open_tx) {
                 Some(crate::drop_table::Answer::Drop(sql)) if self.connected => {
@@ -2640,6 +2736,19 @@ impl eframe::App for App {
             let kind = self.kind_name().to_string();
             let b = ObjReq { kind: kind.clone(), name: name.clone() };
             self.backend.source(b, self.cb(ctx, move |r| Msg::Source(kind, name, r)));
+        }
+        if let Some(t) = diff_text.and_then(|i| self.tabs.get(i)) {
+            let (title, path) = (t.title.clone(), t.file_path.clone());
+            let text = t.diff.as_ref().map(|d| d.text.clone()).unwrap_or_default();
+            match path.as_ref().and_then(|p| self.tabs.iter().position(|t| t.file_path.as_ref() == Some(p) && t.diff.is_none())) {
+                Some(i) => self.active = i,
+                None => {
+                    let crlf = t.crlf;
+                    self.add_tab(title.clone(), text, false);
+                    let t = self.tabs.last_mut().unwrap();
+                    (t.file_name, t.file_path, t.crlf) = (Some(title), path, crlf);
+                }
+            }
         }
         // one native dialog at a time; the browser's picker may never report being cancelled, so it is not tracked
         if let Some(cmd) = file_cmd.filter(|_| !self.file_dialog) {
@@ -4360,6 +4469,7 @@ mod tests {
             SavedTab::TableEditor { name: "DEPT".into() },
             SavedTab::Search,
             SavedTab::SearchText { query: "dbms_output".into(), match_case: true },
+            SavedTab::Diff { title: "a.diff".into(), text: "--- a\n+++ b\n".into(), file_path: Some("/x/a.diff".into()), crlf: true },
         ]};
         let map = std::collections::HashMap::from([(session_key(&l), s.clone())]);
         let back: std::collections::HashMap<String, Session> = serde_json::from_str(&serde_json::to_string(&map).unwrap()).unwrap();
