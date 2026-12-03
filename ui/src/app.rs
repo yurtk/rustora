@@ -3514,7 +3514,7 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             let r = out.response;
             // the list opens under the text cursor (within the field, which may be scrolled)
             let list_x = |at: usize| (out.galley_pos.x + out.galley.pos_from_cursor(CCursor::new(at)).left())
-                .clamp(r.rect.left(), r.rect.right() - 40.);
+                .min(r.rect.right() - 40.).max(r.rect.left()); // (not `clamp`: it panics when the field is narrower than 40)
             if r.changed() {
                 // typing opens the list when the word before the cursor starts a column's name
                 matches = cursor_at(ui).and_then(|c| filter_completions(filter, c, columns));

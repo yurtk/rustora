@@ -397,8 +397,9 @@ fn triggers(ui: &mut egui::Ui, list: &[TriggerInfo], shown: &mut Option<String>,
         }
     });
     let (warn, weak) = (ui.visuals().warn_fg_color, ui.visuals().weak_text_color());
-    // the list takes up to a third of the height, the DDL the rest
-    let list_height = (ui.available_height() / 3.).clamp(60., 20. + 18. * list.len() as f32);
+    // the list takes up to a third of the height, the DDL the rest (not `clamp`: one or two triggers need less than 60,
+    // and it panics when the minimum is above the maximum)
+    let list_height = (ui.available_height() / 3.).max(60.).min(20. + 18. * list.len() as f32);
     ui.push_id("triggers", |ui| {
         let mut tb = TableBuilder::new(ui).striped(true).resizable(true).sense(egui::Sense::click()).max_scroll_height(list_height)
             .min_scrolled_height(0.).vscroll(true);
@@ -491,6 +492,17 @@ mod tests {
         t.ddl_loaded(Ok("CREATE TABLE EMP".into()));
         t.ddl = Some(Ok("x".into()));
         assert!(!t.edited());
+    }
+
+    #[test]
+    fn triggers_section_draws_any_number() {
+        for n in 0..6 {
+            let list = (0..n).map(|k| TriggerInfo { name: format!("T{k}"), ..Default::default() }).collect();
+            let mut v = TableView::new("EMP".into(), false);
+            v.section = Section::Triggers;
+            v.triggers_loaded(Ok(list));
+            egui::__run_test_ui(|ui| { body(ui, &mut v, |_, _| {}); });
+        }
     }
 
     #[test]
