@@ -351,6 +351,14 @@ msgid "Uncommitted changes or row locks in this session"
 msgstr "Незафіксовані зміни або блокування рядків у цьому сеансі"
 
 #: ui/src/app.rs
+msgid "Line {}, column {}"
+msgstr "Рядок {}, стовпець {}"
+
+#: ui/src/app.rs
+msgid "The cursor's place in the text"
+msgstr "Місце курсора в тексті"
+
+#: ui/src/app.rs
 msgid "Close RustOra?"
 msgstr "Закрити RustOra?"
 
@@ -876,6 +884,14 @@ msgstr "Перейти туди, де це оголошено: у цьому т�
 #: ui/src/app.rs
 msgid "Open declaration of {}"
 msgstr "Перейти до оголошення {}"
+
+#: ui/src/app.rs
+msgid "Go to the beginning of the block"
+msgstr "Перейти до початку блоку"
+
+#: ui/src/app.rs
+msgid "Go to the end of the block"
+msgstr "Перейти до кінця блоку"
 
 #. go back to where the cursor was before a jump
 #: ui/src/app.rs

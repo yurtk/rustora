@@ -185,8 +185,18 @@ member to go to it; the member the cursor is in is highlighted. **⇄** (or Ctrl
 member's declaration in the specification to its body and back, overloads matched by their order. Ctrl+Shift+O puts
 the cursor in the outline's filter: type part of a name and press Enter to go to the first match.
 
+**Cursor position.** The status bar at the bottom shows the cursor's line and column, counted in characters from 1.
+Up, Down, PageUp and PageDown keep the cursor in its column, on shorter and empty lines too. Past the end of a line, Left
+and Backspace move back towards the end and Right further away; typing or pasting there fills the gap with spaces.
+
 **Brackets.** When the cursor is next to a bracket, it and its partner are boxed; a bracket without a partner is
 boxed in red. Brackets in strings and comments are left out.
+
+**Blocks.** A thin line runs down the left side of the PL/SQL block the cursor is in, from its first line to its END. With
+the cursor at a keyword of the block (IF, ELSIF, ELSE, END IF; FOR, LOOP, END LOOP; CASE; BEGIN, EXCEPTION, END;
+PROCEDURE, …), all of them are boxed. Alt+Up goes to the beginning of the block and Alt+Down to its END; pressed again,
+they go to those of the block around it. Both are in the right-click menu too. Blocks are found by their keywords, so
+badly indented code works as well.
 
 **Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
 Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.

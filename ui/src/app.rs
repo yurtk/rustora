@@ -1,5 +1,6 @@
 use crate::i18n::{tr, trf};
 use common::*;
+use common::blocks::Block;
 use common::regional::{ColKind, Regional};
 use eframe::egui::{
     self, pos2, text::{CCursor, LayoutJob, TextFormat}, text_edit::TextEditState, text_selection::CCursorRange, vec2,
@@ -789,6 +790,8 @@ pub struct App {
     logout_ask: bool,
     /// The editor shown in the last frame (a SQL tab's or a view's SQL): one shown anew takes the focus.
     editor_shown: Option<egui::Id>,
+    /// Its cursor's line and column (from 1), for the status bar.
+    cursor_pos: Option<(usize, usize)>,
     /// The session's tabs are to be written to disk now (after a logout).
     session_dirty: bool,
     /// The texts of the "Search in source" tabs as last written to disk (with the session).
@@ -831,7 +834,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, session_dirty: false, recycle_ask: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, recycle_ask: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -2016,6 +2019,10 @@ impl eframe::App for App {
                         ui.colored_label(ui.visuals().warn_fg_color, tr("● Transaction open"))
                             .on_hover_text(tr("Uncommitted changes or row locks in this session"));
                     }
+                    if let Some((line, col)) = self.cursor_pos {
+                        ui.separator();
+                        ui.label(trf!("Line {}, column {}", line, col)).on_hover_text(tr("The cursor's place in the text"));
+                    }
                 });
             });
         });
@@ -2324,6 +2331,7 @@ impl eframe::App for App {
 
         // the editor drawn this frame (a SQL tab's or a view's SQL)
         let mut editor_now: Option<egui::Id> = None;
+        let mut cursor_now = None;
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (i, t) in self.tabs.iter().enumerate() {
@@ -2361,6 +2369,7 @@ impl eframe::App for App {
                             if reveal { ui.memory_mut(|m| m.request_focus(eid)); }
                             editor_now = Some(eid);
                             (want_cols, d, _) = editor(ui, text, eid, ac, cols, names, find, false, &[], reveal);
+                            cursor_now = cursor_line_col(ui.ctx(), eid, text);
                             declaration = d.map(|(n, _)| (n, None));
                         });
                         if !matches!(a, table_view::Action::None) { view_action = Some((active, a)); }
@@ -2461,6 +2470,7 @@ impl eframe::App for App {
                 let (d, back);
                 (want_cols, d, back) = editor(ui, &mut t.sql, eid, &mut t.ac, &self.cols, &self.names, &mut t.find, !self.back.is_empty(),
                     &t.compile_errors, reveal);
+                cursor_now = cursor_line_col(ctx, eid, &t.sql);
                 go_back |= back;
                 // a name declared in this text (a cursor, variable, local procedure…) is gone to here; others are looked
                 // up in the database
@@ -2479,6 +2489,11 @@ impl eframe::App for App {
         });
         // no editor shown this frame: the next one shown is chosen anew, and takes the focus
         self.editor_shown = editor_now;
+        // (the status bar is drawn before the editor: again, with the new place)
+        if self.cursor_pos != cursor_now {
+            self.cursor_pos = cursor_now;
+            ctx.request_repaint();
+        }
 
         if ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::unique(STOP_REQUEST))).is_some() { self.backend.cancel(); }
         self.blob_viewer(ctx);
@@ -4019,14 +4034,161 @@ pub(crate) fn page_cursor(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::Text
     let mut st = o.state.clone();
     let Some(r) = st.cursor.char_range() else { return };
     let cur = o.galley.pos_from_cursor(r.primary);
+    // (the column to keep, as with Up / Down: the cursor may be on a shorter line)
+    let x = r.h_pos.unwrap_or(cur.center().x);
     let step = ((view_h / row_h) as i32 - 1).max(1) as f32;
     let y = (cur.center().y + page as f32 * step * row_h).clamp(0., o.galley.rect.height());
-    let new = o.galley.cursor_from_pos(vec2(cur.center().x, y));
+    let new = o.galley.cursor_from_pos(vec2(x, y));
     let sec = if shift { r.secondary } else { new };
-    st.cursor.set_char_range(Some(CCursorRange::two(sec, new)));
+    st.cursor.set_char_range(Some(CCursorRange { h_pos: Some(x), ..CCursorRange::two(sec, new) }));
     st.store(ui.ctx(), id);
     let rect = o.galley.pos_from_cursor(new).translate(o.galley_pos.to_vec2());
     ui.scroll_to_rect(rect, None);
+}
+
+/// The line and column (from 1, in characters) of char index `at`.
+fn char_line_col(text: &str, at: usize) -> (usize, usize) {
+    text.chars().take(at).fold((1, 1), |(line, col), c| if c == '\n' { (line + 1, 1) } else { (line, col + 1) })
+}
+
+/// Where the cursor of the editor `id` is in its text.
+fn cursor_line_col(ctx: &egui::Context, id: egui::Id, text: &str) -> Option<(usize, usize)> {
+    let r = TextEditState::load(ctx, id)?.cursor.char_range()?;
+    let (line, col) = char_line_col(text, r.primary.index.0);
+    let past = ctx.data(|d| d.get_temp::<Caret>(id.with("caret"))).map_or(0, |c| c.past);
+    Some((line, col + past))
+}
+
+/// Where an editor shows its cursor. Up and Down keep it in its column on a line that is too short for it (egui
+/// remembers the column, but shows the cursor at the line's end): it is then `past` columns after the end.
+#[derive(Clone, Copy, PartialEq)]
+struct Caret {
+    /// In the text's layout.
+    rect: egui::Rect,
+    past: usize,
+    /// When it came there: it blinks from then on.
+    since: f64,
+}
+
+/// Where the column is kept is known once the TextEdit has handled Up or Down. Keys that depend on it and came in the
+/// same frame (a quick typist, a slow frame) wait for the next one.
+fn keys_after_rows(ctx: &egui::Context, id: egui::Id) {
+    let key = id.with("later_keys");
+    let waited = ctx.data_mut(|d| d.remove_temp::<Vec<egui::Event>>(key)).unwrap_or_default();
+    let later = ctx.input_mut(|i| {
+        i.events.splice(0..0, waited);
+        let at = split_after_rows(&i.events)?;
+        let (later, now) = i.events.drain(..).enumerate().partition::<Vec<_>, _>(|(k, e)| *k >= at
+            && matches!(e, egui::Event::Key { .. } | egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Copy | egui::Event::Cut | egui::Event::Ime(_)));
+        i.events = now.into_iter().map(|e| e.1).collect();
+        Some(later.into_iter().map(|e| e.1).collect::<Vec<_>>())
+    });
+    if let Some(later) = later {
+        ctx.data_mut(|d| d.insert_temp(key, later));
+        ctx.request_repaint();
+    }
+}
+
+/// The first of the events that has to wait for an Up or Down before it.
+fn split_after_rows(events: &[egui::Event]) -> Option<usize> {
+    let pressed = |e: &egui::Event, keys: &[Key]| matches!(e, egui::Event::Key { key, pressed: true, modifiers, .. } if modifiers.is_none() && keys.contains(key));
+    let row = events.iter().position(|e| pressed(e, &[Key::ArrowUp, Key::ArrowDown]))?;
+    let next = events[row..].iter().position(|e| matches!(e, egui::Event::Text(_) | egui::Event::Paste(_) | egui::Event::Ime(_))
+        || pressed(e, &[Key::ArrowLeft, Key::ArrowRight, Key::Backspace, Key::Tab]))?;
+    Some(row + next)
+}
+
+/// The keys for a cursor past the end of its line, before the TextEdit (which has it at the end) sees them. Left and
+/// Backspace go back towards the end, Right further away. Typing and pasting fill the gap with spaces first.
+fn past_end_keys(ctx: &egui::Context, id: egui::Id, text: &mut String, char_w: f32) {
+    let Some(caret) = ctx.data(|d| d.get_temp::<Caret>(id.with("caret"))).filter(|c| c.past > 0) else { return };
+    let Some(mut st) = TextEditState::load(ctx, id) else { return };
+    let Some(r) = st.cursor.char_range().filter(|r| r.is_empty() && r.h_pos.is_some()) else { return };
+    let at = byte_at(text, r.primary.index.0);
+    let (first, last) = (!text[..at].contains('\n'), !text[at..].contains('\n'));
+    let (mut past, mut typed) = (caret.past, false);
+    ctx.input_mut(|i| i.events.retain(|e| {
+        if typed || past == 0 { return true; }
+        match e {
+            egui::Event::Text(t) | egui::Event::Paste(t) | egui::Event::Ime(egui::ImeEvent::Commit(t) | egui::ImeEvent::Preedit { text: t, .. }) =>
+                typed = !matches!(t.as_str(), "" | "\n" | "\r"),
+            egui::Event::Key { key, pressed: true, modifiers, .. } if modifiers.is_none() => match key {
+                Key::ArrowLeft | Key::Backspace => { past -= 1; return false; }
+                Key::ArrowRight => { past += 1; return false; }
+                // (the TextEdit would go to the beginning or the end of the text)
+                Key::ArrowUp if first => return false,
+                Key::ArrowDown if last => return false,
+                Key::Tab => typed = true,
+                _ => {}
+            },
+            _ => {}
+        }
+        true
+    }));
+    if typed {
+        text.insert_str(at, &" ".repeat(past));
+        st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(r.primary.index.0 + past))));
+    } else if past != caret.past {
+        let end = caret.rect.center().x - caret.past as f32 * char_w;
+        st.cursor.set_char_range(Some(CCursorRange { h_pos: (past > 0).then_some(end + past as f32 * char_w), ..r }));
+    } else {
+        return;
+    }
+    st.store(ctx, id);
+}
+
+/// Shows the cursor of an editor (its TextEdit's own is hidden) and keeps it in view past the end of a line.
+fn paint_caret(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::TextEditOutput, text: &str, char_w: f32, stroke: egui::Stroke) {
+    let key = id.with("caret");
+    let Some(r) = o.state.cursor.char_range() else { return ui.data_mut(|d| d.remove::<Caret>(key)) };
+    let mut rect = o.galley.pos_from_cursor(r.primary).expand(1.5);
+    let mut past = 0;
+    if let Some(x) = r.h_pos.filter(|_| r.is_empty()) {
+        // (within a line, the place nearest to the column is as good as it gets)
+        if text[byte_at(text, r.primary.index.0)..].chars().next().is_none_or(|c| c == '\n') {
+            past = ((x - rect.center().x) / char_w).round().max(0.) as usize;
+            rect = rect.translate(vec2(past as f32 * char_w, 0.));
+        }
+    }
+    let now = ui.input(|i| i.time);
+    let old = ui.data(|d| d.get_temp::<Caret>(key));
+    let moved = old.is_none_or(|c| c.rect != rect) || o.response.changed();
+    let caret = Caret { rect, past, since: if moved { now } else { old.map_or(now, |c| c.since) } };
+    ui.data_mut(|d| d.insert_temp(key, caret));
+    if !o.response.has_focus() { return; }
+    let shown = rect.translate(o.galley_pos.to_vec2());
+    if moved && past > 0 { ui.scroll_to_rect(shown, None); }
+    if ui.input(|i| i.focused) {
+        let mut look = ui.visuals().text_cursor.clone();
+        look.stroke = stroke;
+        // (as egui does it)
+        let (on, all) = (look.on_duration as f64, (look.on_duration + look.off_duration) as f64);
+        let t = (now - caret.since) % all;
+        if !look.blink || t < on { ui.painter().line_segment([shown.center_top(), shown.center_bottom()], look.stroke); }
+        if look.blink { ui.ctx().request_repaint_after_secs((if t < on { on - t } else { all - t }) as f32); }
+    }
+}
+
+/// The PL/SQL blocks of an editor's text, looked for again when it has changed.
+fn code_blocks(ctx: &egui::Context, id: egui::Id, text: &str) -> Arc<Vec<Block>> {
+    let (key, hash) = (id.with("blocks"), egui::util::hash(text));
+    if let Some((h, b)) = ctx.data(|d| d.get_temp::<(u64, Arc<Vec<Block>>)>(key)) { if h == hash { return b; } }
+    let b = Arc::new(common::blocks::blocks(text));
+    ctx.data_mut(|d| d.insert_temp(key, (hash, b.clone())));
+    b
+}
+
+/// Moves the cursor to the beginning (`up`) or the end of the block that `from` is in, or of the one around it when it
+/// is there already; the editor then scrolls to it.
+fn go_to_block(ctx: &egui::Context, id: egui::Id, text: &str, from: usize, up: bool) {
+    let b = code_blocks(ctx, id, text);
+    let Some(c) = (if up { common::blocks::beginning(&b, from) } else { common::blocks::end(&b, from) }) else { return };
+    let mut st = TextEditState::load(ctx, id).unwrap_or_default();
+    st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(c))));
+    st.store(ctx, id);
+    ctx.data_mut(|d| d.insert_temp(id.with("went"), c));
+    ctx.memory_mut(|m| m.request_focus(id));
+    ctx.request_repaint();
 }
 
 /// Code editor: syntax highlighting, sticky line-number gutter, scrolling in both directions,
@@ -4080,7 +4242,9 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         ctx.memory_mut(|m| m.request_focus(id));
     }
     let mut run_here = false;
+    let mut to_block = None;
     if ctx.memory(|m| m.has_focus(id)) {
+        keys_after_rows(&ctx, id);
         let n = if ac.active { ac.items.len() } else { 0 };
         ctx.input_mut(|i| {
             (page, shift) = page_keys(i);
@@ -4089,12 +4253,19 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             // Ctrl+Enter: run the statement at the cursor (taken before the TextEdit, which would add a line). Only
             // noted here: the context is locked while its input is (reading the editor's state would wait forever).
             run_here = i.consume_key(Modifiers::COMMAND, Key::Enter);
+            // (before the popup's keys, which would take them with Alt too)
+            if i.consume_key(Modifiers::ALT, Key::ArrowUp) { to_block = Some(true); }
+            if i.consume_key(Modifiers::ALT, Key::ArrowDown) { to_block = Some(false); }
             if n > 0 {
                 if i.consume_key(Modifiers::NONE, Key::ArrowDown) { ac.sel = (ac.sel + 1) % n; ac.scroll = true; }
                 if i.consume_key(Modifiers::NONE, Key::ArrowUp) { ac.sel = (ac.sel + n - 1) % n; ac.scroll = true; }
                 if i.consume_key(Modifiers::NONE, Key::Enter) || i.consume_key(Modifiers::NONE, Key::Tab) { accept = Some(ac.sel); }
             }
         });
+        past_end_keys(&ctx, id, text, char_w);
+    }
+    if let (Some(up), Some(r)) = (to_block, TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range())) {
+        go_to_block(&ctx, id, text, r.primary.index.0, up);
     }
     if run_here { ctx.data_mut(|d| d.insert_temp(egui::Id::unique(RUN_AT_CURSOR), true)); }
     // Replace the word typed so far with the chosen column or function, before the TextEdit lays the text out.
@@ -4121,8 +4292,11 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
 
         // (each tab's editor scrolls on its own: with a shared id, switching tabs would take the other tab's offset)
         let out = egui::ScrollArea::both().id_salt(id.with("scroll")).auto_shrink([false, false]).show(ui, |ui| {
+            // (the cursor is painted below: it can be past the end of its line)
+            let caret = std::mem::replace(&mut ui.visuals_mut().text_cursor.stroke, egui::Stroke::NONE);
             let o = egui::TextEdit::multiline(&mut *text)
                 .id(id).code_editor().layouter(&mut layouter).desired_width(avail.x).min_size(avail).show(ui);
+            paint_caret(ui, id, &o, text, char_w, caret);
             // found matches: a translucent mark over each visible one, a stronger one over the selected match
             let clip = ui.clip_rect();
             for &(a, b) in &marks {
@@ -4134,18 +4308,39 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             }
             // the bracket next to the cursor and its partner, boxed; one without a partner in red
             let cursor = o.state.cursor.char_range().filter(|r| r.is_empty() && o.response.has_focus()).map(|r| r.primary.index.0);
+            let blue = if dark { Color32::from_rgb(120, 170, 255) } else { Color32::from_rgb(0, 90, 220) };
+            let boxed = |(a, b): (usize, usize), color: Color32| {
+                let (p, q) = (o.galley.pos_from_cursor(CCursor::new(a)), o.galley.pos_from_cursor(CCursor::new(b)));
+                let r = egui::Rect::from_min_max(p.min, pos2(q.max.x, p.max.y)).translate(o.galley_pos.to_vec2());
+                if !r.intersects(clip) { return; }
+                ui.painter().rect(r.expand2(vec2(0.5, 0.)), 2., color.gamma_multiply(0.17), egui::Stroke::new(1., color), egui::StrokeKind::Inside);
+            };
             if let Some((at, partner)) = cursor.and_then(|c| common::sql::bracket_pair(text, c)) {
-                let (fill, stroke) = match partner {
-                    Some(_) if dark => (Color32::from_rgba_unmultiplied(120, 170, 255, 45), Color32::from_rgb(120, 170, 255)),
-                    Some(_) => (Color32::from_rgba_unmultiplied(0, 90, 220, 30), Color32::from_rgb(0, 90, 220)),
-                    None => (Color32::from_rgba_unmultiplied(230, 40, 40, 50), Color32::from_rgb(230, 40, 40)),
-                };
-                for c in std::iter::once(at).chain(partner) {
-                    let (p, q) = (o.galley.pos_from_cursor(CCursor::new(c)), o.galley.pos_from_cursor(CCursor::new(c + 1)));
-                    let r = egui::Rect::from_min_max(p.min, pos2(q.max.x, p.max.y)).translate(o.galley_pos.to_vec2());
-                    if !r.intersects(clip) { continue; }
-                    ui.painter().rect(r.expand2(vec2(0.5, 0.)), 2., fill, egui::Stroke::new(1., stroke), egui::StrokeKind::Inside);
+                let color = if partner.is_some() { blue } else { Color32::from_rgb(230, 40, 40) };
+                for c in std::iter::once(at).chain(partner) { boxed((c, c + 1), color); }
+            }
+            // the PL/SQL block the cursor is in: a line down its left side, and its keywords boxed when the cursor is at one
+            if let Some(c) = cursor {
+                let blocks = code_blocks(ui.ctx(), id, text);
+                if let Some(b) = common::blocks::around(&blocks, c) {
+                    if b.touched(c) { for w in b.words() { boxed(w, blue); } }
+                    // (at the indentation of its first or last line, the smaller one)
+                    let indent = |at: usize| {
+                        let end = byte_at(text, at);
+                        let start = text[..end].rfind('\n').map_or(0, |n| n + 1);
+                        let spaces = text[start..end].chars().take_while(|c| c.is_whitespace()).count();
+                        o.galley.pos_from_cursor(CCursor::new(at - text[start..end].chars().count() + spaces))
+                    };
+                    let (p, q) = (indent(b.open.0), indent(b.close.0));
+                    if q.top() > p.bottom() + 1. {
+                        let x = o.galley_pos.x + p.left().min(q.left()) - 2.;
+                        let y = egui::Rangef::new(o.galley_pos.y + p.bottom(), o.galley_pos.y + q.top());
+                        ui.painter().vline(x, y, egui::Stroke::new(1., blue.gamma_multiply(0.6)));
+                    }
                 }
+            }
+            if let Some(c) = ui.data_mut(|d| d.remove_temp::<usize>(id.with("went"))) {
+                ui.scroll_to_rect(o.galley.pos_from_cursor(CCursor::new(c)).translate(o.galley_pos.to_vec2()).expand(row_h), None);
             }
             // compile errors (and warnings): a wavy line under the word at each one's place, its line faintly tinted
             let starts = if errors.is_empty() { vec![] } else { line_starts(text) };
@@ -4235,6 +4430,22 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                 if ui.button(trf!("Open declaration of {}", name)).on_hover_text(hint).clicked() {
                     declaration = Some((name, at));
                     ui.close();
+                }
+            }
+            if let Some(r) = range {
+                let blocks = code_blocks(&ctx, id, text);
+                let c = r.primary.index.0;
+                if common::blocks::around(&blocks, c).is_some() {
+                    ui.separator();
+                    let items = [(true, tr("Go to the beginning of the block"), Key::ArrowUp, common::blocks::beginning(&blocks, c)),
+                        (false, tr("Go to the end of the block"), Key::ArrowDown, common::blocks::end(&blocks, c))];
+                    for (up, label, k, there) in items {
+                        let key = ctx.format_shortcut(&egui::KeyboardShortcut::new(Modifiers::ALT, k));
+                        if ui.add_enabled(there.is_some(), egui::Button::new(label).shortcut_text(key)).clicked() {
+                            go_to_block(&ctx, id, text, c, up);
+                            ui.close();
+                        }
+                    }
                 }
             }
             if can_back {
@@ -4497,6 +4708,52 @@ mod tests {
         assert_eq!((s.anchor, s.cursor, s.count()), ((4, 2), (5, 3), 4));
         assert_eq!(mv(s, Up, true).count(), 2);
         assert_eq!(mv(at(4, 2), Bottom, true).cursor, (9, 2)); // Ctrl+Shift+End keeps the column
+    }
+
+    #[test]
+    fn keys_wait_for_rows() {
+        let key = |key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        let text = egui::Event::Text("a".into());
+        assert_eq!(split_after_rows(&[key(Key::ArrowDown), key(Key::ArrowDown), key(Key::ArrowLeft), text.clone()]), Some(2));
+        assert_eq!(split_after_rows(&[text.clone(), key(Key::ArrowUp), text.clone()]), Some(2));
+        assert_eq!(split_after_rows(&[text, key(Key::ArrowLeft), key(Key::ArrowDown), key(Key::ArrowUp)]), None);
+    }
+
+    /// A cursor three columns past the end of an empty line.
+    #[test]
+    fn keys_past_the_end() {
+        let press = |k, text: &str, event: Option<egui::Event>| {
+            let ctx = egui::Context::default();
+            let id = egui::Id::unique("e");
+            let mut t = text.to_string();
+            let rect = egui::Rect::from_center_size(pos2(30., 5.), vec2(0., 10.));
+            ctx.data_mut(|d| d.insert_temp(id.with("caret"), Caret { rect, past: 3, since: 0. }));
+            let mut st = TextEditState::default();
+            st.cursor.set_char_range(Some(CCursorRange { h_pos: Some(30.), ..CCursorRange::one(CCursor::new(2)) }));
+            st.store(&ctx, id);
+            let event = event.unwrap_or(egui::Event::Key { key: k, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE });
+            ctx.input_mut(|i| i.events = vec![event]);
+            past_end_keys(&ctx, id, &mut t, 10.);
+            let r = TextEditState::load(&ctx, id).unwrap().cursor.char_range().unwrap();
+            (t, r.primary.index.0, r.h_pos, ctx.input(|i| i.events.len()))
+        };
+        let t = "a\n\nb";
+        assert_eq!(press(Key::ArrowLeft, t, None), (t.into(), 2, Some(20.), 0));
+        assert_eq!(press(Key::Backspace, t, None), (t.into(), 2, Some(20.), 0));
+        assert_eq!(press(Key::ArrowRight, t, None), (t.into(), 2, Some(40.), 0));
+        // the gap is filled, and the TextEdit then types after it
+        assert_eq!(press(Key::A, t, Some(egui::Event::Text("x".into()))), ("a\n   \nb".into(), 5, None, 1));
+        assert_eq!(press(Key::A, t, Some(egui::Event::Paste("x".into()))), ("a\n   \nb".into(), 5, None, 1));
+        // the other keys are the TextEdit's, except Down on the last line
+        assert_eq!(press(Key::ArrowDown, t, None), (t.into(), 2, Some(30.), 1));
+        assert_eq!(press(Key::Enter, t, None), (t.into(), 2, Some(30.), 1));
+        assert_eq!(press(Key::ArrowDown, "a\n", None), ("a\n".into(), 2, Some(30.), 0));
+    }
+
+    #[test]
+    fn cursor_places() {
+        let at = |n| super::char_line_col("ціна\n\n ab", n);
+        assert_eq!([at(0), at(3), at(4), at(5), at(6), at(9), at(99)], [(1, 1), (1, 4), (1, 5), (2, 1), (3, 1), (3, 4), (3, 4)]);
     }
 
     #[test]

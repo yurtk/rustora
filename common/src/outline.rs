@@ -42,9 +42,9 @@ pub struct Outline {
 
 /// A word or a symbol, with its char position. Comments and strings are dropped; quoted names keep their text.
 #[derive(Debug)]
-struct Tok { text: String, upper: String, start: usize, end: usize, quoted: bool }
+pub(crate) struct Tok { pub text: String, pub upper: String, pub start: usize, pub end: usize, pub quoted: bool }
 
-fn tokens(src: &[char]) -> Vec<Tok> {
+pub(crate) fn tokens(src: &[char]) -> Vec<Tok> {
     let mut v = vec![];
     let n = src.len();
     let mut i = 0;

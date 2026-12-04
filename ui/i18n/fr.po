@@ -351,6 +351,14 @@ msgid "Uncommitted changes or row locks in this session"
 msgstr "Modifications non validées ou verrous de lignes dans cette session"
 
 #: ui/src/app.rs
+msgid "Line {}, column {}"
+msgstr "Ligne {}, colonne {}"
+
+#: ui/src/app.rs
+msgid "The cursor's place in the text"
+msgstr "Position du curseur dans le texte"
+
+#: ui/src/app.rs
 msgid "Close RustOra?"
 msgstr "Fermer RustOra ?"
 
@@ -876,6 +884,14 @@ msgstr "Aller à l'endroit où c'est déclaré : dans ce texte (curseur, variabl
 #: ui/src/app.rs
 msgid "Open declaration of {}"
 msgstr "Ouvrir la déclaration de {}"
+
+#: ui/src/app.rs
+msgid "Go to the beginning of the block"
+msgstr "Aller au début du bloc"
+
+#: ui/src/app.rs
+msgid "Go to the end of the block"
+msgstr "Aller à la fin du bloc"
 
 #. go back to where the cursor was before a jump
 #: ui/src/app.rs
