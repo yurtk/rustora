@@ -2432,6 +2432,8 @@ impl eframe::App for App {
                     });
                 }
                 new_tab = ui.button("+").clicked();
+                // (here and not above an editor: there may be none open)
+                if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL or diff file in a new tab (Ctrl+O)")).clicked() { file_cmd = Some(FileCmd::Open); }
             });
             ui.separator();
             let active = self.active;
@@ -2488,7 +2490,6 @@ impl eframe::App for App {
                 match ui.push_id(("diff", t.id), |ui| diff_view::show(ui, d, path, self.connected)).inner {
                     diff_view::Action::Apply =>
                         self.diff_apply = Some(crate::diff_apply::ApplyDiff::new(d, schema_of(&self.login.user))),
-                    diff_view::Action::Open => file_cmd = Some(FileCmd::Open),
                     diff_view::Action::OpenAsText => diff_text = Some(active),
                     diff_view::Action::Again => compare = d.compared,
                     diff_view::Action::Editor(line) => to_editor = d.compared.map(|t| (t, line)),
@@ -2505,7 +2506,6 @@ impl eframe::App for App {
                         run_script = true;
                     }
                     ui.separator();
-                    if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL or diff file in a new tab (Ctrl+O)")).clicked() { file_cmd = Some(FileCmd::Open); }
                     let save_tip = match &t.file_path {
                         Some(p) => trf!("Save to {} (Ctrl+S)", p),
                         None => tr("Save to a file (Ctrl+S)").to_string(),

@@ -61,7 +61,7 @@ pub struct DiffView {
 }
 
 pub enum Action {
-    None, Open, OpenAsText, Apply,
+    None, OpenAsText, Apply,
     /// Compare again, with the sources as they are now.
     Again,
     /// Show the editor compared, at this line (from 1).
@@ -340,7 +340,6 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
             }
             if ui.button(tr("Show in editor")).on_hover_text(tr("Go to the text compared, at this change")).clicked() { action = Action::Editor(v.editor_line()); }
         } else {
-            if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL or diff file in a new tab (Ctrl+O)")).clicked() { action = Action::Open; }
             if ui.button(tr("Open as text")).on_hover_text(tr("Open the diff file itself in an editor tab")).clicked() { action = Action::OpenAsText; }
             let why = if v.damaged { tr("The diff looks incomplete: it cannot be applied") } else { tr("Not connected") };
             if ui.add_enabled(connected && !v.damaged, egui::Button::new(tr("Apply to database…"))).on_disabled_hover_text(why)

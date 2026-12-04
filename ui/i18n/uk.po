@@ -520,20 +520,20 @@ msgid "Roll back and log out"
 msgstr "Відкотити й вийти"
 
 #: ui/src/app.rs
+msgid "Open…"
+msgstr "Відкрити…"
+
+#: ui/src/app.rs
+msgid "Open a SQL or diff file in a new tab (Ctrl+O)"
+msgstr "Відкрити SQL-файл або файл diff у новій вкладці (Ctrl+O)"
+
+#: ui/src/app.rs
 msgid "Run script (Shift+F5)"
 msgstr "Виконати скрипт (Shift+F5)"
 
 #: ui/src/app.rs
 msgid "Run all the statements, one after another, with a log; stops at the first error"
 msgstr "Виконати всі оператори по черзі, з журналом; зупиняється на першій помилці"
-
-#: ui/src/app.rs ui/src/diff_view.rs
-msgid "Open…"
-msgstr "Відкрити…"
-
-#: ui/src/app.rs ui/src/diff_view.rs
-msgid "Open a SQL or diff file in a new tab (Ctrl+O)"
-msgstr "Відкрити SQL-файл або файл diff у новій вкладці (Ctrl+O)"
 
 #: ui/src/app.rs
 msgid "Save to {} (Ctrl+S)"

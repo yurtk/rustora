@@ -520,20 +520,20 @@ msgid "Roll back and log out"
 msgstr "Zurückrollen und abmelden"
 
 #: ui/src/app.rs
+msgid "Open…"
+msgstr "Öffnen…"
+
+#: ui/src/app.rs
+msgid "Open a SQL or diff file in a new tab (Ctrl+O)"
+msgstr "Eine SQL- oder Diff-Datei in einem neuen Tab öffnen (Strg+O)"
+
+#: ui/src/app.rs
 msgid "Run script (Shift+F5)"
 msgstr "Skript ausführen (Umschalt+F5)"
 
 #: ui/src/app.rs
 msgid "Run all the statements, one after another, with a log; stops at the first error"
 msgstr "Alle Anweisungen nacheinander ausführen, mit Protokoll; hält beim ersten Fehler an"
-
-#: ui/src/app.rs ui/src/diff_view.rs
-msgid "Open…"
-msgstr "Öffnen…"
-
-#: ui/src/app.rs ui/src/diff_view.rs
-msgid "Open a SQL or diff file in a new tab (Ctrl+O)"
-msgstr "Eine SQL- oder Diff-Datei in einem neuen Tab öffnen (Strg+O)"
 
 #: ui/src/app.rs
 msgid "Save to {} (Ctrl+S)"
