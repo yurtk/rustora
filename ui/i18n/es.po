@@ -1649,6 +1649,14 @@ msgstr "{} MB"
 msgid "{} GB"
 msgstr "{} GB"
 
+#: ui/src/blob_view.rs
+msgid "{} has no changes in the unified diff format"
+msgstr "{} no contiene cambios en formato diff unificado"
+
+#: ui/src/blob_view.rs ui/src/diff_view.rs
+msgid "The diff looks incomplete: it cannot be applied"
+msgstr "El diff parece incompleto: no se puede aplicar"
+
 #. window title: the column, then the row number
 #: ui/src/blob_view.rs
 msgid "{} · row {}"
@@ -1728,8 +1736,40 @@ msgid "Discard"
 msgstr "Descartar"
 
 #: ui/src/blob_view.rs
+msgid "Edit the text with these changes before writing it"
+msgstr "Editar el texto con estos cambios antes de escribirlo"
+
+#: ui/src/blob_view.rs
+msgid "Close diff"
+msgstr "Cerrar diff"
+
+#: ui/src/blob_view.rs
 msgid "Change the text and write it back to the table"
 msgstr "Cambiar el texto y volver a escribirlo en la tabla"
+
+#: ui/src/blob_view.rs
+msgid "Open diff…"
+msgstr "Abrir diff…"
+
+#: ui/src/blob_view.rs
+msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
+msgstr "Abrir un archivo .diff o .patch, ver el texto antes y después de sus cambios y escribirlos en la tabla"
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "The database has all these changes already."
+msgstr "La base de datos ya tiene todos estos cambios."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "All the changes fit: {} part(s) of the diff."
+msgstr "Todos los cambios encajan: {} parte(s) del diff."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "{} of them at other lines: the source has changed since, elsewhere."
+msgstr "{} de ellas en otras líneas: el código fuente ha cambiado desde entonces en otro lugar."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "{} more part(s) are in the database already, and were left as they are."
+msgstr "Otras {} parte(s) ya están en la base de datos y se dejaron como están."
 
 #: ui/src/blob_view.rs
 msgid "[the rest is not shown]"
@@ -2017,10 +2057,6 @@ msgid "Open the diff file itself in an editor tab"
 msgstr "Abrir el propio archivo diff en una pestaña del editor"
 
 #: ui/src/diff_view.rs
-msgid "The diff looks incomplete: it cannot be applied"
-msgstr "El diff parece incompleto: no se puede aplicar"
-
-#: ui/src/diff_view.rs
 msgid "Apply to database…"
 msgstr "Aplicar a la base de datos…"
 
@@ -2115,22 +2151,6 @@ msgstr "en el esquema {}"
 #: ui/src/diff_apply.rs
 msgid "This diff creates or deletes the whole file: there is no source to change."
 msgstr "Este diff crea o elimina el archivo entero: no hay código fuente que cambiar."
-
-#: ui/src/diff_apply.rs
-msgid "The database has all these changes already."
-msgstr "La base de datos ya tiene todos estos cambios."
-
-#: ui/src/diff_apply.rs
-msgid "All the changes fit: {} part(s) of the diff."
-msgstr "Todos los cambios encajan: {} parte(s) del diff."
-
-#: ui/src/diff_apply.rs
-msgid "{} of them at other lines: the source has changed since, elsewhere."
-msgstr "{} de ellas en otras líneas: el código fuente ha cambiado desde entonces en otro lugar."
-
-#: ui/src/diff_apply.rs
-msgid "{} more part(s) are in the database already, and were left as they are."
-msgstr "Otras {} parte(s) ya están en la base de datos y se dejaron como están."
 
 #: ui/src/diff_apply.rs
 msgid "The trigger is disabled, and stays so after compiling."

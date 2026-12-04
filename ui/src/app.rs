@@ -93,6 +93,8 @@ enum Msg {
     LobWritten(u64, usize, usize, Result<LobWritten, String>),
     /// The BLOB viewer's Save to file is done.
     BlobSaved(Result<Option<files::SavedFile>, String>),
+    /// A diff file for the text in the BLOB viewer: its name and bytes, for the cell of the tab.
+    BlobDiff((u64, usize, usize), Result<Option<(String, Vec<u8>)>, String>),
     DebugTemplate(u64, Result<common::debug::DebugTemplate, String>),
     /// Tab id, the debug tab's run the answer is for, the answer.
     DebugStopped(u64, u64, Result<common::debug::DebugState, String>),
@@ -1159,6 +1161,7 @@ impl App {
         v.show(ctx);
         if v.closed { self.blob = None; return; }
         let (read, save, write) = (v.next_read(), v.take_save(), v.take_write(self.autocommit));
+        let (cell, open_diff) = ((v.cursor, v.row, v.col), v.take_open_diff() && !self.file_dialog);
         if let Some(e) = v.take_default() {
             self.blob_encoding = e.name().to_string();
             self.status = trf!("BLOB texts that are not UTF-8 now open as {}", e.name());
@@ -1170,6 +1173,10 @@ impl App {
         if let Some(req) = read {
             let (id, row, col) = (req.cursor, req.row, req.col);
             self.backend.lob(req, self.cb(ctx, move |r| Msg::Lob(id, row, col, r)));
+        }
+        if open_diff {
+            self.file_dialog = cfg!(not(target_arch = "wasm32"));
+            files::open_bytes(self.cb(ctx, move |r| Msg::BlobDiff(cell, r)));
         }
         if let Some((name, bytes)) = save { files::save_bytes(name, bytes, self.cb(ctx, Msg::BlobSaved)); }
     }
@@ -1539,6 +1546,16 @@ impl App {
                                 t.edits.remove(&(row, col));
                             }
                         }
+                    }
+                }
+            }
+            Msg::BlobDiff(cell, r) => {
+                self.file_dialog = false;
+                if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == cell) {
+                    match r {
+                        Ok(Some((name, bytes))) => v.diff_opened(name, bytes, None),
+                        Ok(None) => {}
+                        Err(e) => v.failed(e),
                     }
                 }
             }
@@ -4117,6 +4134,14 @@ fn log_clipboard_error(e: &str) {
 /// Byte offset of char index `ci` in `text`.
 fn byte_at(text: &str, ci: usize) -> usize { text.char_indices().nth(ci).map_or(text.len(), |(b, _)| b) }
 
+/// Makes the text as it is a step of its own for Ctrl+Z, before it is changed here and not by the TextEdit (which would
+/// join the change with what was typed before it).
+fn undo_step(st: &mut TextEditState, text: &str) {
+    let mut u = st.undoer();
+    u.add_undo(&(st.cursor.char_range().unwrap_or_default(), text.to_string()));
+    st.set_undoer(u);
+}
+
 /// Formats the selection, or the whole text when nothing is selected, and selects what was formatted.
 fn format_text(ctx: &egui::Context, id: egui::Id, text: &mut String) {
     let mut st = TextEditState::load(ctx, id).unwrap_or_default();
@@ -4128,6 +4153,7 @@ fn format_text(ctx: &egui::Context, id: egui::Id, text: &mut String) {
     let (ba, bb) = (byte_at(text, a), byte_at(text, b));
     let new = crate::format::format(&text[ba..bb]);
     let n = new.chars().count();
+    undo_step(&mut st, text);
     text.replace_range(ba..bb, &new);
     st.cursor.set_char_range(Some(if sel.is_some() {
         CCursorRange::two(CCursor::new(a), CCursor::new(a + n))
@@ -4296,6 +4322,50 @@ fn paint_caret(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::TextEditOutput,
     }
 }
 
+/// Tab indents the selection `a..b` (chars): it has a whole line, or a part of more than one. A part of one line is
+/// replaced, as by any other key.
+fn indents(text: &str, a: usize, b: usize) -> bool {
+    let (x, y) = (byte_at(text, a), byte_at(text, b));
+    let start = text[..x].rfind('\n').map_or(0, |n| n + 1);
+    let end = text[y..].find('\n').map_or(text.len(), |n| y + n);
+    a < b && (text[x..y].contains('\n') || (text[start..x].trim().is_empty() && text[y..end].trim().is_empty()))
+}
+
+/// Indents the lines of `a..b` (chars) by a level of the formatter's, or takes one away (`back`). Returns where `a` and
+/// `b` are then. The line a selection of whole lines ends at the start of is not one of them.
+fn shift_lines(text: &mut String, a: usize, b: usize, back: bool) -> (usize, usize) {
+    let (x, y) = (byte_at(text, a), byte_at(text, b));
+    let start = text[..x].rfind('\n').map_or(0, |n| n + 1);
+    let last = if y > x && text[..y].ends_with('\n') { y - 1 } else { y };
+    let end = text[last..].find('\n').map_or(text.len(), |n| last + n);
+    let lines = text[start..end].to_string();
+    // (as the block is indented: with tabs when it has them)
+    let unit = if lines.lines().any(|l| l.starts_with('\t')) { "\t".to_string() } else { " ".repeat(crate::format::IND) };
+    let (mut new, mut at) = (String::new(), text[..start].chars().count());
+    let (mut na, mut nb) = (a, b);
+    for (k, l) in lines.split('\n').enumerate() {
+        if k > 0 { new.push('\n'); }
+        if back {
+            let cut = if l.starts_with('\t') { 1 } else { l.bytes().take(crate::format::IND).take_while(|c| *c == b' ').count() };
+            new += &l[cut..];
+            // (a place in what goes is then at the line's start)
+            na -= cut.min(a.saturating_sub(at));
+            nb -= cut.min(b.saturating_sub(at));
+        } else if !l.trim().is_empty() {
+            new += &unit;
+            new += l;
+            // a selection from the start of a line has the new indentation in it
+            if a > at { na += unit.len(); }
+            if b > at { nb += unit.len(); }
+        } else {
+            new += l;
+        }
+        at += l.chars().count() + 1;
+    }
+    text.replace_range(start..end, &new);
+    (na, nb)
+}
+
 /// The PL/SQL blocks of an editor's text, looked for again when it has changed.
 fn code_blocks(ctx: &egui::Context, id: egui::Id, text: &str) -> Arc<Vec<Block>> {
     let (key, hash) = (id.with("blocks"), egui::util::hash(text));
@@ -4373,6 +4443,9 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
     if ctx.memory(|m| m.has_focus(id)) {
         keys_after_rows(&ctx, id);
         let n = if ac.active { ac.items.len() } else { 0 };
+        let range = TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range());
+        let (a, b) = range.map_or((0, 0), |r| (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0)));
+        let (mut tabs, mut back_tabs) = (0, 0);
         ctx.input_mut(|i| {
             (page, shift) = page_keys(i);
             trigger = i.consume_key(Modifiers::CTRL, Key::Space);
@@ -4388,7 +4461,19 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                 if i.consume_key(Modifiers::NONE, Key::ArrowUp) { ac.sel = (ac.sel + n - 1) % n; ac.scroll = true; }
                 if i.consume_key(Modifiers::NONE, Key::Enter) || i.consume_key(Modifiers::NONE, Key::Tab) { accept = Some(ac.sel); }
             }
+            // Tab with lines selected, and Shift+Tab (the TextEdit would put a tab in place of the selection)
+            back_tabs = i.count_and_consume_key(Modifiers::SHIFT, Key::Tab);
+            if i.key_pressed(Key::Tab) && indents(text, a, b) { tabs = i.count_and_consume_key(Modifiers::NONE, Key::Tab); }
         });
+        if let Some(r) = range.filter(|_| tabs + back_tabs > 0) {
+            let (mut x, mut y) = (a, b);
+            let mut st = TextEditState::load(&ctx, id).unwrap_or_default();
+            undo_step(&mut st, text);
+            for k in 0..tabs + back_tabs { (x, y) = shift_lines(text, x, y, k >= tabs); }
+            let (from, to) = if r.primary.index.0 < r.secondary.index.0 { (y, x) } else { (x, y) };
+            st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(from), CCursor::new(to))));
+            st.store(&ctx, id);
+        }
         past_end_keys(&ctx, id, text, char_w);
     }
     if let (Some(up), Some(r)) = (to_block, TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range())) {
@@ -4844,6 +4929,29 @@ mod tests {
         assert_eq!(split_after_rows(&[key(Key::ArrowDown), key(Key::ArrowDown), key(Key::ArrowLeft), text.clone()]), Some(2));
         assert_eq!(split_after_rows(&[text.clone(), key(Key::ArrowUp), text.clone()]), Some(2));
         assert_eq!(split_after_rows(&[text, key(Key::ArrowLeft), key(Key::ArrowDown), key(Key::ArrowUp)]), None);
+    }
+
+    #[test]
+    fn lines_are_indented() {
+        // the selection is marked by [ ]
+        let run = |t: &str, back: bool| {
+            let (a, b) = (t.chars().position(|c| c == '[').unwrap(), t.chars().position(|c| c == ']').unwrap() - 1);
+            let mut s = t.replace(['[', ']'], "");
+            let (a, b) = shift_lines(&mut s, a, b, back);
+            let mut c: Vec<char> = s.chars().collect();
+            c.insert(b, ']');
+            c.insert(a, '[');
+            c.into_iter().collect::<String>()
+        };
+        assert_eq!(run("a\n[б;\n\n  c;\n]d", false), "a\n[  б;\n\n    c;\n]d");
+        assert_eq!(run("a\n[  б;\n\n    c;\n]d", true), "a\n[б;\n\n  c;\n]d");
+        assert_eq!(run("  i[f a\n  b] c", false), "    i[f a\n    b] c");
+        assert_eq!(run("  i[f a\n b] c", true), "i[f a\nb] c");
+        assert_eq!(run("a\n []  b", true), "a\n[] b"); // the cursor's line, without a selection
+        assert_eq!(run("[\ta\nb]", false), "[\t\ta\n\tb]");
+        assert_eq!(run("[\ta\nb]", true), "[a\nb]");
+        assert!(indents("ab\ncd", 1, 4) && indents("  ab\n", 2, 4) && indents("ab\ncd", 0, 3));
+        assert!(!indents("ab cd", 0, 2) && !indents("ab", 1, 1));
     }
 
     /// A cursor three columns past the end of an empty line.

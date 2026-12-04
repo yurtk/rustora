@@ -10,7 +10,7 @@
 use crate::app::KW;
 use common::sql::{lex, K};
 
-const IND: usize = 2;
+pub(crate) const IND: usize = 2;
 /// Width of the river: clause keywords end at query start + RIVER, their content starts one column later.
 const RIVER: usize = 6;
 const OPS: &[&str] = &[":=", "||", "<=", ">=", "<>", "!=", "=>", "..", "**", "^="];

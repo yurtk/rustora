@@ -1649,6 +1649,14 @@ msgstr ""
 msgid "{} GB"
 msgstr ""
 
+#: ui/src/blob_view.rs
+msgid "{} has no changes in the unified diff format"
+msgstr ""
+
+#: ui/src/blob_view.rs ui/src/diff_view.rs
+msgid "The diff looks incomplete: it cannot be applied"
+msgstr ""
+
 #. window title: the column, then the row number
 #: ui/src/blob_view.rs
 msgid "{} · row {}"
@@ -1728,7 +1736,39 @@ msgid "Discard"
 msgstr ""
 
 #: ui/src/blob_view.rs
+msgid "Edit the text with these changes before writing it"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Close diff"
+msgstr ""
+
+#: ui/src/blob_view.rs
 msgid "Change the text and write it back to the table"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Open diff…"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
+msgstr ""
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "The database has all these changes already."
+msgstr ""
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "All the changes fit: {} part(s) of the diff."
+msgstr ""
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "{} of them at other lines: the source has changed since, elsewhere."
+msgstr ""
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "{} more part(s) are in the database already, and were left as they are."
 msgstr ""
 
 #: ui/src/blob_view.rs
@@ -2017,10 +2057,6 @@ msgid "Open the diff file itself in an editor tab"
 msgstr ""
 
 #: ui/src/diff_view.rs
-msgid "The diff looks incomplete: it cannot be applied"
-msgstr ""
-
-#: ui/src/diff_view.rs
 msgid "Apply to database…"
 msgstr ""
 
@@ -2114,22 +2150,6 @@ msgstr ""
 
 #: ui/src/diff_apply.rs
 msgid "This diff creates or deletes the whole file: there is no source to change."
-msgstr ""
-
-#: ui/src/diff_apply.rs
-msgid "The database has all these changes already."
-msgstr ""
-
-#: ui/src/diff_apply.rs
-msgid "All the changes fit: {} part(s) of the diff."
-msgstr ""
-
-#: ui/src/diff_apply.rs
-msgid "{} of them at other lines: the source has changed since, elsewhere."
-msgstr ""
-
-#: ui/src/diff_apply.rs
-msgid "{} more part(s) are in the database already, and were left as they are."
 msgstr ""
 
 #: ui/src/diff_apply.rs

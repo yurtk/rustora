@@ -1,6 +1,8 @@
 //! The BLOB viewer: a window with one BLOB cell of a result, read from the database in parts, shown as hex, as text
 //! or as an image, and saved to a file.
 use crate::i18n::{tr, trf};
+use crate::diff_apply::apply;
+use crate::diff_view::{self, DiffView};
 use common::{LobChunk, LobReq, LobWriteReq, LobWritten};
 use eframe::egui::{self, RichText};
 
@@ -160,6 +162,48 @@ pub fn size_text(n: u64) -> String {
     else { trf!("{} GB", one(f / K / K / K)) }
 }
 
+/// A diff file opened for the text: shown before / after, with the result in `edit` when its changes fit.
+struct Review {
+    name: String,
+    bytes: Vec<u8>,
+    /// The files in it, and the one taken for this text (the first that fits, until one is chosen).
+    files: Vec<String>,
+    chosen: Option<usize>,
+    /// The whole text with the changes; the diff itself when they cannot be made.
+    view: DiffView,
+    /// Parts of the diff made, those of them found at other lines, and those the text has already; or why they do not fit.
+    result: Result<(usize, usize, usize), String>,
+}
+
+impl Review {
+    /// Makes the changes in `text` (with \n line breaks); returns the new text, when there are any to make. A diff that
+    /// is not UTF-8 is in the encoding of the text it changes.
+    fn new(name: String, bytes: Vec<u8>, chosen: Option<usize>, text: &str, enc: Encoding) -> Result<(Self, Option<String>), String> {
+        let diff = match std::str::from_utf8(&bytes) { Ok(t) => t.to_string(), Err(_) => enc.decode(&bytes) };
+        let diff = diff.trim_start_matches('\u{feff}');
+        let mut view = DiffView::parse(diff).ok_or_else(|| trf!("{} has no changes in the unified diff format", name))?;
+        view.embedded = true;
+        if view.damaged() {
+            let result = Err(tr("The diff looks incomplete: it cannot be applied").to_string());
+            return Ok((Self { name, bytes, files: vec![], chosen: None, view, result }, None));
+        }
+        let files = view.files();
+        let mut made: Vec<_> = files.iter().map(|f| apply(text, &f.hunks)).collect();
+        let sel = chosen.filter(|&c| c < made.len()).or_else(|| made.iter().position(|r| r.as_ref().is_ok_and(|p| p.applied > 0)))
+            .or_else(|| made.iter().position(|r| r.is_ok())).unwrap_or(0);
+        let names = files.into_iter().map(|f| if f.new.is_empty() || f.new == "/dev/null" { f.old } else { f.new }).collect();
+        let (result, new) = match made.swap_remove(sel) {
+            Ok(p) => {
+                let new = (p.applied > 0).then_some(p.text);
+                if let Some(t) = &new { view = DiffView::texts(text, t); }
+                (Ok((p.applied, p.moved, p.skipped)), new)
+            }
+            Err(e) => (Err(e), None),
+        };
+        Ok((Self { name, bytes, files: names, chosen: Some(sel), view, result }, new))
+    }
+}
+
 pub struct BlobView {
     /// The result tab whose cursor holds the BLOB, and the cell.
     pub cursor: u64,
@@ -184,6 +228,9 @@ pub struct BlobView {
     edit: Option<String>,
     crlf: bool,
     focus_edit: bool,
+    /// A diff file being looked at, and one to be asked for.
+    review: Option<Review>,
+    open_diff: bool,
     /// The encoding for texts that are not UTF-8 (Settings), and one Make default chose, to be saved.
     default_enc: Option<Encoding>,
     new_default: Option<Encoding>,
@@ -205,7 +252,7 @@ impl BlobView {
     pub fn new(cursor: u64, row: usize, col: usize, column: String, size: u64, target: Result<Target, &'static str>,
         default_enc: Option<Encoding>) -> Self {
         Self { cursor, row, col, column, size, data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None,
-            image: None, target, edit: None, crlf: false, focus_edit: false, default_enc, new_default: None, write: None, writing: None, note: None,
+            image: None, target, edit: None, crlf: false, focus_edit: false, review: None, open_diff: false, default_enc, new_default: None, write: None, writing: None, note: None,
             clob: false, closed: false }
     }
 
@@ -221,6 +268,32 @@ impl BlobView {
 
     /// The encoding Make default chose, to be kept in the settings.
     pub fn take_default(&mut self) -> Option<Encoding> { self.new_default.take() }
+
+    /// "Open diff…" was clicked: a file is to be asked for.
+    pub fn take_open_diff(&mut self) -> bool { std::mem::take(&mut self.open_diff) }
+
+    /// The text as it is in the table, with \n line breaks, and whether it has \r\n.
+    fn plain(&self, enc: Encoding) -> (String, bool) {
+        let t = enc.decode(&self.data);
+        let crlf = t.contains("\r\n");
+        (if crlf { t.replace("\r\n", "\n") } else { t }, crlf)
+    }
+
+    /// A diff file to show and apply (again, with another encoding or another of its files).
+    pub fn diff_opened(&mut self, name: String, bytes: Vec<u8>, chosen: Option<usize>) {
+        // (an edit begun meanwhile is kept)
+        if self.edit.is_some() && self.review.is_none() || self.edit_blocker().is_some() { return; }
+        let enc = self.encoding.unwrap_or(Encoding::UTF8);
+        let (text, crlf) = self.plain(enc);
+        self.note = None;
+        match Review::new(name, bytes, chosen, &text, enc) {
+            Ok((r, new)) => (self.review, self.edit, self.crlf) = (Some(r), new, crlf),
+            Err(e) => { (self.review, self.edit) = (None, None); self.failed(e); }
+        }
+    }
+
+    /// Shows why something could not be done.
+    pub fn failed(&mut self, e: String) { self.note = Some(Err(e)); }
 
     /// The edited text to write, once Apply has encoded it.
     pub fn take_write(&mut self, autocommit: bool) -> Option<LobWriteReq> {
@@ -240,7 +313,7 @@ impl BlobView {
                 self.data = data;
                 self.text = None;
                 self.image = None;
-                self.edit = None;
+                (self.edit, self.review) = (None, None);
                 self.note = Some(Ok(tr(if w.open_tx { "Written to the table, not committed" } else { "Written to the table" }).to_string()));
             }
             Err(e) => self.note = Some(Err(e)),
@@ -292,6 +365,8 @@ impl BlobView {
     }
 
     fn body(&mut self, ui: &mut egui::Ui) {
+        // two panels need more room
+        if self.review.is_some() { ui.set_min_width((ui.ctx().content_rect().width() - 60.).clamp(300., 1000.)); }
         let k = kind(&self.data);
         let have = self.data.len() as u64;
         if self.mode.is_none() && (have > 0 || self.complete()) {
@@ -362,6 +437,8 @@ impl BlobView {
     fn text(&mut self, ui: &mut egui::Ui) {
         let enc = *self.encoding.get_or_insert_with(|| Encoding::guess(&self.data, self.default_enc));
         let editing = self.edit.is_some();
+        let writing = self.write.is_some() || self.writing.is_some();
+        let mut again = None; // the diff read again: the file of it chosen
         ui.horizontal(|ui| {
             // (a CLOB is text already: the database holds it in its own character set)
             if !self.clob {
@@ -371,10 +448,11 @@ impl BlobView {
                         if ui.selectable_label(e == enc, e.label()).clicked() && e != enc {
                             self.encoding = Some(e);
                             self.text = None;
+                            if let Some(r) = &self.review { again = Some(r.chosen); }
                         }
                     }
                 }).response;
-                if editing { r.on_hover_text(tr("Apply writes the text in this encoding")); }
+                if editing && self.review.is_none() { r.on_hover_text(tr("Apply writes the text in this encoding")); }
                 if self.default_enc != Some(enc) && ui.small_button(tr("Make default"))
                     .on_hover_text(tr("Open texts that are not UTF-8 in this encoding from now on (also in Settings)")).clicked() {
                     self.default_enc = Some(enc);
@@ -383,7 +461,6 @@ impl BlobView {
                 ui.separator();
             }
             if editing {
-                let writing = self.write.is_some() || self.writing.is_some();
                 if ui.add_enabled(!writing, egui::Button::new(tr("Apply"))).on_hover_text(tr("Write the edited text to the table")).clicked() {
                     let buf = self.edit.as_deref().unwrap_or_default();
                     let text = if self.crlf { buf.replace('\n', "\r\n") } else { buf.to_string() };
@@ -393,28 +470,68 @@ impl BlobView {
                     }
                 }
                 if ui.add_enabled(!writing, egui::Button::new(tr("Discard"))).on_hover_text(tr("Discard the changes")).clicked() {
-                    self.edit = None;
+                    (self.edit, self.review) = (None, None);
                     self.note = None;
                 }
+                if self.review.is_some() && ui.add_enabled(!writing, egui::Button::new(tr("Edit")))
+                    .on_hover_text(tr("Edit the text with these changes before writing it")).clicked() {
+                    self.review = None;
+                    self.focus_edit = true;
+                }
                 if writing { ui.spinner(); }
+            } else if self.review.is_some() {
+                if ui.button(tr("Close diff")).clicked() { self.review = None; }
             } else {
                 let why = self.edit_blocker();
                 let r = ui.add_enabled(why.is_none(), egui::Button::new(tr("Edit")));
                 let r = match &why { Some(w) => r.on_disabled_hover_text(w.as_str()), None => r.on_hover_text(tr("Change the text and write it back to the table")) };
                 if r.clicked() {
-                    let t = enc.decode(&self.data);
                     // edited with plain line breaks; written back with the ones it had
-                    self.crlf = t.contains("\r\n");
-                    self.edit = Some(if self.crlf { t.replace("\r\n", "\n") } else { t });
+                    let (t, crlf) = self.plain(enc);
+                    (self.edit, self.crlf) = (Some(t), crlf);
                     self.note = None;
                     self.focus_edit = true;
                 }
+                let r = ui.add_enabled(why.is_none(), egui::Button::new(tr("Open diff…")));
+                let r = match &why { Some(w) => r.on_disabled_hover_text(w.as_str()),
+                    None => r.on_hover_text(tr("Open a .diff or .patch file, see the text before and after its changes, and write them to the table")) };
+                if r.clicked() { self.open_diff = true; self.note = None; }
+            }
+            if let Some(r) = &self.review {
+                ui.separator();
+                if r.files.len() > 1 {
+                    let sel = r.chosen.unwrap_or(0);
+                    ui.add_enabled_ui(!writing, |ui| egui::ComboBox::from_id_salt("blob_diff_file").width(220.).selected_text(&r.files[sel]).show_ui(ui, |ui| {
+                        for (k, f) in r.files.iter().enumerate() { if ui.selectable_label(k == sel, f).clicked() && k != sel { again = Some(Some(k)); } }
+                    }));
+                }
+                ui.add(egui::Label::new(RichText::new(&r.name).weak()).truncate());
             }
         });
+        if let Some(chosen) = again {
+            if let Some(r) = self.review.take() { self.edit = None; self.diff_opened(r.name, r.bytes, chosen); }
+        }
         match &self.note {
             Some(Ok(m)) => { ui.label(m.as_str()); }
             Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(e)); }
             None => {}
+        }
+        if let Some(r) = &mut self.review {
+            match &r.result {
+                Err(e) => { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(e)); }
+                Ok((0, ..)) => { ui.label(tr("The database has all these changes already.")); }
+                Ok((n, moved, skipped)) => {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(trf!("All the changes fit: {} part(s) of the diff.", n));
+                        if *moved > 0 { ui.label(trf!("{} of them at other lines: the source has changed since, elsewhere.", moved)); }
+                        if *skipped > 0 {
+                            ui.colored_label(ui.visuals().warn_fg_color, trf!("{} more part(s) are in the database already, and were left as they are.", skipped));
+                        }
+                    });
+                }
+            }
+            diff_view::show(ui, &mut r.view, None, true);
+            return;
         }
         // (the same field shows the text and edits it; it moves by pages with PageUp / PageDown)
         let id = egui::Id::unique("blob_text");
@@ -568,6 +685,40 @@ mod tests {
         assert_eq!(v.clob_text().as_deref(), Some("Новий текст"));
         assert!(v.complete());
         assert_eq!(BlobView::new(1, 0, 0, "B".into(), 5, Err("x"), None).clob_text(), None);
+    }
+
+    #[test]
+    fn a_diff_is_applied() {
+        let cp1251 = Encoding::named("Windows-1251");
+        let data = cp1251.encode("рядок 1\r\nціна 5\r\nрядок 3\r\n").unwrap();
+        let mut v = BlobView::new(1, 0, 0, "B".into(), data.len() as u64, Ok(("T".into(), "B".into(), vec![])), None);
+        v.chunk(Ok(LobChunk { size: data.len() as u64, data }));
+        v.encoding = Some(cp1251);
+        // in the field's encoding, of two files: the second one fits
+        let d = "--- x\n+++ x\n@@ -1 +1 @@\n-a\n+b\n--- y\n+++ y\n@@ -1,3 +1,4 @@\n рядок 1\n-ціна 5\n+ціна 6\n+знижка\n рядок 3\n";
+        v.diff_opened("p.diff".into(), cp1251.encode(d).unwrap(), None);
+        let r = v.review.as_ref().unwrap();
+        assert_eq!((r.files.len(), r.chosen, &r.result), (2, Some(1), &Ok((1, 0, 0))));
+        assert_eq!((v.edit.as_deref(), v.crlf), (Some("рядок 1\nціна 6\nзнижка\nрядок 3\n"), true));
+        egui::__run_test_ui(|ui| v.text(ui));
+        // the other file does not fit: nothing to write
+        v.diff_opened("p.diff".into(), d.into(), Some(0));
+        assert!(v.review.as_ref().unwrap().result.is_err() && v.edit.is_none());
+        egui::__run_test_ui(|ui| v.text(ui));
+        // written: the diff is done with, and has nothing more to change
+        v.diff_opened("p.diff".into(), d.into(), None);
+        v.writing = Some(cp1251.encode(&v.edit.as_ref().unwrap().replace('\n', "\r\n")).unwrap());
+        let size = v.writing.as_ref().unwrap().len() as u64;
+        v.written(Ok(LobWritten { size, open_tx: false }));
+        assert!(v.review.is_none() && v.edit.is_none());
+        v.diff_opened("p.diff".into(), d.into(), None);
+        assert_eq!((v.edit.as_deref(), &v.review.as_ref().unwrap().result), (None, &Ok((0, 0, 1))));
+        // not a diff; and an edit is not lost to one
+        v.diff_opened("p.txt".into(), b"abc".to_vec(), None);
+        assert!(v.review.is_none() && matches!(v.note, Some(Err(_))));
+        v.edit = Some("mine".into());
+        v.diff_opened("p.diff".into(), d.into(), None);
+        assert!(v.review.is_none() && v.edit.as_deref() == Some("mine"));
     }
 
     #[test]

@@ -73,15 +73,24 @@ mod imp {
 
     /// Asks for a file and reads it; None if the dialog was cancelled.
     pub fn open(done: impl FnOnce(Result<Option<OpenedFile>, String>) + Send + 'static) {
-        std::thread::spawn(move || {
-            let dir = PathBuf::from(open_dir());
-            // (it may be gone, or on a disk that is not there now)
-            let d = if dir.is_dir() { dialog().set_directory(&dir) } else { dialog() };
-            let picked = d.pick_file();
-            // (also when the file cannot be read: another one is probably chosen there)
-            if let Some(p) = picked.as_deref().and_then(Path::parent) { set_open_dir(p.display().to_string()); }
-            done(picked.map(|p| read_file(&p)).transpose());
-        });
+        std::thread::spawn(move || done(pick().map(|p| read_file(&p)).transpose()));
+    }
+
+    /// Asks for a file and reads it as it is: its name and bytes; None if the dialog was cancelled.
+    pub fn open_bytes(done: impl FnOnce(Result<Option<(String, Vec<u8>)>, String>) + Send + 'static) {
+        std::thread::spawn(move || done(pick().map(|p| {
+            Ok((file_name(&p), std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?))
+        }).transpose()));
+    }
+
+    fn pick() -> Option<PathBuf> {
+        let dir = PathBuf::from(open_dir());
+        // (it may be gone, or on a disk that is not there now)
+        let d = if dir.is_dir() { dialog().set_directory(&dir) } else { dialog() };
+        let picked = d.pick_file();
+        // (also when the file cannot be read: another one is probably chosen there)
+        if let Some(p) = picked.as_deref().and_then(Path::parent) { set_open_dir(p.display().to_string()); }
+        picked
     }
 
     /// Writes to `path`, or asks where (suggesting `name`) when it is None; None if the dialog was cancelled.
@@ -120,6 +129,16 @@ mod imp {
         });
     }
 
+    /// Asks for a file and reads it as it is: its name and bytes (see `open`).
+    pub fn open_bytes(done: impl FnOnce(Result<Option<(String, Vec<u8>)>, String>) + Send + 'static) {
+        wasm_bindgen_futures::spawn_local(async move {
+            let picked = rfd::AsyncFileDialog::new().add_filter("SQL files", EXTENSIONS).pick_file().await;
+            let Some(file) = picked else { return done(Ok(None)) };
+            let name = file.file_name();
+            done(Ok(Some((name, file.read().await))));
+        });
+    }
+
     /// Hands the text to the browser as a download named `name`.
     pub fn save(_path: Option<String>, name: String, text: String, crlf: bool, done: impl FnOnce(Result<Option<SavedFile>, String>) + Send + 'static) {
         done(download(&name, &encode(&text, crlf)).map(|()| Some(SavedFile { path: None, name })));
@@ -144,7 +163,7 @@ mod imp {
     }
 }
 
-pub use imp::{open, save, save_bytes};
+pub use imp::{open, open_bytes, save, save_bytes};
 
 #[cfg(test)]
 mod tests {

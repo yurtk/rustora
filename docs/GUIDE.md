@@ -198,6 +198,10 @@ PROCEDURE, …), all of them are boxed. Alt+Up goes to the beginning of the bloc
 they go to those of the block around it. Both are in the right-click menu too. Blocks are found by their keywords, so
 badly indented code works as well.
 
+**Indentation.** With several lines selected, or a whole one, Tab indents them by two spaces and Shift+Tab moves them
+back; they stay selected, so the key can be pressed again. Lines indented with tabs get a tab. Without a selection,
+Shift+Tab moves the cursor's line back, and Tab writes a tab.
+
 **Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
 Shift+Enter / Shift+F3 to the previous, "Aa" matches case, the underlined "ab" finds whole words
 only (`id`, but not `emp_id`; Replace all then leaves the longer names alone too), Esc closes the bar.
@@ -296,6 +300,12 @@ Double-click the cell (or right-click: **View BLOB…**) to open it in a window:
   or LF). A character the encoding has no code for is reported, and nothing is written. Editing needs an editable
   result (its ROWID or a unique key, as for [editing data](#editing-data)) and a value of at most 1 MB; like a grid
   save, the change is committed in auto-commit mode and otherwise joins the open transaction.
+- **Open diff…** in the Text view takes a `.diff` or `.patch` file and shows the whole text before and after its changes
+  in two panels, with **Previous change** / **Next change**. **Apply** writes the result to the table as after an edit,
+  **Edit** lets you adjust it first, and **Discard** leaves the text as it was. A change is found even when its lines
+  have moved, and changes the text has already are skipped. If one does not fit, the window says where, shows the diff
+  itself, and nothing can be written. Of a diff of several files the one that fits is taken; the list beside the buttons
+  has the others. A diff that is not UTF-8 is read in the encoding chosen for the text.
 - It reads up to 16 MB for viewing, in 1 MB parts; **Save to file…** reads the rest and writes the whole value to a
   file (in the web version, a download).
 - The result keeps its BLOBs readable until the query is run again or its tab is closed; then the window closes.
@@ -305,7 +315,7 @@ label (tab-separated text).
 
 **CLOB values.** A CLOB (or NCLOB) cell shows its text, which can be edited in the cell like any other (right-click:
 **Edit**). For long or multi-line texts, double-click the cell (or right-click: **Open in text editor…**): the same
-window opens with the whole text, and **Edit** / **Apply** write it back to the table as for a BLOB (the result must
+window opens with the whole text, and **Edit** / **Apply** write it back to the table, and **Open diff…** changes it by a diff file, as for a BLOB (the result must
 be editable, and the text at most 1 MB in UTF-8). The grid then shows the new text. A NULL CLOB is edited in the cell.
 
 ## Editing data

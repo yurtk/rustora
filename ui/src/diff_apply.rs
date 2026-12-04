@@ -25,9 +25,9 @@ pub struct Patched {
     /// The first changed line of `text`, from 0.
     pub line: usize,
     /// Hunks applied, and how many of those were found at another line; hunks the source has already.
-    applied: usize,
-    moved: usize,
-    skipped: usize,
+    pub applied: usize,
+    pub moved: usize,
+    pub skipped: usize,
 }
 
 /// What a `CREATE … kind [BODY] name` line creates (the name as in the dictionary), and the rest of the line.

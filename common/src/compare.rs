@@ -149,26 +149,39 @@ pub fn compare(db: &str, text: &str, first: usize) -> Vec<Row> {
             (l.lines[l.quiet].1, r.lines[r.quiet].1) = (format!("\0{a}"), format!("\0{b}"));
         }
     }
-    let mut rows: Vec<Row> = vec![];
     // (without a source to compare with, they are new as well)
     if l.lines.is_empty() || r.lines.is_empty() { (l.quiet, r.quiet) = (0, 0); }
+    let mut rows: Vec<Row> = vec![];
     rows.extend(l.lines.drain(..l.quiet).map(|x| Row { left: Some(x.0), right: None, changed: false }));
     rows.extend(r.lines.drain(..r.quiet).map(|x| Row { left: None, right: Some(x.0), changed: false }));
+    matched(&l.lines, &r.lines, &mut rows);
+    rows
+}
+
+/// Compares two texts line by line, exactly (but for `\r`).
+pub fn texts(left: &str, right: &str) -> Vec<Row> {
+    let lines = |t: &str| t.lines().enumerate().map(|(k, l)| (Line { n: k + 1, text: l.to_string() }, l.to_string())).collect::<Vec<_>>();
+    let mut rows = vec![];
+    matched(&lines(left), &lines(right), &mut rows);
+    rows
+}
+
+/// Adds the rows of two sides' lines, matched by what each is compared by.
+fn matched(left: &[(Line, String)], right: &[(Line, String)], rows: &mut Vec<Row>) {
     let mut ids: HashMap<&str, u32> = HashMap::new();
     // (a number for each different line)
-    let all: Vec<u32> = l.lines.iter().chain(&r.lines).map(|x| { let n = ids.len() as u32; *ids.entry(x.1.as_str()).or_insert(n) }).collect();
-    let (a, b) = all.split_at(l.lines.len());
+    let all: Vec<u32> = left.iter().chain(right).map(|x| { let n = ids.len() as u32; *ids.entry(x.1.as_str()).or_insert(n) }).collect();
+    let (a, b) = all.split_at(left.len());
     let (mut i, mut j) = (0, 0);
     let mut pairs = vec![];
     align(a, b, 0, 0, &mut pairs);
     pairs.push((a.len(), b.len()));
     for (p, q) in pairs {
-        rows.extend(l.lines[i..p].iter().map(|x| Row { left: Some(x.0.clone()), right: None, changed: true }));
-        rows.extend(r.lines[j..q].iter().map(|x| Row { left: None, right: Some(x.0.clone()), changed: true }));
-        if p < a.len() { rows.push(Row { left: Some(l.lines[p].0.clone()), right: Some(r.lines[q].0.clone()), changed: false }); }
+        rows.extend(left[i..p].iter().map(|x| Row { left: Some(x.0.clone()), right: None, changed: true }));
+        rows.extend(right[j..q].iter().map(|x| Row { left: None, right: Some(x.0.clone()), changed: true }));
+        if p < a.len() { rows.push(Row { left: Some(left[p].0.clone()), right: Some(right[q].0.clone()), changed: false }); }
         (i, j) = (p + 1, q + 1);
     }
-    rows
 }
 
 /// The largest table filled to find the longest common part of two texts without a line that is in each just once.
@@ -290,6 +303,13 @@ grant execute on raise_pay to x;\ncreate table t (a number);\n";
     fn not_in_the_database() {
         assert_eq!(diff("", "create or replace\nprocedure p is\nbegin null; end;").len(), 3);
         assert_eq!(diff("", "create or replace\nprocedure p is\nbegin null; end;")[0], "+1:create or replace");
+    }
+
+    #[test]
+    fn plain_texts() {
+        let r = texts("create view v as\nb\n", "create or replace view v as\r\nb\r\nc");
+        assert_eq!(r.iter().map(|r| (r.left.as_ref().map(|l| l.n), r.right.as_ref().map(|l| l.n), r.changed)).collect::<Vec<_>>(),
+            [(Some(1), None, true), (None, Some(1), true), (Some(2), Some(2), false), (None, Some(3), true)]);
     }
 
     #[test]

@@ -42,6 +42,10 @@ pub struct DiffView {
     pub text: String,
     /// A comparison with the database: the editor tab it was made from.
     pub compared: Option<u64>,
+    /// Shown as a part of another view (the BLOB viewer), which has the buttons for what can be done with it.
+    pub embedded: bool,
+    /// Go to the first change once it is shown.
+    start: bool,
     rows: Vec<Row>,
     /// Runs of changed rows, for Previous / Next change, and the one gone to last.
     changes: Vec<Range<usize>>,
@@ -251,6 +255,14 @@ impl DiffView {
         Self { compared: Some(tab), ..Self::of(String::new(), rows, false) }
     }
 
+    /// A text before and after its changes, whole, beginning at the first one.
+    pub fn texts(before: &str, after: &str) -> Self {
+        let mut v = Self::compared(0, vec![(String::new(), String::new(), common::compare::texts(before, after))]);
+        // (one text: without a name above it)
+        v.rows.remove(0);
+        Self { embedded: true, start: true, ..Self::of(String::new(), v.rows, false) }
+    }
+
     /// Where it was scrolled to, for the same comparison made again.
     pub fn keep_place(&mut self, old: &DiffView) { self.offset = old.offset; }
 
@@ -277,12 +289,14 @@ impl DiffView {
                 match changes.last_mut().filter(|c| c.end == k) { Some(c) => c.end = k + 1, None => changes.push(k..k + 1) }
             }
         }
-        Self { text, compared: None, rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
+        Self { text, compared: None, embedded: false, start: false, rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
             offset: egui::Vec2::ZERO, sides: [egui::Vec2::ZERO; 2], height: 0. }
     }
 }
 
 impl DiffView {
+    pub fn damaged(&self) -> bool { self.damaged }
+
     /// The changes of each file.
     pub fn files(&self) -> Vec<FileDiff> {
         let mut files: Vec<FileDiff> = vec![];
@@ -333,7 +347,8 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
     let mut action = Action::None;
     let mut go = None;
     ui.horizontal(|ui| {
-        if v.compared.is_some() {
+        if v.embedded {
+        } else if v.compared.is_some() {
             if ui.add_enabled(connected, egui::Button::new(tr("Compare again"))).on_disabled_hover_text(tr("Not connected"))
                 .on_hover_text(tr("Read the database's source again, and compare it with the editor's text as it is now")).clicked() {
                 action = Action::Again;
@@ -347,7 +362,7 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
                 action = Action::Apply;
             }
         }
-        ui.separator();
+        if !v.embedded { ui.separator(); }
         if v.changes.is_empty() {
             ui.label(tr("No differences"));
             return;
@@ -372,6 +387,9 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
     });
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let (row_h, char_w) = ui.fonts_mut(|f| (f.row_height(&font).ceil(), f.glyph_width(&font, '0')));
+    // (once the height is known)
+    if v.height > 0. && std::mem::take(&mut v.start) && !v.changes.is_empty() { go = Some(0); }
+    if v.start { ui.ctx().request_repaint(); }
     if let Some(c) = go {
         v.current = Some(c);
         // a few lines above it stay in view (not past the end: egui would spring back from there)

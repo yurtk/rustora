@@ -1649,6 +1649,14 @@ msgstr "{} МБ"
 msgid "{} GB"
 msgstr "{} ГБ"
 
+#: ui/src/blob_view.rs
+msgid "{} has no changes in the unified diff format"
+msgstr "У {} немає змін в уніфікованому форматі diff"
+
+#: ui/src/blob_view.rs ui/src/diff_view.rs
+msgid "The diff looks incomplete: it cannot be applied"
+msgstr "Схоже, diff неповний: застосувати його не можна"
+
 #. window title: the column, then the row number
 #: ui/src/blob_view.rs
 msgid "{} · row {}"
@@ -1728,8 +1736,40 @@ msgid "Discard"
 msgstr "Відкинути"
 
 #: ui/src/blob_view.rs
+msgid "Edit the text with these changes before writing it"
+msgstr "Редагувати текст із цими змінами, перш ніж записати його"
+
+#: ui/src/blob_view.rs
+msgid "Close diff"
+msgstr "Закрити diff"
+
+#: ui/src/blob_view.rs
 msgid "Change the text and write it back to the table"
 msgstr "Змінити текст і записати його назад у таблицю"
+
+#: ui/src/blob_view.rs
+msgid "Open diff…"
+msgstr "Відкрити diff…"
+
+#: ui/src/blob_view.rs
+msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
+msgstr "Відкрити файл .diff або .patch, побачити текст до і після його змін та записати їх у таблицю"
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "The database has all these changes already."
+msgstr "У базі даних уже є всі ці зміни."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "All the changes fit: {} part(s) of the diff."
+msgstr "Усі зміни підходять, частин diff: {}."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "{} of them at other lines: the source has changed since, elsewhere."
+msgstr "З них в інших рядках: {}. Вихідний код відтоді змінився в іншому місці."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "{} more part(s) are in the database already, and were left as they are."
+msgstr "Ще частин, які вже є в базі даних і залишені без змін: {}."
 
 #: ui/src/blob_view.rs
 msgid "[the rest is not shown]"
@@ -2017,10 +2057,6 @@ msgid "Open the diff file itself in an editor tab"
 msgstr "Відкрити сам файл diff у вкладці редактора"
 
 #: ui/src/diff_view.rs
-msgid "The diff looks incomplete: it cannot be applied"
-msgstr "Схоже, diff неповний: застосувати його не можна"
-
-#: ui/src/diff_view.rs
 msgid "Apply to database…"
 msgstr "Застосувати до бази даних…"
 
@@ -2115,22 +2151,6 @@ msgstr "у схемі {}"
 #: ui/src/diff_apply.rs
 msgid "This diff creates or deletes the whole file: there is no source to change."
 msgstr "Цей diff створює або видаляє весь файл: немає вихідного коду, який можна змінити."
-
-#: ui/src/diff_apply.rs
-msgid "The database has all these changes already."
-msgstr "У базі даних уже є всі ці зміни."
-
-#: ui/src/diff_apply.rs
-msgid "All the changes fit: {} part(s) of the diff."
-msgstr "Усі зміни підходять, частин diff: {}."
-
-#: ui/src/diff_apply.rs
-msgid "{} of them at other lines: the source has changed since, elsewhere."
-msgstr "З них в інших рядках: {}. Вихідний код відтоді змінився в іншому місці."
-
-#: ui/src/diff_apply.rs
-msgid "{} more part(s) are in the database already, and were left as they are."
-msgstr "Ще частин, які вже є в базі даних і залишені без змін: {}."
 
 #: ui/src/diff_apply.rs
 msgid "The trigger is disabled, and stays so after compiling."
