@@ -245,23 +245,48 @@ mod po {
 mod tests {
     use super::*;
 
+    const SOURCES: &[(&str, &str)] = &[
+        ("app.rs", include_str!("app.rs")), ("settings.rs", include_str!("settings.rs")),
+        ("job_view.rs", include_str!("job_view.rs")), ("table_editor.rs", include_str!("table_editor.rs")),
+        ("table_view.rs", include_str!("table_view.rs")), ("debugger.rs", include_str!("debugger.rs")),
+        ("about.rs", include_str!("about.rs")), ("blob_view.rs", include_str!("blob_view.rs")), ("source_search.rs", include_str!("source_search.rs")),
+        ("files.rs", include_str!("files.rs")), ("outline_panel.rs", include_str!("outline_panel.rs")),
+        ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")), ("calendar.rs", include_str!("calendar.rs")),
+        ("drop_table.rs", include_str!("drop_table.rs")),
+        ("bind_dialog.rs", include_str!("bind_dialog.rs")),
+        ("seq_dialog.rs", include_str!("seq_dialog.rs")),
+        ("mview_dialog.rs", include_str!("mview_dialog.rs")),
+        ("diff_view.rs", include_str!("diff_view.rs")), ("diff_apply.rs", include_str!("diff_apply.rs")),
+    ];
+
+    /// A string literal's text, unescaped, and what follows it; `rest` begins after its opening quote.
+    fn literal(rest: &str) -> (String, &str) {
+        let mut s = String::new();
+        let mut chars = rest.char_indices();
+        while let Some((k, c)) = chars.next() {
+            match c {
+                '"' => return (s, &rest[k + 1..]),
+                '\\' => match chars.next() {
+                    Some((_, 'n')) => s.push('\n'),
+                    Some((_, 't')) => s.push('\t'),
+                    Some((_, '\n')) => { while chars.clone().next().is_some_and(|(_, c)| c.is_whitespace()) { chars.next(); } }
+                    Some((_, 'u')) => {
+                        let hex: String = chars.by_ref().map(|(_, c)| c).take_while(|&c| c != '}').filter(|c| c.is_ascii_hexdigit()).collect();
+                        s.push(char::from_u32(u32::from_str_radix(&hex, 16).unwrap()).unwrap());
+                    }
+                    Some((_, c)) => s.push(c),
+                    None => {}
+                },
+                c => s.push(c),
+            }
+        }
+        (s, "")
+    }
+
     /// The sources' `tr("…")` and `trf!("…")` texts, unescaped.
     fn texts() -> Vec<(String, &'static str)> {
-        let sources = [
-            ("app.rs", include_str!("app.rs")), ("settings.rs", include_str!("settings.rs")),
-            ("job_view.rs", include_str!("job_view.rs")), ("table_editor.rs", include_str!("table_editor.rs")),
-            ("table_view.rs", include_str!("table_view.rs")), ("debugger.rs", include_str!("debugger.rs")),
-            ("about.rs", include_str!("about.rs")), ("blob_view.rs", include_str!("blob_view.rs")), ("source_search.rs", include_str!("source_search.rs")),
-            ("files.rs", include_str!("files.rs")), ("outline_panel.rs", include_str!("outline_panel.rs")),
-            ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")), ("calendar.rs", include_str!("calendar.rs")),
-            ("drop_table.rs", include_str!("drop_table.rs")),
-            ("bind_dialog.rs", include_str!("bind_dialog.rs")),
-            ("seq_dialog.rs", include_str!("seq_dialog.rs")),
-            ("mview_dialog.rs", include_str!("mview_dialog.rs")),
-            ("diff_view.rs", include_str!("diff_view.rs")), ("diff_apply.rs", include_str!("diff_apply.rs")),
-        ];
         let mut v = vec![];
-        for (file, src) in sources {
+        for &(file, src) in SOURCES {
             // (in the order they come in the file)
             let mut rest = src;
             while let Some((i, start)) = ["tr(", "trf!("].iter().filter_map(|p| rest.find(p).map(|i| (i, *p))).min() {
@@ -271,26 +296,8 @@ mod tests {
                     rest = rest[i + start.len()..].trim_start();
                     if before.is_some_and(|c| c.is_alphanumeric() || c == '_') { continue; }
                     let Some(r) = rest.strip_prefix('"') else { continue };
+                    let (s, r) = literal(r);
                     rest = r;
-                    let mut s = String::new();
-                    let mut chars = rest.char_indices();
-                    while let Some((k, c)) = chars.next() {
-                        match c {
-                            '"' => { rest = &rest[k + 1..]; break; }
-                            '\\' => match chars.next() {
-                                Some((_, 'n')) => s.push('\n'),
-                                Some((_, 't')) => s.push('\t'),
-                                Some((_, '\n')) => { while chars.clone().next().is_some_and(|(_, c)| c.is_whitespace()) { chars.next(); } }
-                                Some((_, 'u')) => {
-                                    let hex: String = chars.by_ref().map(|(_, c)| c).take_while(|&c| c != '}').filter(|c| c.is_ascii_hexdigit()).collect();
-                                    s.push(char::from_u32(u32::from_str_radix(&hex, 16).unwrap()).unwrap());
-                                }
-                                Some((_, c)) => s.push(c),
-                                None => {}
-                            },
-                            c => s.push(c),
-                        }
-                    }
                     v.push((s, file));
                 }
             }
@@ -334,7 +341,7 @@ mod tests {
         "Data files", "Size", "Max size", "Used", "Free", "Your usage", "Your quota", "Your default", "User ID", "Account status",
         "Locked", "Expires", "Default tablespace", "Temporary tablespace", "Profile", "Objects you can see", "Original name",
         "Type", "Operation", "Tablespace", "Dropped", "Drop SCN", "Partition", "Can be restored", "Can be purged",
-        "Space (blocks)", "Name in recycle bin", "Database objects", "Back to the objects of your schema",
+        "Space (blocks)", "Name in recycle bin", "Object browser", "Database objects", "Back to the objects of your schema",
         "Purge from the recycle bin", "Restore from the recycle bin", "Purge", "Restore", "Purging…", "Restoring…",
         "Committed and logged out", "Rolled back and logged out",
         "The database's objects: public synonyms and database links, recycle bin, tablespaces, users",
@@ -465,6 +472,36 @@ mod tests {
             println!("{}: {todo} to translate; removed {gone:?}", path.display());
         }
         std::fs::write(i18n_dir().join("rustora.pot"), po::write(&entries(None, &[]))).unwrap();
+    }
+
+    /// The texts of `tr(if … { "…" } else { "…" })` are not found by `texts`: each has to be in `DYNAMIC` (or elsewhere).
+    #[test]
+    fn chosen_texts_are_listed() {
+        let known = entries(None, &[]);
+        let (mut seen, mut missing) = (0, vec![]);
+        for &(file, src) in SOURCES {
+            for part in src.split("tr(if ").skip(1) {
+                let (mut rest, mut depth) = (part, 1);
+                while let Some(i) = rest.find(['"', '(', ')']) {
+                    let (before, c) = (rest[..i].trim_end(), rest.as_bytes()[i]);
+                    rest = &rest[i + 1..];
+                    match c {
+                        b'(' => depth += 1,
+                        b')' => { depth -= 1; if depth == 0 { break; } }
+                        _ => {
+                            let (s, r) = literal(rest);
+                            rest = r;
+                            // (a text, not one the condition compares with)
+                            if before.ends_with('{') {
+                                seen += 1;
+                                if !known.iter().any(|e| e.msgid == s) { missing.push(format!("{file}: {s:?}")); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(seen > 40 && missing.is_empty(), "{seen} texts; add to DYNAMIC: {missing:#?}");
     }
 
     /// Every text in the code is translated in every language, with the same values, and the files have nothing else.

@@ -2710,6 +2710,10 @@ msgid "Name in recycle bin"
 msgstr "Nom dans la corbeille"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Object browser"
+msgstr "Explorateur d'objets"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Database objects"
 msgstr "Objets de la base"
 

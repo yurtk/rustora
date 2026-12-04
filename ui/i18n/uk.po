@@ -2710,6 +2710,10 @@ msgid "Name in recycle bin"
 msgstr "Назва в кошику"
 
 #. shown from a list of options or a message made elsewhere
+msgid "Object browser"
+msgstr "Перегляд об'єктів"
+
+#. shown from a list of options or a message made elsewhere
 msgid "Database objects"
 msgstr "Об'єкти бази даних"
 
