@@ -199,7 +199,8 @@ they go to those of the block around it. Both are in the right-click menu too. B
 badly indented code works as well.
 
 **Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
-Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.
+Shift+Enter / Shift+F3 to the previous, "Aa" matches case, the underlined "ab" finds whole words
+only (`id`, but not `emp_id`; Replace all then leaves the longer names alone too), Esc closes the bar.
 
 **Files.** Open… (Ctrl+O) is after the tabs, next to `+`, whatever tab is open, and opens the file in a new tab.
 Save (Ctrl+S) and Save as… (Ctrl+Shift+S) are above the editor; `*` on a tab marks unsaved

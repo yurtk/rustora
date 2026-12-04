@@ -41,7 +41,7 @@ fn line_job(ui: &egui::Ui, h: &SourceHit, q: &str, case: bool) -> LayoutJob {
     let text = h.text.trim_start();
     let byte = |c: usize| text.char_indices().nth(c).map_or(text.len(), |(b, _)| b);
     let mut at = 0;
-    for (a, b) in crate::app::find_all(text, q, case) {
+    for (a, b) in crate::app::find_all(text, q, case, false) {
         job.append(&text[byte(at)..byte(a)], 0., TextFormat::simple(font.clone(), plain));
         job.append(&text[byte(a)..byte(b)], 0., mark.clone());
         at = b;

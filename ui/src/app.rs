@@ -516,6 +516,8 @@ struct Find {
     query: String,
     replacement: String,
     match_case: bool,
+    /// Not inside longer words: ID is not found in EMP_ID.
+    whole_word: bool,
     /// Focus (and select) the search field on the next frame.
     focus: bool,
     /// Result of the last Replace all.
@@ -535,20 +537,24 @@ struct Find {
 impl Find {
     /// Opens the bar on `query` and selects the match nearest to `line`.
     fn jump(&mut self, query: String, match_case: bool, line: usize) {
-        *self = Find { open: true, query, match_case, goto_line: Some(line), ..std::mem::take(self) };
+        *self = Find { open: true, query, match_case, whole_word: false, goto_line: Some(line), ..std::mem::take(self) };
         self.current = None;
     }
 }
 
-/// Char ranges of the non-overlapping occurrences of `q` in `text` (ignoring case unless `match_case`).
-pub(crate) fn find_all(text: &str, q: &str, match_case: bool) -> Vec<(usize, usize)> {
+/// Char ranges of the non-overlapping occurrences of `q` in `text` (ignoring case unless `match_case`). `whole_word`:
+/// only those that are not a part of a longer name, as Oracle's names go (`_`, `$` and `#` belong to them).
+pub(crate) fn find_all(text: &str, q: &str, match_case: bool, whole_word: bool) -> Vec<(usize, usize)> {
     let fold = |c: char| if match_case { c } else { c.to_lowercase().next().unwrap_or(c) };
     let t: Vec<char> = text.chars().map(fold).collect();
     let p: Vec<char> = q.chars().map(fold).collect();
     let (mut v, mut i) = (vec![], 0);
     if p.is_empty() { return v; }
+    let in_word = |c: char| c.is_alphanumeric() || "_$#".contains(c);
+    // (an end of `q` that is no word, as the dot of `emp.`, can have anything next to it)
+    let inside = |k: usize| k > 0 && k < t.len() && in_word(t[k - 1]) && in_word(t[k]);
     while i + p.len() <= t.len() {
-        if t[i..i + p.len()] == p[..] { v.push((i, i + p.len())); i += p.len(); } else { i += 1; }
+        if t[i..i + p.len()] == p[..] && !(whole_word && (inside(i) || inside(i + p.len()))) { v.push((i, i + p.len())); i += p.len(); } else { i += 1; }
     }
     v
 }
@@ -604,7 +610,7 @@ fn find_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, f: &mut Find) ->
 
     let (qid, rid) = (id.with("find_query"), id.with("find_replace"));
     let (mut close, mut replace_one, mut replace_all) = (false, false, false);
-    let matches = find_all(text, &f.query, f.match_case);
+    let matches = find_all(text, &f.query, f.match_case, f.whole_word);
     let current = f.current.and_then(|c| matches.iter().position(|m| *m == c));
     if current.is_none() { f.current = None; }
     ui.horizontal(|ui| {
@@ -633,6 +639,7 @@ fn find_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, f: &mut Find) ->
         if ui.small_button("⬆").on_hover_text(tr("Previous (Shift+Enter, Shift+F3)")).clicked() { go = -1; }
         if ui.small_button("⬇").on_hover_text(tr("Next (Enter, F3)")).clicked() { go = 1; }
         if ui.selectable_label(f.match_case, "Aa").on_hover_text(tr("Match case")).clicked() { f.match_case = !f.match_case; go = 2; }
+        if ui.selectable_label(f.whole_word, RichText::new("ab").underline()).on_hover_text(tr("Whole words only")).clicked() { f.whole_word = !f.whole_word; go = 2; }
         if ui.selectable_label(f.replace_open, tr("Replace…")).on_hover_text("Ctrl+H").clicked() { f.replace_open = !f.replace_open; }
         if ui.small_button("✖").on_hover_text(tr("Close (Esc)")).clicked() { close = true; }
     });
@@ -686,7 +693,7 @@ fn find_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, f: &mut Find) ->
         return Some(target.0);
     }
     if go == 0 { return None; }
-    let matches = find_all(text, &f.query, f.match_case);
+    let matches = find_all(text, &f.query, f.match_case, f.whole_word);
     let (a, b) = cursor.unwrap_or((0, 0));
     let target = match go {
         2 => matches.iter().find(|m| m.0 >= a).or(matches.first()),
@@ -4326,7 +4333,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
     let ctx = ui.ctx().clone();
     let scroll_to = find_bar(ui, id, text, find);
     // matches to mark in the text, and the selected one
-    let marks = if find.open { find_all(text, &find.query, find.match_case) } else { vec![] };
+    let marks = if find.open { find_all(text, &find.query, find.match_case, find.whole_word) } else { vec![] };
     let selected = find.current;
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let dark = ui.visuals().dark_mode;
@@ -4887,10 +4894,15 @@ mod tests {
 
     #[test]
     fn find_matches() {
-        assert_eq!(find_all("Select x FROM t where select", "select", false), vec![(0, 6), (22, 28)]);
-        assert_eq!(find_all("Select x FROM t where select", "select", true), vec![(22, 28)]);
-        assert_eq!(find_all("ааа", "аа", false), vec![(0, 2)]); // char positions, no overlaps
-        assert!(find_all("abc", "", false).is_empty());
+        assert_eq!(find_all("Select x FROM t where select", "select", false, false), vec![(0, 6), (22, 28)]);
+        assert_eq!(find_all("Select x FROM t where select", "select", true, false), vec![(22, 28)]);
+        assert_eq!(find_all("ааа", "аа", false, false), vec![(0, 2)]); // char positions, no overlaps
+        assert!(find_all("abc", "", false, false).is_empty());
+        // whole words
+        assert_eq!(find_all("id emp_id id$ (ID) idid e.id", "id", false, true), vec![(0, 2), (15, 17), (26, 28)]);
+        assert_eq!(find_all("мій мійка", "мій", false, true), vec![(0, 3)]);
+        assert_eq!(find_all("emp.id temp.id", "emp.", false, true), vec![(0, 4)]);
+        assert_eq!(find_all("aaa aa", "aa", false, true), vec![(4, 6)]);
     }
 
     #[test]

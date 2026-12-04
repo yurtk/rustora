@@ -115,6 +115,10 @@ msgid "Match case"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Whole words only"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Replace…"
 msgstr ""
 

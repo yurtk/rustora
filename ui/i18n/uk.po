@@ -115,6 +115,10 @@ msgid "Match case"
 msgstr "Враховувати регістр"
 
 #: ui/src/app.rs
+msgid "Whole words only"
+msgstr "Лише цілі слова"
+
+#: ui/src/app.rs
 msgid "Replace…"
 msgstr "Замінити…"
 

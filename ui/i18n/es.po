@@ -115,6 +115,10 @@ msgid "Match case"
 msgstr "Coincidir mayúsculas"
 
 #: ui/src/app.rs
+msgid "Whole words only"
+msgstr "Solo palabras completas"
+
+#: ui/src/app.rs
 msgid "Replace…"
 msgstr "Reemplazar…"
 
