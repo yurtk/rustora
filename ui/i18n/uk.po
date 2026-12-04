@@ -559,7 +559,7 @@ msgstr "Зберегти як…"
 msgid "Save to another file (Ctrl+Shift+S)"
 msgstr "Зберегти в інший файл (Ctrl+Shift+S)"
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/blob_view.rs
 msgid "Compare"
 msgstr "Порівняти"
 
@@ -686,8 +686,8 @@ msgid "View BLOB…"
 msgstr "Переглянути BLOB…"
 
 #: ui/src/app.rs
-msgid "Show the value as hex, text or an image, or save it to a file (double-click)"
-msgstr "Показати значення як hex, текст чи зображення або зберегти у файл (подвійне клацання)"
+msgid "Show the value as hex, text or an image, save it to a file, or put a file in its place (double-click)"
+msgstr "Показати значення як hex, текст або зображення, зберегти його у файл або замінити вмістом файлу (подвійний клік)"
 
 #: ui/src/app.rs
 msgid "Open in text editor…"
@@ -1657,6 +1657,26 @@ msgstr "У {} немає змін в уніфікованому форматі d
 msgid "The diff looks incomplete: it cannot be applied"
 msgstr "Схоже, diff неповний: застосувати його не можна"
 
+#: ui/src/blob_view.rs
+msgid "{} is not a text file"
+msgstr "{} - не текстовий файл"
+
+#: ui/src/blob_view.rs
+msgid "Only texts up to {} are written to a CLOB here"
+msgstr "Тут у CLOB записуються лише тексти до {}"
+
+#: ui/src/blob_view.rs
+msgid "Only values up to {} are compared here"
+msgstr "Тут порівнюються лише значення до {}"
+
+#: ui/src/blob_view.rs
+msgid "Reading…"
+msgstr "Читання…"
+
+#: ui/src/blob_view.rs
+msgid "Only texts are compared"
+msgstr "Порівнюються лише тексти"
+
 #. window title: the column, then the row number
 #: ui/src/blob_view.rs
 msgid "{} · row {}"
@@ -1669,10 +1689,6 @@ msgstr "Текст (CLOB)"
 #: ui/src/blob_view.rs
 msgid "{} characters"
 msgstr "{} символів"
-
-#: ui/src/blob_view.rs
-msgid "Reading…"
-msgstr "Читання…"
 
 #: ui/src/blob_view.rs
 msgid "{} read"
@@ -1700,12 +1716,48 @@ msgid "Write the whole value to a file"
 msgstr "Записати все значення у файл"
 
 #: ui/src/blob_view.rs
+msgid "Open file…"
+msgstr "Відкрити файл…"
+
+#: ui/src/blob_view.rs
 msgid "Reading all of it to save…"
 msgstr "Читання всього значення для збереження…"
 
 #: ui/src/blob_view.rs
+msgid "Apply or discard the changes first"
+msgstr "Спершу застосуйте або відкиньте зміни"
+
+#: ui/src/blob_view.rs
+msgid "Choose a file, look at it or compare it with the value, and put its content in the field"
+msgstr "Вибрати файл, переглянути його або порівняти зі значенням і записати його вміст у поле"
+
+#: ui/src/blob_view.rs
 msgid "Only the first {} are shown; Save to file writes all of it."
 msgstr "Показано лише перші {}; «Зберегти у файл» запише все значення."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "File"
+msgstr "Файл"
+
+#: ui/src/blob_view.rs
+msgid "Write the file's content to the table, in place of the value"
+msgstr "Записати вміст файлу в таблицю замість значення"
+
+#: ui/src/blob_view.rs
+msgid "Discard"
+msgstr "Відкинути"
+
+#: ui/src/blob_view.rs
+msgid "Leave the field as it is"
+msgstr "Залишити поле як є"
+
+#: ui/src/blob_view.rs
+msgid "Show the field's text and the file's in two panels, with the differences marked"
+msgstr "Показати текст поля і текст файлу у двох панелях з позначеними відмінностями"
+
+#: ui/src/blob_view.rs
+msgid "The field's text is in {}, the file's in {}: the file is written as it is."
+msgstr "Текст поля в кодуванні {}, а файлу - в {}: файл записується як є."
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are edited here"
@@ -1732,10 +1784,6 @@ msgid "Write the edited text to the table"
 msgstr "Записати змінений текст у таблицю"
 
 #: ui/src/blob_view.rs
-msgid "Discard"
-msgstr "Відкинути"
-
-#: ui/src/blob_view.rs
 msgid "Edit the text with these changes before writing it"
 msgstr "Редагувати текст із цими змінами, перш ніж записати його"
 
@@ -1754,6 +1802,10 @@ msgstr "Відкрити diff…"
 #: ui/src/blob_view.rs
 msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
 msgstr "Відкрити файл .diff або .patch, побачити текст до і після його змін та записати їх у таблицю"
+
+#: ui/src/blob_view.rs
+msgid "The lines are the same: only line breaks or the encoding differ."
+msgstr "Рядки однакові: відрізняються лише кінці рядків або кодування."
 
 #: ui/src/blob_view.rs ui/src/diff_apply.rs
 msgid "The database has all these changes already."
@@ -1814,6 +1866,10 @@ msgstr "Відкрити на першому збігу"
 #: ui/src/files.rs
 msgid "The file is not UTF-8 text (invalid byte at position {}). Convert it to UTF-8 first, so that it is not corrupted when saved."
 msgstr "Файл не є текстом UTF-8 (недопустимий байт у позиції {}). Спершу перетворіть його на UTF-8, щоб він не пошкодився під час збереження."
+
+#: ui/src/files.rs
+msgid "{} is too large ({}): files up to {} are opened here"
+msgstr "{} завеликий ({}): тут відкриваються файли до {}"
 
 #: ui/src/files.rs
 msgid "The browser refused the download: {}"
@@ -2089,6 +2145,14 @@ msgid "The line counts in the file do not match its lines: it was cut short or e
 msgstr "Кількість рядків, указана у файлі, не збігається з його рядками: файл обрізаний або змінений, і тут може бракувати рядків"
 
 #: ui/src/diff_view.rs
+msgid "In the field"
+msgstr "У полі"
+
+#: ui/src/diff_view.rs
+msgid "In the file"
+msgstr "У файлі"
+
+#: ui/src/diff_view.rs
 msgid "Before"
 msgstr "До"
 
@@ -2131,10 +2195,6 @@ msgstr "Застосування до бази даних"
 #: ui/src/diff_apply.rs
 msgid "The changes are made in the object's current source, and the result opens in an editor tab. The database changes only when you compile it there."
 msgstr "Зміни вносяться в поточний вихідний код об'єкта, а результат відкривається у вкладці редактора. База даних зміниться лише тоді, коли ви його там скомпілюєте."
-
-#: ui/src/diff_apply.rs
-msgid "File"
-msgstr "Файл"
 
 #: ui/src/diff_apply.rs
 msgid "Object type"

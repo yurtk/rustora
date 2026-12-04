@@ -921,8 +921,8 @@ impl Cursor {
         Ok((out, self.next.is_some()))
     }
 
-    /// Whether the cursor is still needed: it has rows to fetch, or BLOBs to read.
-    pub fn keep(&self) -> bool { self.next.is_some() || !self.lobs.is_empty() }
+    /// Whether the cursor is still needed: it has rows to fetch, or BLOBs to read or write (one that is NULL, too).
+    pub fn keep(&self) -> bool { self.next.is_some() || self.done > 0 && self.blobs.contains(&true) }
 
     /// Writes a new value to a BLOB cell's row in its table (a CLOB's: `write_clob`), and keeps the new value's locator for the cell. Returns
     /// the new size.

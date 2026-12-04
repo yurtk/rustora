@@ -306,17 +306,25 @@ Double-click the cell (or right-click: **View BLOB…**) to open it in a window:
   have moved, and changes the text has already are skipped. If one does not fit, the window says where, shows the diff
   itself, and nothing can be written. Of a diff of several files the one that fits is taken; the list beside the buttons
   has the others. A diff that is not UTF-8 is read in the encoding chosen for the text.
+- **Open file…** puts a file's content in the field, whatever the file is (up to 256 MB). The window shows the file first,
+  as hex, text or an image; **Apply** then writes it to the table byte for byte, and **Discard** leaves the field as it
+  was. **Compare** shows the field's text and the file's in two panels with the differences marked (both must be texts
+  of at most 1 MB). The window says when the two texts are in different encodings. Like an edit, writing needs an
+  editable result and is committed in auto-commit mode only; comparing works for any result. A NULL BLOB opens in the
+  window too, so that a file can be put there.
 - It reads up to 16 MB for viewing, in 1 MB parts; **Save to file…** reads the rest and writes the whole value to a
   file (in the web version, a download).
 - The result keeps its BLOBs readable until the query is run again or its tab is closed; then the window closes.
 
-BLOB cells are not edited in the grid (their text is, in the window), and copying one copies its size (CSV) or its
+BLOB cells are not edited in the grid (their content is, in the window), and copying one copies its size (CSV) or its
 label (tab-separated text).
 
 **CLOB values.** A CLOB (or NCLOB) cell shows its text, which can be edited in the cell like any other (right-click:
 **Edit**). For long or multi-line texts, double-click the cell (or right-click: **Open in text editor…**): the same
-window opens with the whole text, and **Edit** / **Apply** write it back to the table, and **Open diff…** changes it by a diff file, as for a BLOB (the result must
-be editable, and the text at most 1 MB in UTF-8). The grid then shows the new text. A NULL CLOB is edited in the cell.
+window opens with the whole text, and **Edit** / **Apply** write it back to the table, as for a BLOB (the result must be
+editable, and the text at most 1 MB in UTF-8). **Open diff…** changes it by a diff file. **Open file…** puts a text
+file's text there (up to 16 MB; choose its **Encoding** if it reads wrong), and **Compare** shows the two side by side.
+The grid then shows the new text. A NULL CLOB is edited in the cell, or opened in the window from its menu.
 
 ## Editing data
 

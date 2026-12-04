@@ -93,8 +93,9 @@ enum Msg {
     LobWritten(u64, usize, usize, Result<LobWritten, String>),
     /// The BLOB viewer's Save to file is done.
     BlobSaved(Result<Option<files::SavedFile>, String>),
-    /// A diff file for the text in the BLOB viewer: its name and bytes, for the cell of the tab.
-    BlobDiff((u64, usize, usize), Result<Option<(String, Vec<u8>)>, String>),
+    /// A file opened in the BLOB viewer (a diff for its text, or the new content): its name and bytes, for the cell of
+    /// the tab.
+    BlobFile((u64, usize, usize), crate::blob_view::Ask, Result<Option<(String, Vec<u8>)>, String>),
     DebugTemplate(u64, Result<common::debug::DebugTemplate, String>),
     /// Tab id, the debug tab's run the answer is for, the answer.
     DebugStopped(u64, u64, Result<common::debug::DebugState, String>),
@@ -1148,10 +1149,9 @@ impl App {
                 };
                 if types.get(c) == Some(&ColKind::Clob) {
                     // a CLOB's text is in the grid (with an unsaved edit of the cell, that)
-                    if let Some(text) = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone() {
-                        self.blob = Some(crate::blob_view::BlobView::new_text(*id, r, c, columns[c].clone(), text, target));
-                    }
-                } else if let Some(size) = rows.get(r).and_then(|row| row.get(c)).cloned().flatten().and_then(|s| s.parse().ok()) {
+                    let text = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone();
+                    self.blob = Some(crate::blob_view::BlobView::new_text(*id, r, c, columns[c].clone(), text, target));
+                } else if let Some(size) = rows.get(r).and_then(|row| row.get(c)).map(|s| s.as_ref().and_then(|s| s.parse().ok())) {
                     let enc = crate::blob_view::Encoding::from_name(&self.blob_encoding);
                     self.blob = Some(crate::blob_view::BlobView::new(*id, r, c, columns[c].clone(), size, target, enc));
                 }
@@ -1161,7 +1161,7 @@ impl App {
         v.show(ctx);
         if v.closed { self.blob = None; return; }
         let (read, save, write) = (v.next_read(), v.take_save(), v.take_write(self.autocommit));
-        let (cell, open_diff) = ((v.cursor, v.row, v.col), v.take_open_diff() && !self.file_dialog);
+        let (cell, ask) = ((v.cursor, v.row, v.col), v.take_ask().filter(|_| !self.file_dialog));
         if let Some(e) = v.take_default() {
             self.blob_encoding = e.name().to_string();
             self.status = trf!("BLOB texts that are not UTF-8 now open as {}", e.name());
@@ -1174,9 +1174,9 @@ impl App {
             let (id, row, col) = (req.cursor, req.row, req.col);
             self.backend.lob(req, self.cb(ctx, move |r| Msg::Lob(id, row, col, r)));
         }
-        if open_diff {
+        if let Some(ask) = ask {
             self.file_dialog = cfg!(not(target_arch = "wasm32"));
-            files::open_bytes(self.cb(ctx, move |r| Msg::BlobDiff(cell, r)));
+            files::open_bytes(ask == crate::blob_view::Ask::Content, common::LOB_WRITE_MAX, self.cb(ctx, move |r| Msg::BlobFile(cell, ask, r)));
         }
         if let Some((name, bytes)) = save { files::save_bytes(name, bytes, self.cb(ctx, Msg::BlobSaved)); }
     }
@@ -1549,11 +1549,14 @@ impl App {
                     }
                 }
             }
-            Msg::BlobDiff(cell, r) => {
+            Msg::BlobFile(cell, ask, r) => {
                 self.file_dialog = false;
                 if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == cell) {
                     match r {
-                        Ok(Some((name, bytes))) => v.diff_opened(name, bytes, None),
+                        Ok(Some((name, bytes))) => match ask {
+                            crate::blob_view::Ask::Diff => v.diff_opened(name, bytes, None),
+                            crate::blob_view::Ask::Content => v.file_opened(name, bytes),
+                        },
                         Ok(None) => {}
                         Err(e) => v.failed(e),
                     }
@@ -3425,7 +3428,7 @@ fn cell_content(ui: &mut egui::Ui, cell: &mut Option<CellEdit>, edits: &mut Hash
 /// Set (in egui's temporary data) when a BLOB cell is to be viewed: its row and column in the active tab's result.
 const BLOB_REQUEST: &str = "blob_request";
 
-/// Opens a BLOB or CLOB cell (one with a value) in the BLOB viewer's window.
+/// Opens a BLOB or CLOB cell in the BLOB viewer's window.
 fn view_blob(ctx: &egui::Context, r: usize, c: usize) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique(BLOB_REQUEST), (r, c)));
 }
@@ -3461,16 +3464,17 @@ fn cell_menu(resp: &egui::Response, cell: &mut Option<CellEdit>, edits: &mut Has
     rows: &[Vec<Option<String>>], (r, c): (usize, usize), kind: ColKind, can_edit: bool, count: usize, copy: &mut Option<CopyWhat>) {
     // (a CLOB's text can hold line breaks and be long: double-click opens it in a window, Edit in the cell)
     let present = edits.get(&(r, c)).unwrap_or(&rows[r][c]).is_some();
-    if matches!(kind, ColKind::Blob | ColKind::Clob) && present && resp.double_clicked() { view_blob(&resp.ctx, r, c); }
+    // (a NULL BLOB opens too: a file can be put there)
+    if (kind == ColKind::Blob || kind == ColKind::Clob && present) && resp.double_clicked() { view_blob(&resp.ctx, r, c); }
     resp.context_menu(|ui| {
-        if kind == ColKind::Blob && present {
-            if ui.button(tr("View BLOB…")).on_hover_text(tr("Show the value as hex, text or an image, or save it to a file (double-click)")).clicked() {
+        if kind == ColKind::Blob {
+            if ui.button(tr("View BLOB…")).on_hover_text(tr("Show the value as hex, text or an image, save it to a file, or put a file in its place (double-click)")).clicked() {
                 view_blob(ui.ctx(), r, c);
                 ui.close();
             }
             ui.separator();
         }
-        if kind == ColKind::Clob && present {
+        if kind == ColKind::Clob {
             if ui.button(tr("Open in text editor…")).on_hover_text(tr("Read and edit the whole text in a window (double-click)")).clicked() {
                 view_blob(ui.ctx(), r, c);
                 ui.close();

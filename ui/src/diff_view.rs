@@ -44,6 +44,8 @@ pub struct DiffView {
     pub compared: Option<u64>,
     /// Shown as a part of another view (the BLOB viewer), which has the buttons for what can be done with it.
     pub embedded: bool,
+    /// A field's value (left) and a file's content, rather than a text before and after a change.
+    pub with_file: bool,
     /// Go to the first change once it is shown.
     start: bool,
     rows: Vec<Row>,
@@ -289,12 +291,15 @@ impl DiffView {
                 match changes.last_mut().filter(|c| c.end == k) { Some(c) => c.end = k + 1, None => changes.push(k..k + 1) }
             }
         }
-        Self { text, compared: None, embedded: false, start: false, rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
+        Self { text, compared: None, embedded: false, with_file: false, start: false, rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
             offset: egui::Vec2::ZERO, sides: [egui::Vec2::ZERO; 2], height: 0. }
     }
 }
 
 impl DiffView {
+    /// Whether there are no differences.
+    pub fn same(&self) -> bool { self.changes.is_empty() }
+
     pub fn damaged(&self) -> bool { self.damaged }
 
     /// The changes of each file.
@@ -409,6 +414,7 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
     let current = v.current.map(|c| v.changes[c].clone()).unwrap_or_default();
     ui.columns(2, |cols| for (side, ui) in cols.iter_mut().enumerate() {
         ui.strong(match (v.compared.is_some(), side) {
+            _ if v.with_file => if side == 0 { tr("In the field") } else { tr("In the file") },
             (false, 0) => tr("Before"),
             (false, _) => tr("After"),
             (true, 0) => tr("In the database"),

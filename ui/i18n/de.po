@@ -559,7 +559,7 @@ msgstr "Speichern unter…"
 msgid "Save to another file (Ctrl+Shift+S)"
 msgstr "In eine andere Datei speichern (Strg+Umschalt+S)"
 
-#: ui/src/app.rs
+#: ui/src/app.rs ui/src/blob_view.rs
 msgid "Compare"
 msgstr "Vergleichen"
 
@@ -686,8 +686,8 @@ msgid "View BLOB…"
 msgstr "BLOB anzeigen…"
 
 #: ui/src/app.rs
-msgid "Show the value as hex, text or an image, or save it to a file (double-click)"
-msgstr "Den Wert als Hex, Text oder Bild anzeigen oder in eine Datei speichern (Doppelklick)"
+msgid "Show the value as hex, text or an image, save it to a file, or put a file in its place (double-click)"
+msgstr "Den Wert als Hex, Text oder Bild anzeigen, in eine Datei speichern oder durch eine Datei ersetzen (Doppelklick)"
 
 #: ui/src/app.rs
 msgid "Open in text editor…"
@@ -1657,6 +1657,26 @@ msgstr "{} enthält keine Änderungen im Unified-Diff-Format"
 msgid "The diff looks incomplete: it cannot be applied"
 msgstr "Der Diff scheint unvollständig zu sein: Er kann nicht angewendet werden"
 
+#: ui/src/blob_view.rs
+msgid "{} is not a text file"
+msgstr "{} ist keine Textdatei"
+
+#: ui/src/blob_view.rs
+msgid "Only texts up to {} are written to a CLOB here"
+msgstr "Hier werden nur Texte bis {} in ein CLOB geschrieben"
+
+#: ui/src/blob_view.rs
+msgid "Only values up to {} are compared here"
+msgstr "Hier werden nur Werte bis {} verglichen"
+
+#: ui/src/blob_view.rs
+msgid "Reading…"
+msgstr "Wird gelesen…"
+
+#: ui/src/blob_view.rs
+msgid "Only texts are compared"
+msgstr "Nur Texte werden verglichen"
+
 #. window title: the column, then the row number
 #: ui/src/blob_view.rs
 msgid "{} · row {}"
@@ -1669,10 +1689,6 @@ msgstr "Text (CLOB)"
 #: ui/src/blob_view.rs
 msgid "{} characters"
 msgstr "{} Zeichen"
-
-#: ui/src/blob_view.rs
-msgid "Reading…"
-msgstr "Wird gelesen…"
 
 #: ui/src/blob_view.rs
 msgid "{} read"
@@ -1700,12 +1716,48 @@ msgid "Write the whole value to a file"
 msgstr "Den ganzen Wert in eine Datei schreiben"
 
 #: ui/src/blob_view.rs
+msgid "Open file…"
+msgstr "Datei öffnen…"
+
+#: ui/src/blob_view.rs
 msgid "Reading all of it to save…"
 msgstr "Alles wird zum Speichern gelesen…"
 
 #: ui/src/blob_view.rs
+msgid "Apply or discard the changes first"
+msgstr "Zuerst die Änderungen anwenden oder verwerfen"
+
+#: ui/src/blob_view.rs
+msgid "Choose a file, look at it or compare it with the value, and put its content in the field"
+msgstr "Eine Datei wählen, sie ansehen oder mit dem Wert vergleichen und ihren Inhalt in das Feld schreiben"
+
+#: ui/src/blob_view.rs
 msgid "Only the first {} are shown; Save to file writes all of it."
 msgstr "Nur die ersten {} werden angezeigt; „In Datei speichern“ schreibt den ganzen Wert."
+
+#: ui/src/blob_view.rs ui/src/diff_apply.rs
+msgid "File"
+msgstr "Datei"
+
+#: ui/src/blob_view.rs
+msgid "Write the file's content to the table, in place of the value"
+msgstr "Den Inhalt der Datei anstelle des Werts in die Tabelle schreiben"
+
+#: ui/src/blob_view.rs
+msgid "Discard"
+msgstr "Verwerfen"
+
+#: ui/src/blob_view.rs
+msgid "Leave the field as it is"
+msgstr "Das Feld unverändert lassen"
+
+#: ui/src/blob_view.rs
+msgid "Show the field's text and the file's in two panels, with the differences marked"
+msgstr "Den Text des Felds und der Datei in zwei Bereichen mit markierten Unterschieden anzeigen"
+
+#: ui/src/blob_view.rs
+msgid "The field's text is in {}, the file's in {}: the file is written as it is."
+msgstr "Der Text des Felds ist in {}, der der Datei in {}: Die Datei wird unverändert geschrieben."
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are edited here"
@@ -1732,10 +1784,6 @@ msgid "Write the edited text to the table"
 msgstr "Den bearbeiteten Text in die Tabelle schreiben"
 
 #: ui/src/blob_view.rs
-msgid "Discard"
-msgstr "Verwerfen"
-
-#: ui/src/blob_view.rs
 msgid "Edit the text with these changes before writing it"
 msgstr "Den Text mit diesen Änderungen vor dem Schreiben bearbeiten"
 
@@ -1754,6 +1802,10 @@ msgstr "Diff öffnen…"
 #: ui/src/blob_view.rs
 msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
 msgstr "Eine .diff- oder .patch-Datei öffnen, den Text vor und nach ihren Änderungen ansehen und sie in die Tabelle schreiben"
+
+#: ui/src/blob_view.rs
+msgid "The lines are the same: only line breaks or the encoding differ."
+msgstr "Die Zeilen sind gleich: Nur Zeilenumbrüche oder die Kodierung unterscheiden sich."
 
 #: ui/src/blob_view.rs ui/src/diff_apply.rs
 msgid "The database has all these changes already."
@@ -1814,6 +1866,10 @@ msgstr "Beim ersten Treffer öffnen"
 #: ui/src/files.rs
 msgid "The file is not UTF-8 text (invalid byte at position {}). Convert it to UTF-8 first, so that it is not corrupted when saved."
 msgstr "Die Datei ist kein UTF-8-Text (ungültiges Byte an Position {}). Zuerst in UTF-8 umwandeln, damit sie beim Speichern nicht beschädigt wird."
+
+#: ui/src/files.rs
+msgid "{} is too large ({}): files up to {} are opened here"
+msgstr "{} ist zu groß ({}): Hier werden Dateien bis {} geöffnet"
 
 #: ui/src/files.rs
 msgid "The browser refused the download: {}"
@@ -2089,6 +2145,14 @@ msgid "The line counts in the file do not match its lines: it was cut short or e
 msgstr "Die Zeilenzahlen in der Datei passen nicht zu ihren Zeilen: Sie wurde abgeschnitten oder bearbeitet, hier können Zeilen fehlen"
 
 #: ui/src/diff_view.rs
+msgid "In the field"
+msgstr "Im Feld"
+
+#: ui/src/diff_view.rs
+msgid "In the file"
+msgstr "In der Datei"
+
+#: ui/src/diff_view.rs
 msgid "Before"
 msgstr "Vorher"
 
@@ -2131,10 +2195,6 @@ msgstr "Auf Datenbank anwenden"
 #: ui/src/diff_apply.rs
 msgid "The changes are made in the object's current source, and the result opens in an editor tab. The database changes only when you compile it there."
 msgstr "Die Änderungen werden im aktuellen Quelltext des Objekts vorgenommen, das Ergebnis öffnet sich in einem Editor-Tab. Die Datenbank ändert sich erst, wenn Sie es dort kompilieren."
-
-#: ui/src/diff_apply.rs
-msgid "File"
-msgstr "Datei"
 
 #: ui/src/diff_apply.rs
 msgid "Object type"

@@ -1,5 +1,5 @@
 //! The BLOB viewer: a window with one BLOB cell of a result, read from the database in parts, shown as hex, as text
-//! or as an image, and saved to a file.
+//! or as an image, and saved to a file; its text edited, or changed by a diff; or a file's content put in its place.
 use crate::i18n::{tr, trf};
 use crate::diff_apply::apply;
 use crate::diff_view::{self, DiffView};
@@ -14,6 +14,8 @@ pub const VIEW_CAP: u64 = 16 << 20;
 const TEXT_CAP: usize = 1 << 20;
 /// Images are scaled down to fit this size (the largest texture a GPU surely takes is 8192).
 const IMAGE_MAX: u32 = 4096;
+/// The longest text put in a CLOB from a file: the grid holds the whole of it.
+const CLOB_CAP: usize = 16 << 20;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode { Hex, Text, Image }
@@ -204,6 +206,21 @@ impl Review {
     }
 }
 
+/// A file opened to be put in the field: shown in place of the value until it is written or discarded.
+struct Loaded {
+    name: String,
+    bytes: Vec<u8>,
+    /// The encoding its text is read in (a BLOB gets the bytes as they are, a CLOB the text).
+    enc: Encoding,
+    /// Compared with the value in the Text view, once asked for.
+    compare: bool,
+    view: Option<DiffView>,
+}
+
+/// What a file is asked for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Ask { Diff, Content }
+
 pub struct BlobView {
     /// The result tab whose cursor holds the BLOB, and the cell.
     pub cursor: u64,
@@ -230,7 +247,10 @@ pub struct BlobView {
     focus_edit: bool,
     /// A diff file being looked at, and one to be asked for.
     review: Option<Review>,
-    open_diff: bool,
+    ask: Option<Ask>,
+    loaded: Option<Loaded>,
+    /// There is no value yet.
+    null: bool,
     /// The encoding for texts that are not UTF-8 (Settings), and one Make default chose, to be saved.
     default_enc: Option<Encoding>,
     new_default: Option<Encoding>,
@@ -249,18 +269,20 @@ pub struct BlobView {
 pub type Target = (String, String, Vec<(String, Option<String>)>);
 
 impl BlobView {
-    pub fn new(cursor: u64, row: usize, col: usize, column: String, size: u64, target: Result<Target, &'static str>,
+    /// The window for a BLOB cell of `size` bytes (None: NULL).
+    pub fn new(cursor: u64, row: usize, col: usize, column: String, size: Option<u64>, target: Result<Target, &'static str>,
         default_enc: Option<Encoding>) -> Self {
-        Self { cursor, row, col, column, size, data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None,
-            image: None, target, edit: None, crlf: false, focus_edit: false, review: None, open_diff: false, default_enc, new_default: None, write: None, writing: None, note: None,
-            clob: false, closed: false }
+        Self { cursor, row, col, column, size: size.unwrap_or(0), data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None,
+            image: None, target, edit: None, crlf: false, focus_edit: false, review: None, ask: None, loaded: None, null: size.is_none(),
+            default_enc, new_default: None, write: None, writing: None, note: None, clob: false, closed: false }
     }
 
     /// The window for a CLOB cell: its text (which the grid already has), to read and edit as text only.
-    pub fn new_text(cursor: u64, row: usize, col: usize, column: String, text: String, target: Result<Target, &'static str>) -> Self {
-        let data = text.into_bytes();
-        Self { size: data.len() as u64, data, mode: Some(Mode::Text), encoding: Some(Encoding::UTF8), clob: true,
-            ..Self::new(cursor, row, col, column, 0, target, None) }
+    pub fn new_text(cursor: u64, row: usize, col: usize, column: String, text: Option<String>, target: Result<Target, &'static str>) -> Self {
+        let null = text.is_none();
+        let data = text.unwrap_or_default().into_bytes();
+        Self { size: data.len() as u64, data, mode: Some(Mode::Text), encoding: Some(Encoding::UTF8), clob: true, null,
+            ..Self::new(cursor, row, col, column, None, target, None) }
     }
 
     /// A CLOB's text as it is now (after Apply, the written one), for the grid.
@@ -269,8 +291,73 @@ impl BlobView {
     /// The encoding Make default chose, to be kept in the settings.
     pub fn take_default(&mut self) -> Option<Encoding> { self.new_default.take() }
 
-    /// "Open diff…" was clicked: a file is to be asked for.
-    pub fn take_open_diff(&mut self) -> bool { std::mem::take(&mut self.open_diff) }
+    /// "Open diff…" or "Open file…" was clicked: a file is to be asked for.
+    pub fn take_ask(&mut self) -> Option<Ask> { self.ask.take() }
+
+    /// A file to put in the field: it is shown, and written by Apply.
+    pub fn file_opened(&mut self, name: String, bytes: Vec<u8>) {
+        if self.edit.is_some() || self.review.is_some() || self.writing() { return; }
+        let k = kind(&bytes);
+        if self.clob && !k.text && !bytes.is_empty() { return self.failed(trf!("{} is not a text file", name)); }
+        // (8-bit text: most likely in the encoding of the field's text, when that is 8-bit too)
+        let own = self.encoding.filter(|e| !self.clob && !e.name().starts_with("UTF"));
+        let enc = Encoding::guess(&bytes, own.or(self.default_enc));
+        if !self.clob { self.mode = Some(if k.image { Mode::Image } else if k.text { Mode::Text } else { Mode::Hex }); }
+        (self.text, self.image, self.note) = (None, None, None);
+        self.loaded = Some(Loaded { name, bytes, enc, compare: false, view: None });
+    }
+
+    /// Leaves the opened file: the field's value is shown again.
+    fn discard_file(&mut self) {
+        self.loaded = None;
+        (self.text, self.image, self.note) = (None, None, None);
+        if !self.clob { self.mode = None; }
+    }
+
+    /// The bytes the opened file gives the field.
+    fn file_value(&self) -> Result<Vec<u8>, String> {
+        let Some(l) = &self.loaded else { return Ok(vec![]) };
+        if !self.clob { return Ok(l.bytes.clone()); }
+        let text = l.enc.decode(&l.bytes);
+        let text = text.trim_start_matches('\u{feff}');
+        if text.len() > CLOB_CAP { return Err(trf!("Only texts up to {} are written to a CLOB here", size_text(CLOB_CAP as u64))); }
+        Ok(text.as_bytes().to_vec())
+    }
+
+    /// Why the opened file cannot be compared with the value, if it cannot.
+    fn compare_blocker(&self) -> Option<String> {
+        let l = self.loaded.as_ref()?;
+        if self.size.max(l.bytes.len() as u64) > TEXT_CAP as u64 { return Some(trf!("Only values up to {} are compared here", size_text(TEXT_CAP as u64))); }
+        if let Some(e) = &self.error { return Some(crate::i18n::tr_msg(e).to_string()); }
+        if !self.complete() { return Some(tr("Reading…").to_string()); }
+        let text = |b: &[u8]| b.is_empty() || kind(b).text;
+        if !(self.clob || text(&self.data)) || !text(&l.bytes) { return Some(tr("Only texts are compared").to_string()); }
+        None
+    }
+
+    /// The opened file beside the value, line by line (made again when an encoding changes).
+    fn compare(&mut self) {
+        let enc = self.encoding.unwrap_or_else(|| Encoding::guess(&self.data, self.default_enc));
+        let left = self.plain(enc).0;
+        if let Some(l) = self.loaded.as_mut().filter(|l| l.view.is_none()) {
+            let right = l.enc.decode(&l.bytes);
+            let bare = |t: &str| t.trim_start_matches('\u{feff}').to_string();
+            let mut v = DiffView::texts(&bare(&left), &bare(&right));
+            v.with_file = true;
+            l.view = Some(v);
+        }
+    }
+
+    /// Both encodings, when the opened file's text is in another one than the BLOB's.
+    fn other_encoding(&self) -> Option<(Encoding, Encoding)> {
+        let l = self.loaded.as_ref().filter(|_| !self.clob)?;
+        let special = |b: &[u8]| kind(b).text && !b[..b.len().min(64 << 10)].is_ascii();
+        if !special(&self.data) || !special(&l.bytes) { return None; }
+        let own = self.encoding.unwrap_or_else(|| Encoding::guess(&self.data, self.default_enc));
+        (own != l.enc).then_some((own, l.enc))
+    }
+
+    fn writing(&self) -> bool { self.write.is_some() || self.writing.is_some() }
 
     /// The text as it is in the table, with \n line breaks, and whether it has \r\n.
     fn plain(&self, enc: Encoding) -> (String, bool) {
@@ -282,7 +369,7 @@ impl BlobView {
     /// A diff file to show and apply (again, with another encoding or another of its files).
     pub fn diff_opened(&mut self, name: String, bytes: Vec<u8>, chosen: Option<usize>) {
         // (an edit begun meanwhile is kept)
-        if self.edit.is_some() && self.review.is_none() || self.edit_blocker().is_some() { return; }
+        if self.edit.is_some() && self.review.is_none() || self.loaded.is_some() || self.edit_blocker().is_some() { return; }
         let enc = self.encoding.unwrap_or(Encoding::UTF8);
         let (text, crlf) = self.plain(enc);
         self.note = None;
@@ -297,6 +384,8 @@ impl BlobView {
 
     /// The edited text to write, once Apply has encoded it.
     pub fn take_write(&mut self, autocommit: bool) -> Option<LobWriteReq> {
+        // (a part being read comes first: it is of the old value)
+        if self.busy { return None; }
         let data = self.write.take()?;
         let (table, column, key) = self.target.clone().ok()?;
         self.writing = Some(data.clone());
@@ -311,6 +400,9 @@ impl BlobView {
                 // (a CLOB's size is in characters; the window counts its bytes)
                 self.size = if self.clob { data.len() as u64 } else { w.size };
                 self.data = data;
+                self.null = false;
+                self.error = None;
+                if let Some(l) = self.loaded.take().filter(|_| !self.clob) { self.encoding = Some(l.enc); }
                 self.text = None;
                 self.image = None;
                 (self.edit, self.review) = (None, None);
@@ -325,7 +417,7 @@ impl BlobView {
 
     /// The next part to read, if one is needed (for viewing up to VIEW_CAP; all of it to save).
     pub fn next_read(&mut self) -> Option<LobReq> {
-        if self.busy || self.error.is_some() { return None; }
+        if self.busy || self.error.is_some() || self.writing() { return None; }
         let have = self.data.len() as u64;
         let want = if self.save { self.size } else { self.size.min(VIEW_CAP) };
         if have >= want { return None; }
@@ -341,8 +433,8 @@ impl BlobView {
                 // (changed since it was fetched: the size is the one the database reports now)
                 self.size = if c.data.is_empty() { self.data.len() as u64 } else { c.size };
                 self.data.extend_from_slice(&c.data);
-                self.text = None;
-                if self.complete() { self.image = None; }
+                if self.loaded.is_none() { self.text = None; }
+                if self.complete() && self.loaded.is_none() { self.image = None; }
             }
             Err(e) => { self.error = Some(e); self.save = false; }
         }
@@ -366,7 +458,7 @@ impl BlobView {
 
     fn body(&mut self, ui: &mut egui::Ui) {
         // two panels need more room
-        if self.review.is_some() { ui.set_min_width((ui.ctx().content_rect().width() - 60.).clamp(300., 1000.)); }
+        if self.review.is_some() || self.loaded.as_ref().is_some_and(|l| l.compare) { ui.set_min_width((ui.ctx().content_rect().width() - 60.).clamp(300., 1000.)); }
         let k = kind(&self.data);
         let have = self.data.len() as u64;
         if self.mode.is_none() && (have > 0 || self.complete()) {
@@ -375,10 +467,12 @@ impl BlobView {
         ui.horizontal(|ui| {
             if self.clob {
                 ui.strong(tr("Text (CLOB)"));
+                if self.null { ui.label("· NULL"); return; }
                 let chars = self.edit.as_ref().map_or_else(|| String::from_utf8_lossy(&self.data).chars().count(), |t| t.chars().count());
                 ui.label(format!("· {}", trf!("{} characters", chars)));
                 return;
             }
+            if self.null { ui.strong("NULL"); return; }
             ui.strong(if have == 0 && !self.complete() { tr("Reading…") } else { tr(k.name) });
             ui.label(format!("· {}", size_text(self.size)));
             if self.busy {
@@ -392,21 +486,30 @@ impl BlobView {
                 let mut mode = self.mode.unwrap_or(Mode::Hex);
                 ui.selectable_value(&mut mode, Mode::Hex, tr("Hex"));
                 ui.selectable_value(&mut mode, Mode::Text, tr("Text"));
-                if k.image { ui.selectable_value(&mut mode, Mode::Image, tr("Image")); }
+                if self.loaded.as_ref().map_or(k, |l| kind(&l.bytes)).image { ui.selectable_value(&mut mode, Mode::Image, tr("Image")); }
                 if self.mode.is_some() { self.mode = Some(mode); }
                 ui.separator();
             }
             let saving = self.save && !self.complete();
-            if ui.add_enabled(!saving && self.error.is_none(), egui::Button::new(tr("Save to file…")))
+            if ui.add_enabled(!saving && self.error.is_none() && self.loaded.is_none() && !self.null, egui::Button::new(tr("Save to file…")))
                 .on_hover_text(tr("Write the whole value to a file")).clicked() {
                 self.save = true;
             }
+            let free = self.edit.is_none() && self.review.is_none() && !saving && !self.writing();
+            if ui.add_enabled(free, egui::Button::new(tr("Open file…")))
+                .on_disabled_hover_text(if saving { tr("Reading all of it to save…") } else { tr("Apply or discard the changes first") })
+                .on_hover_text(tr("Choose a file, look at it or compare it with the value, and put its content in the field")).clicked() {
+                self.ask = Some(Ask::Content);
+                self.note = None;
+            }
             if saving { ui.weak(tr("Reading all of it to save…")); }
         });
-        if self.size > VIEW_CAP {
+        if self.loaded.is_some() { self.file_bar(ui); }
+        else if self.size > VIEW_CAP {
             ui.weak(trf!("Only the first {} are shown; Save to file writes all of it.", size_text(VIEW_CAP)));
         }
         ui.separator();
+        if self.mode != Some(Mode::Text) { self.show_note(ui); }
         match self.mode {
             None => {}
             Some(Mode::Hex) => self.hex(ui),
@@ -415,13 +518,52 @@ impl BlobView {
         }
     }
 
+    /// The opened file, and what can be done with it.
+    fn file_bar(&mut self, ui: &mut egui::Ui) {
+        let Some(l) = &self.loaded else { return };
+        let (writing, compare) = (self.writing(), l.compare && self.mode == Some(Mode::Text));
+        let (about, name) = (format!("· {} · {}", tr(kind(&l.bytes).name), size_text(l.bytes.len() as u64)), l.name.clone());
+        ui.horizontal(|ui| {
+            ui.label(tr("File"));
+            let why = self.target.as_ref().err().map(|w| tr(w));
+            if ui.add_enabled(!writing && why.is_none(), egui::Button::new(tr("Apply"))).on_disabled_hover_text(why.unwrap_or_default())
+                .on_hover_text(tr("Write the file's content to the table, in place of the value")).clicked() {
+                self.note = None;
+                match self.file_value() { Ok(b) => self.write = Some(b), Err(e) => self.failed(e) }
+            }
+            if ui.add_enabled(!writing, egui::Button::new(tr("Discard"))).on_hover_text(tr("Leave the field as it is")).clicked() { self.discard_file(); }
+            let why = self.compare_blocker();
+            if ui.add_enabled(why.is_none(), egui::Button::new(tr("Compare")).selected(compare)).on_disabled_hover_text(why.unwrap_or_default())
+                .on_hover_text(tr("Show the field's text and the file's in two panels, with the differences marked")).clicked() {
+                self.mode = Some(Mode::Text);
+                if let Some(l) = &mut self.loaded { l.compare = !compare; }
+            }
+            if writing { ui.spinner(); }
+            ui.strong(name);
+            ui.weak(about);
+        });
+        if let Some((own, file)) = self.other_encoding() {
+            ui.colored_label(ui.visuals().warn_fg_color,
+                trf!("The field's text is in {}, the file's in {}: the file is written as it is.", own.name(), file.name()));
+        }
+    }
+
+    fn show_note(&self, ui: &mut egui::Ui) {
+        match &self.note {
+            Some(Ok(m)) => { ui.label(m.as_str()); }
+            Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(e)); }
+            None => {}
+        }
+    }
+
     fn hex(&self, ui: &mut egui::Ui) {
+        let data = self.loaded.as_ref().map_or(&self.data, |l| &l.bytes);
         let font = egui::TextStyle::Monospace.resolve(ui.style());
         let row_h = ui.fonts_mut(|f| f.row_height(&font));
-        let rows = self.data.len().div_ceil(16);
+        let rows = data.len().div_ceil(16);
         egui::ScrollArea::both().auto_shrink([false, false]).show_rows(ui, row_h, rows, |ui, range| {
             for r in range {
-                ui.add(egui::Label::new(RichText::new(hex_line(&self.data, r * 16)).monospace()).extend());
+                ui.add(egui::Label::new(RichText::new(hex_line(data, r * 16)).monospace()).extend());
             }
         });
     }
@@ -435,19 +577,22 @@ impl BlobView {
     }
 
     fn text(&mut self, ui: &mut egui::Ui) {
-        let enc = *self.encoding.get_or_insert_with(|| Encoding::guess(&self.data, self.default_enc));
+        let enc = match &self.loaded {
+            Some(l) => l.enc,
+            None => *self.encoding.get_or_insert_with(|| Encoding::guess(&self.data, self.default_enc)),
+        };
         let editing = self.edit.is_some();
-        let writing = self.write.is_some() || self.writing.is_some();
+        let writing = self.writing();
         let mut again = None; // the diff read again: the file of it chosen
         ui.horizontal(|ui| {
-            // (a CLOB is text already: the database holds it in its own character set)
-            if !self.clob {
+            // (a CLOB is text already: the database holds it in its own character set; a file for it is not)
+            if !self.clob || self.loaded.is_some() {
                 ui.label(tr("Encoding"));
                 let r = egui::ComboBox::from_id_salt("blob_encoding").selected_text(enc.label()).height(400.).show_ui(ui, |ui| {
                     for e in Encoding::all() {
                         if ui.selectable_label(e == enc, e.label()).clicked() && e != enc {
-                            self.encoding = Some(e);
                             self.text = None;
+                            match &mut self.loaded { Some(l) => (l.enc, l.view) = (e, None), None => self.encoding = Some(e) }
                             if let Some(r) = &self.review { again = Some(r.chosen); }
                         }
                     }
@@ -458,7 +603,7 @@ impl BlobView {
                     self.default_enc = Some(enc);
                     self.new_default = Some(enc);
                 }
-                ui.separator();
+                if self.loaded.is_none() { ui.separator(); }
             }
             if editing {
                 if ui.add_enabled(!writing, egui::Button::new(tr("Apply"))).on_hover_text(tr("Write the edited text to the table")).clicked() {
@@ -481,7 +626,7 @@ impl BlobView {
                 if writing { ui.spinner(); }
             } else if self.review.is_some() {
                 if ui.button(tr("Close diff")).clicked() { self.review = None; }
-            } else {
+            } else if self.loaded.is_none() {
                 let why = self.edit_blocker();
                 let r = ui.add_enabled(why.is_none(), egui::Button::new(tr("Edit")));
                 let r = match &why { Some(w) => r.on_disabled_hover_text(w.as_str()), None => r.on_hover_text(tr("Change the text and write it back to the table")) };
@@ -495,7 +640,7 @@ impl BlobView {
                 let r = ui.add_enabled(why.is_none(), egui::Button::new(tr("Open diff…")));
                 let r = match &why { Some(w) => r.on_disabled_hover_text(w.as_str()),
                     None => r.on_hover_text(tr("Open a .diff or .patch file, see the text before and after its changes, and write them to the table")) };
-                if r.clicked() { self.open_diff = true; self.note = None; }
+                if r.clicked() { self.ask = Some(Ask::Diff); self.note = None; }
             }
             if let Some(r) = &self.review {
                 ui.separator();
@@ -511,10 +656,15 @@ impl BlobView {
         if let Some(chosen) = again {
             if let Some(r) = self.review.take() { self.edit = None; self.diff_opened(r.name, r.bytes, chosen); }
         }
-        match &self.note {
-            Some(Ok(m)) => { ui.label(m.as_str()); }
-            Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(e)); }
-            None => {}
+        self.show_note(ui);
+        if self.loaded.as_ref().is_some_and(|l| l.compare) && self.compare_blocker().is_none() {
+            self.compare();
+            let same = self.loaded.as_ref().is_some_and(|l| l.bytes == self.data);
+            if let Some(v) = self.loaded.as_mut().and_then(|l| l.view.as_mut()) {
+                if v.same() && !same { ui.label(tr("The lines are the same: only line breaks or the encoding differ.")); }
+                diff_view::show(ui, v, None, true);
+            }
+            return;
         }
         if let Some(r) = &mut self.review {
             match &r.result {
@@ -548,14 +698,13 @@ impl BlobView {
             });
             return;
         }
-        let enc = self.encoding.unwrap_or(enc);
-        let data = &self.data;
+        let (enc, data) = match &self.loaded { Some(l) => (l.enc, &l.bytes), None => (self.encoding.unwrap_or(enc), &self.data) };
         let text = self.text.get_or_insert_with(|| {
             let mut t = enc.decode(&data[..data.len().min(TEXT_CAP)]);
             if data.len() > TEXT_CAP { t += &format!("\n\n{}", tr("[the rest is not shown]")); }
             t
         });
-        if self.data.len() > TEXT_CAP { ui.weak(trf!("The first {} as text.", size_text(TEXT_CAP as u64))); }
+        if data.len() > TEXT_CAP { ui.weak(trf!("The first {} as text.", size_text(TEXT_CAP as u64))); }
         let view_h = ui.available_height();
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             let o = egui::TextEdit::multiline(&mut text.as_str()).code_editor().id(id).min_size(ui.available_size()).show(ui);
@@ -564,8 +713,8 @@ impl BlobView {
     }
 
     fn image(&mut self, ui: &mut egui::Ui) {
-        if !self.complete() { ui.weak(tr("Reading…")); return; }
-        let data = &self.data;
+        if !self.complete() && self.loaded.is_none() { ui.weak(tr("Reading…")); return; }
+        let data = self.loaded.as_ref().map_or(&self.data, |l| &l.bytes);
         let img = self.image.get_or_insert_with(|| decode(ui.ctx(), data));
         match img {
             Err(e) => { ui.colored_label(ui.visuals().error_fg_color, trf!("Not shown: {}", e)); }
@@ -676,7 +825,7 @@ mod tests {
 
     #[test]
     fn clob_text() {
-        let mut v = BlobView::new_text(3, 0, 1, "NOTES".into(), "Рядок 1\r\nРядок 2".into(), Ok(("T".into(), "NOTES".into(), vec![])));
+        let mut v = BlobView::new_text(3, 0, 1, "NOTES".into(), Some("Рядок 1\r\nРядок 2".into()), Ok(("T".into(), "NOTES".into(), vec![])));
         assert!(v.next_read().is_none(), "nothing to read: the grid has the text");
         v.write = Some(Encoding::UTF8.encode("Новий текст").unwrap());
         let req = v.take_write(true).unwrap();
@@ -684,14 +833,14 @@ mod tests {
         v.written(Ok(LobWritten { size: 11, open_tx: false }));
         assert_eq!(v.clob_text().as_deref(), Some("Новий текст"));
         assert!(v.complete());
-        assert_eq!(BlobView::new(1, 0, 0, "B".into(), 5, Err("x"), None).clob_text(), None);
+        assert_eq!(BlobView::new(1, 0, 0, "B".into(), Some(5), Err("x"), None).clob_text(), None);
     }
 
     #[test]
     fn a_diff_is_applied() {
         let cp1251 = Encoding::named("Windows-1251");
         let data = cp1251.encode("рядок 1\r\nціна 5\r\nрядок 3\r\n").unwrap();
-        let mut v = BlobView::new(1, 0, 0, "B".into(), data.len() as u64, Ok(("T".into(), "B".into(), vec![])), None);
+        let mut v = BlobView::new(1, 0, 0, "B".into(), Some(data.len() as u64), Ok(("T".into(), "B".into(), vec![])), None);
         v.chunk(Ok(LobChunk { size: data.len() as u64, data }));
         v.encoding = Some(cp1251);
         // in the field's encoding, of two files: the second one fits
@@ -722,8 +871,69 @@ mod tests {
     }
 
     #[test]
+    fn a_file_is_put_in_the_field() {
+        let cp1251 = Encoding::named("Windows-1251");
+        let target = || Ok(("T".into(), "B".into(), vec![]));
+        let done = |v: &mut BlobView| {
+            let req = v.take_write(false).unwrap();
+            v.written(Ok(LobWritten { size: req.data.len() as u64, open_tx: true }));
+            assert!(v.loaded.is_none() && !v.null);
+            req.data
+        };
+        let apply = |v: &mut BlobView| v.write = Some(v.file_value().unwrap());
+        // a NULL BLOB: nothing to read; an image, shown and written as it is
+        let mut v = BlobView::new(1, 0, 0, "B".into(), None, target(), None);
+        assert!(v.next_read().is_none());
+        egui::__run_test_ui(|ui| v.body(ui));
+        v.file_opened("a.gif".into(), b"GIF89a....".to_vec());
+        assert!(v.mode == Some(Mode::Image) && v.compare_blocker().is_some());
+        egui::__run_test_ui(|ui| v.body(ui));
+        apply(&mut v);
+        assert_eq!(done(&mut v), b"GIF89a....");
+        // a text over a text: the field's in Windows-1251, the file's in UTF-8
+        let old = cp1251.encode("ціна 5\r\nціна 6\r\n").unwrap();
+        let mut v = BlobView::new(1, 0, 0, "B".into(), Some(old.len() as u64), target(), None);
+        assert!(v.next_read().is_some());
+        v.file_opened("a.txt".into(), "ціна 5\nціна 7\n".into());
+        assert_eq!(v.compare_blocker().as_deref(), Some("Reading…"));
+        // the write waits for the part being read, which is of the old value
+        apply(&mut v);
+        assert!(v.take_write(false).is_none() && v.next_read().is_none());
+        v.write = None;
+        v.chunk(Ok(LobChunk { size: old.len() as u64, data: old.clone() }));
+        v.encoding = Some(cp1251);
+        assert_eq!((v.compare_blocker(), v.other_encoding()), (None, Some((cp1251, Encoding::UTF8))));
+        v.loaded.as_mut().unwrap().compare = true;
+        egui::__run_test_ui(|ui| v.body(ui));
+        assert!(!v.loaded.as_ref().unwrap().view.as_ref().unwrap().same());
+        // left as it is
+        v.discard_file();
+        assert_eq!((v.data.clone(), v.loaded.is_none()), (old, true));
+        // the same lines with other line breaks, in the field's encoding
+        v.file_opened("b.txt".into(), cp1251.encode("ціна 5\nціна 6\n").unwrap());
+        assert_eq!(v.other_encoding(), None);
+        v.compare();
+        assert!(v.loaded.as_ref().unwrap().view.as_ref().unwrap().same());
+        apply(&mut v);
+        assert_eq!((done(&mut v), v.encoding), (cp1251.encode("ціна 5\nціна 6\n").unwrap(), Some(cp1251)));
+        // a CLOB gets the text, without a byte order mark; only a text
+        let mut v = BlobView::new_text(1, 0, 0, "C".into(), None, target());
+        egui::__run_test_ui(|ui| v.body(ui));
+        v.file_opened("a.bin".into(), vec![0, 1, 2]);
+        assert!(v.loaded.is_none() && v.note.is_some());
+        v.file_opened("a.txt".into(), b"\xff\xfea\x00\x56\x04".to_vec());
+        apply(&mut v);
+        assert_eq!(done(&mut v), "aі".as_bytes());
+        assert_eq!((v.clob_text().as_deref(), v.encoding), (Some("aі"), Some(Encoding::UTF8)));
+        // an edit is not lost to a file
+        v.edit = Some("mine".into());
+        v.file_opened("a.txt".into(), b"x".to_vec());
+        assert!(v.loaded.is_none());
+    }
+
+    #[test]
     fn reads_in_parts_up_to_the_cap() {
-        let mut v = BlobView::new(7, 2, 1, "PHOTO".into(), VIEW_CAP + 10, Err("read-only"), None);
+        let mut v = BlobView::new(7, 2, 1, "PHOTO".into(), Some(VIEW_CAP + 10), Err("read-only"), None);
         let r = v.next_read().unwrap();
         assert_eq!((r.cursor, r.row, r.col, r.offset, r.len), (7, 2, 1, 0, CHUNK));
         assert!(v.next_read().is_none(), "one request at a time");

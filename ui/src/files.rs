@@ -47,6 +47,12 @@ pub fn suggested_name(title: &str) -> String {
     format!("{}.sql", base.trim())
 }
 
+fn check_size(name: &str, size: u64, max: usize) -> Result<(), String> {
+    if size <= max as u64 { return Ok(()); }
+    let text = crate::blob_view::size_text;
+    Err(crate::i18n::trf!("{} is too large ({}): files up to {} are opened here", name, text(size), text(max as u64)))
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod imp {
     use super::*;
@@ -55,6 +61,8 @@ mod imp {
     fn dialog() -> rfd::FileDialog {
         rfd::FileDialog::new().add_filter("SQL files", EXTENSIONS).add_filter("All files", &["*"])
     }
+
+    fn any_dialog() -> rfd::FileDialog { rfd::FileDialog::new().add_filter("All files", &["*"]) }
 
     fn file_name(path: &Path) -> String {
         path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
@@ -73,20 +81,23 @@ mod imp {
 
     /// Asks for a file and reads it; None if the dialog was cancelled.
     pub fn open(done: impl FnOnce(Result<Option<OpenedFile>, String>) + Send + 'static) {
-        std::thread::spawn(move || done(pick().map(|p| read_file(&p)).transpose()));
+        std::thread::spawn(move || done(pick(dialog()).map(|p| read_file(&p)).transpose()));
     }
 
-    /// Asks for a file and reads it as it is: its name and bytes; None if the dialog was cancelled.
-    pub fn open_bytes(done: impl FnOnce(Result<Option<(String, Vec<u8>)>, String>) + Send + 'static) {
-        std::thread::spawn(move || done(pick().map(|p| {
-            Ok((file_name(&p), std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?))
+    /// Asks for a file (`any`: not only SQL and diff files) and reads it as it is, if it is not larger than `max`: its
+    /// name and bytes; None if the dialog was cancelled.
+    pub fn open_bytes(any: bool, max: usize, done: impl FnOnce(Result<Option<(String, Vec<u8>)>, String>) + Send + 'static) {
+        std::thread::spawn(move || done(pick(if any { any_dialog() } else { dialog() }).map(|p| {
+            let err = |e| format!("{}: {e}", p.display());
+            check_size(&file_name(&p), std::fs::metadata(&p).map_err(err)?.len(), max)?;
+            Ok((file_name(&p), std::fs::read(&p).map_err(err)?))
         }).transpose()));
     }
 
-    fn pick() -> Option<PathBuf> {
+    fn pick(d: rfd::FileDialog) -> Option<PathBuf> {
         let dir = PathBuf::from(open_dir());
         // (it may be gone, or on a disk that is not there now)
-        let d = if dir.is_dir() { dialog().set_directory(&dir) } else { dialog() };
+        let d = if dir.is_dir() { d.set_directory(&dir) } else { d };
         let picked = d.pick_file();
         // (also when the file cannot be read: another one is probably chosen there)
         if let Some(p) = picked.as_deref().and_then(Path::parent) { set_open_dir(p.display().to_string()); }
@@ -104,7 +115,7 @@ mod imp {
     /// Asks where to write `bytes` as they are (suggesting `name`); None if the dialog was cancelled.
     pub fn save_bytes(name: String, bytes: Vec<u8>, done: impl FnOnce(Result<Option<SavedFile>, String>) + Send + 'static) {
         std::thread::spawn(move || {
-            let target = rfd::FileDialog::new().add_filter("All files", &["*"]).set_file_name(&name).save_file();
+            let target = any_dialog().set_file_name(&name).save_file();
             done(target.map(|p| {
                 std::fs::write(&p, &bytes).map_err(|e| format!("{}: {e}", p.display()))?;
                 Ok(SavedFile { path: Some(p.display().to_string()), name: file_name(&p) })
@@ -129,12 +140,15 @@ mod imp {
         });
     }
 
-    /// Asks for a file and reads it as it is: its name and bytes (see `open`).
-    pub fn open_bytes(done: impl FnOnce(Result<Option<(String, Vec<u8>)>, String>) + Send + 'static) {
+    /// Asks for a file (`any`: not only SQL and diff files) and reads it as it is, if it is not larger than `max`: its
+    /// name and bytes (see `open`).
+    pub fn open_bytes(any: bool, max: usize, done: impl FnOnce(Result<Option<(String, Vec<u8>)>, String>) + Send + 'static) {
         wasm_bindgen_futures::spawn_local(async move {
-            let picked = rfd::AsyncFileDialog::new().add_filter("SQL files", EXTENSIONS).pick_file().await;
+            let d = rfd::AsyncFileDialog::new();
+            let picked = if any { d } else { d.add_filter("SQL files", EXTENSIONS) }.pick_file().await;
             let Some(file) = picked else { return done(Ok(None)) };
             let name = file.file_name();
+            if let Err(e) = check_size(&name, file.inner().size() as u64, max) { return done(Err(e)); }
             done(Ok(Some((name, file.read().await))));
         });
     }

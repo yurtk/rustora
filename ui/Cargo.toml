@@ -9,7 +9,7 @@ winresource = "0.1"
 [dependencies]
 common = { path = "../common" }
 # file dialogs for opening and saving SQL files
-rfd = "0.17"
+rfd = { version = "0.17", features = ["file-handle-inner"] }
 eframe = { version = "0.37", features = ["persistence", "glow"] }
 egui_extras = "0.37"
 # decodes BLOBs that hold images, for the BLOB viewer

@@ -99,6 +99,9 @@ pub struct LobWriteReq {
     #[serde(default)]
     pub clob: bool,
 }
+/// The largest value a `LobWriteReq` writes: a file opened for a BLOB is sent in one request.
+pub const LOB_WRITE_MAX: usize = 256 << 20;
+
 /// A BLOB written: its new size (a CLOB's in characters), and whether the session has a transaction open.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
 pub struct LobWritten { pub size: u64, pub open_tx: bool }
