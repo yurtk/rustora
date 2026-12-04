@@ -29,7 +29,7 @@ debug PL/SQL. It is a single self-contained program and also runs in the browser
 
 - **SQL editor**: syntax highlighting, line numbers, completion of table and column names and Oracle functions, find / replace,
   formatter, "Open declaration", an outline of package procedures and functions (jump between specification and body),
-  open and save files, with diffs shown before / after in two panels; run the statement at the cursor (F5, Ctrl+Enter) or the whole text as a script (Shift+F5); bind variables.
+  open and save files, with diffs shown before / after in two panels; compare a file with the object's source in the database; run the statement at the cursor (F5, Ctrl+Enter) or the whole text as a script (Shift+F5); bind variables.
 - **Result grid**: keyboard navigation, sorting and filtering from the column header, paging, copy as TSV / CSV, and a
   record view that shows one row at a time.
 - **BLOB and CLOB viewer**: images, text (UTF-8, UTF-16 and European code pages, editable, long CLOB texts too) and

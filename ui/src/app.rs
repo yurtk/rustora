@@ -42,6 +42,8 @@ enum Msg {
     /// The current source of the object a diff is applied to, and the answer to saving it to a file.
     DiffSource(String, Result<SourceResp, String>),
     DiffSourceSaved(Result<Option<files::SavedFile>, String>),
+    /// A source to compare a file with: the comparison it is for, and which of its objects.
+    CompareSource(u64, usize, Result<SourceResp, String>),
     Run(u64, Result<RunOut, String>),
     /// Commit (true) or rollback ended; whether a transaction is still open; close the app afterwards.
     TxEnded(bool, Result<bool, String>, bool),
@@ -245,12 +247,21 @@ fn schema_of(user: &str) -> String {
     if u.len() >= 2 && u.starts_with('"') && u.ends_with('"') { u[1..u.len() - 1].to_string() } else { u.to_uppercase() }
 }
 
+/// The database has this object of a text, in the login's schema (`sources`: that schema's objects).
+fn in_database(sources: &BTreeSet<(String, String)>, schema: &str, u: &common::compare::Unit) -> bool {
+    u.owner.as_deref().is_none_or(|o| o == schema) && sources.contains(&(u.kind.to_string(), u.name.clone()))
+}
+
 /// A query's run time: "0.42 s", "12.3 s", "2 min 05 s".
 fn duration(secs: f64) -> String {
     if secs < 10. { trf!("{} s", format!("{secs:.2}")) }
     else if secs < 60. { trf!("{} s", format!("{secs:.1}")) }
     else { let s = secs.round() as u64; trf!("{} min {} s", s / 60, format!("{:02}", s % 60)) }
 }
+
+/// A file being compared with the database, until the sources of its objects are read: where each is in the text (its
+/// first line), its text, and its source in the database (empty: it is not there).
+struct Compare { id: u64, tab: u64, file: String, objects: Vec<(common::compare::Unit, usize, String, Option<String>)> }
 
 struct Tab {
     id: u64, title: String, sql: String, is_object: bool, result: Option<RunResp>, status: String, ac: Completion,
@@ -728,6 +739,9 @@ pub struct App {
     jumps: HashMap<(String, String), (String, bool, usize)>,
     /// The user's tables and views (name, "table" / "view"), offered when typing a table name.
     names: Vec<(String, String)>,
+    /// The schema's objects whose source a file can be compared with: their types and names.
+    sources: BTreeSet<(String, String)>,
+    compare: Option<Compare>,
     /// For the table editor's tablespace drop-down.
     tablespaces: Vec<String>,
     theme: egui::ThemePreference,
@@ -794,6 +808,8 @@ pub struct App {
     cursor_pos: Option<(usize, usize)>,
     /// The session's tabs are to be written to disk now (after a logout).
     session_dirty: bool,
+    /// The folder "Open…" starts in, as last written to disk.
+    open_dir_saved: String,
     /// The texts of the "Search in source" tabs as last written to disk (with the session).
     searches_saved: Vec<(String, bool)>,
 }
@@ -821,6 +837,7 @@ impl App {
             }
         }
         cc.egui_ctx.set_theme(theme);
+        files::set_open_dir(cc.storage.and_then(|st| eframe::get_value(st, "open_dir")).unwrap_or_default());
         let sessions = cc.storage.and_then(|st| eframe::get_value::<HashMap<String, Session>>(st, "sessions")).unwrap_or_default();
         // bind variables' values, kept across runs of the app
         // (values saved by an earlier version, without types, are taken as text)
@@ -832,9 +849,9 @@ impl App {
             .resolved(locale.as_deref());
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
-            objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
+            objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, recycle_ask: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, open_dir_saved: files::open_dir(), recycle_ask: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -845,10 +862,11 @@ impl App {
         move |v| { inbox.lock().unwrap().push(f(v)); ctx.request_repaint(); }
     }
 
-    /// (Re)loads the table and view names for completion.
+    /// (Re)loads the table and view names for completion, and the names of the objects with a source.
     fn load_names(&self, ctx: &egui::Context) {
-        let sql = "SELECT object_name, object_type FROM user_objects WHERE object_type IN ('TABLE', 'VIEW') ORDER BY object_name";
-        self.backend.run(sql.into(), 100_000, None, true, Default::default(), self.cb(ctx, Msg::Names));
+        let sql = format!("SELECT object_name, object_type FROM user_objects WHERE object_type IN ('TABLE', '{}') ORDER BY object_name",
+            common::compare::KINDS.join("', '"));
+        self.backend.run(sql, 100_000, None, true, Default::default(), self.cb(ctx, Msg::Names));
     }
 
     /// Runs a recycle bin object's restore or purge.
@@ -869,6 +887,8 @@ impl App {
         self.open_tx = false;
         self.objects.clear();
         self.names.clear();
+        self.sources.clear();
+        self.compare = None;
         self.cols.clear();
         self.tablespaces.clear();
         if !self.save_password { self.login.password.clear(); }
@@ -906,6 +926,8 @@ impl App {
                 Some(SavedTab::SearchText { query: f.query.clone(), match_case: f.match_case })
             } else if let Some(j) = &t.job {
                 j.name.clone().map(|name| SavedTab::Job { name, section: j.section })
+            } else if t.diff.as_ref().is_some_and(|d| d.compared.is_some()) {
+                None // made again from its file
             } else if let Some(d) = &t.diff {
                 Some(SavedTab::Diff { title: t.title.clone(), text: d.text.clone(), file_path: t.file_path.clone(), crlf: t.crlf })
             } else if t.debug.is_some() {
@@ -937,7 +959,7 @@ impl App {
             return;
         };
         // the tabs that go: their cursors and debug sessions end
-        let keep: Vec<bool> = self.tabs.iter().map(|t| first && (t.diff.is_some() || t.search.is_none() && t.unsaved().iter().any(|u| u == tr("typed SQL")))).collect();
+        let keep: Vec<bool> = self.tabs.iter().map(|t| first && (t.diff.as_ref().is_some_and(|d| d.compared.is_none()) || t.search.is_none() && t.unsaved().iter().any(|u| u == tr("typed SQL")))).collect();
         let mut i = 0;
         self.tabs.retain(|t| {
             let k = keep[i];
@@ -994,6 +1016,55 @@ impl App {
                 },
             }
         }
+    }
+
+    /// Reads the database's sources of the objects a tab's text creates, to compare them (see `compared`).
+    fn start_compare(&mut self, ctx: &egui::Context, tab: u64) {
+        let Some(t) = self.tabs.iter().find(|t| t.id == tab) else {
+            self.status = tr("The editor compared here is closed").into();
+            return;
+        };
+        let schema = schema_of(&self.login.user);
+        let objects: Vec<_> = common::compare::units(&t.sql).into_iter().map(|u| {
+            let there = in_database(&self.sources, &schema, &u);
+            let (line, text) = (t.sql[..u.at.start].matches('\n').count() + 1, t.sql[u.at.clone()].to_string());
+            (u, line, text, if there { None } else { Some(String::new()) })
+        }).collect();
+        if objects.iter().all(|o| o.3.is_some()) {
+            self.status = tr("The database has none of the objects of this text").into();
+            return;
+        }
+        self.next_id += 1;
+        let id = self.next_id;
+        for (k, (u, ..)) in objects.iter().enumerate().filter(|(_, o)| o.3.is_none()) {
+            // (DBMS_METADATA gives a PACKAGE or TYPE with its body)
+            let kind = match u.kind { "PACKAGE" => "PACKAGE SPEC", "TYPE" => "TYPE SPEC", k => k };
+            self.backend.source(ObjReq { kind: kind.into(), name: u.name.clone() }, self.cb(ctx, move |r| Msg::CompareSource(id, k, r)));
+        }
+        self.compare = Some(Compare { id, tab, file: t.file_name.clone().unwrap_or_else(|| t.title.clone()), objects });
+        self.status = tr("Reading the source in the database…").into();
+        self.status_error = None;
+    }
+
+    /// The sources are read: shows them next to the text's, in the tab of its last comparison or in a new one.
+    fn show_compared(&mut self) {
+        let Some(c) = self.compare.take_if(|c| c.objects.iter().all(|o| o.3.is_some())) else { return };
+        let objects = c.objects.iter().map(|(u, line, text, db)| {
+            let db = db.as_deref().unwrap_or_default();
+            let name = format!("{} {}", u.kind, u.name);
+            let left = if db.is_empty() { trf!("{}: not in the database", name) } else { name };
+            (left, c.file.clone(), common::compare::compare(db, text, *line))
+        }).collect();
+        let mut d = DiffView::compared(c.tab, objects);
+        match self.tabs.iter().position(|t| t.diff.as_ref().is_some_and(|d| d.compared == Some(c.tab))) {
+            Some(i) => {
+                if let Some(old) = &self.tabs[i].diff { d.keep_place(old); }
+                self.active = i;
+            }
+            None => self.add_tab(trf!("Compare: {}", c.file), String::new(), false),
+        }
+        self.tabs[self.active].diff = Some(d);
+        self.status = trf!("{} compared with the database", c.file);
     }
 
     /// Opens the source a diff was applied to in the object's editor tab, not compiled yet, at the first change.
@@ -1379,6 +1450,18 @@ impl App {
             }
             // (not the answer to a dialog cancelled meanwhile)
             Msg::DiffSource(name, r) => if let Some(d) = self.diff_apply.as_mut().filter(|d| d.waits_for(&name)) { d.read(r.map(|s| s.text)); },
+            // (not for a comparison started before the last one)
+            Msg::CompareSource(id, k, r) => if let Some(c) = self.compare.as_mut().filter(|c| c.id == id) {
+                match r {
+                    Ok(s) => { c.objects[k].3 = Some(s.text); self.show_compared(); }
+                    Err(e) => {
+                        let u = &c.objects[k].0;
+                        let e = format!("{} {}: {}", u.kind, u.name, crate::i18n::tr_msg(&e));
+                        self.compare = None;
+                        set_error(&mut self.status, &mut self.status_error, e);
+                    }
+                }
+            },
             Msg::DiffSourceSaved(r) => {
                 self.file_dialog = false;
                 match r {
@@ -1395,7 +1478,7 @@ impl App {
             Msg::DebugValues(id, r) => if let Some(d) = self.debug_tab(id) { d.values(r) },
             Msg::DebugBreak(id, r) => if let (Some(d), Err(e)) = (self.debug_tab(id), r) { d.warn(e) },
             Msg::FileOpened(r) => {
-                self.file_dialog = false;
+                self.file_dialog = false; // (the folder it was in is written to disk at the end of the frame)
                 match r {
                     Ok(Some(f)) => {
                         // a diff is shown before / after (as text when it has no changes in the unified format)
@@ -1850,10 +1933,12 @@ impl App {
                 }
             }
             Msg::Names(r) => if let Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) = r {
-                self.names = rows.into_iter().filter_map(|r| match r.as_slice() {
-                    [Some(n), Some(k)] => Some((n.clone(), k.to_lowercase())),
-                    _ => None,
-                }).collect();
+                (self.names, self.sources) = (vec![], BTreeSet::new());
+                for r in rows {
+                    let [Some(n), Some(k)] = r.as_slice() else { continue };
+                    if matches!(k.as_str(), "TABLE" | "VIEW") { self.names.push((n.clone(), k.to_lowercase())); }
+                    if k != "TABLE" { self.sources.insert((k.clone(), n.clone())); }
+                }
             },
             Msg::Tablespaces(r) => if let Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) = r {
                 self.tablespaces = rows.into_iter().filter_map(|r| r.into_iter().next().flatten()).collect();
@@ -1948,6 +2033,7 @@ impl eframe::App for App {
         eframe::set_value(storage, "sessions", &self.sessions);
         eframe::set_value(storage, "regional", &self.regional);
         eframe::set_value(storage, "bind_values", &self.bind_values);
+        eframe::set_value(storage, "open_dir", &files::open_dir());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -2280,6 +2366,7 @@ impl eframe::App for App {
         let mut go_back = false; // Alt+Left, Back
         // Ctrl+O, Ctrl+S, Ctrl+Shift+S (the more specific shortcut first: extra Shift is ignored otherwise)
         let mut file_cmd = None::<FileCmd>;
+        let (mut compare, mut to_editor) = (None::<u64>, None::<(u64, usize)>); // a tab to compare; one to show, at a line
         let mut diff_text = None::<usize>; // "Open as text" of a diff
         let mut outline_key = false; // Ctrl+Shift+O: the outline's filter
         if !self.close_prompt && self.close_ask.is_none() {
@@ -2403,6 +2490,8 @@ impl eframe::App for App {
                         self.diff_apply = Some(crate::diff_apply::ApplyDiff::new(d, schema_of(&self.login.user))),
                     diff_view::Action::Open => file_cmd = Some(FileCmd::Open),
                     diff_view::Action::OpenAsText => diff_text = Some(active),
+                    diff_view::Action::Again => compare = d.compared,
+                    diff_view::Action::Editor(line) => to_editor = d.compared.map(|t| (t, line)),
                     diff_view::Action::None => {}
                 }
             } else if let Some((id, ed)) = self.tabs.get_mut(self.active).and_then(|t| Some((t.id, t.table.as_mut()?))) {
@@ -2423,8 +2512,17 @@ impl eframe::App for App {
                     };
                     if ui.button(tr("Save")).on_hover_text(save_tip).clicked() { file_cmd = Some(FileCmd::Save); }
                     if ui.button(tr("Save as…")).on_hover_text(tr("Save to another file (Ctrl+Shift+S)")).clicked() { file_cmd = Some(FileCmd::SaveAs); }
+                    t.outline.update(&t.sql);
+                    let o = &t.outline.outline;
+                    // a file with the source of an object the database has
+                    if self.connected && t.file_name.is_some() {
+                        let schema = schema_of(&self.login.user);
+                        if t.outline.units.iter().any(|u| in_database(&self.sources, &schema, u)) && ui.button(tr("Compare"))
+                            .on_hover_text(tr("Show the source the database has and this text next to each other")).clicked() {
+                            compare = Some(t.id);
+                        }
+                    }
                     if let Some(name) = t.file_path.as_ref().or(t.file_name.as_ref()) { ui.weak(name); }
-                    let o = t.outline.update(&t.sql);
                     if !self.back.is_empty() {
                         ui.separator();
                         if ui.button(tr("◀ Back")).on_hover_text(tr("Return to where you were before the last \"Open declaration\" or outline jump (Alt+Left)"))
@@ -2752,6 +2850,19 @@ impl eframe::App for App {
             let b = ObjReq { kind: kind.clone(), name: name.clone() };
             self.backend.source(b, self.cb(ctx, move |r| Msg::Source(kind, name, r)));
         }
+        if let Some(id) = compare { self.start_compare(ctx, id); }
+        if let Some((id, line)) = to_editor {
+            match self.tabs.iter().position(|t| t.id == id) {
+                Some(i) => {
+                    self.active = i;
+                    let t = &mut self.tabs[i];
+                    let starts = line_starts(&t.sql);
+                    let at = starts[(line - 1).min(starts.len() - 1)].1;
+                    t.find.select = Some((at, at));
+                }
+                None => self.status = tr("The editor compared here is closed").into(),
+            }
+        }
         if let Some(t) = diff_text.and_then(|i| self.tabs.get(i)) {
             let (title, path) = (t.title.clone(), t.file_path.clone());
             let text = t.diff.as_ref().map(|d| d.text.clone()).unwrap_or_default();
@@ -2923,6 +3034,15 @@ impl eframe::App for App {
                 eframe::set_value(st, "bind_values", &self.bind_values);
                 st.flush();
             }
+        }
+        // the folder of "Open…", once it changes
+        let dir = files::open_dir();
+        if dir != self.open_dir_saved {
+            if let Some(st) = frame.storage_mut() {
+                eframe::set_value(st, "open_dir", &dir);
+                st.flush();
+            }
+            self.open_dir_saved = dir;
         }
         // the texts typed in "Search in source" tabs too: the session is written once one changes
         let searches: Vec<(String, bool)> = self.tabs.iter().filter_map(|t| t.search.as_ref()).map(|f| (f.query.clone(), f.match_case)).collect();

@@ -16,6 +16,14 @@ pub struct SavedFile { pub path: Option<String>, pub name: String }
 /// File types offered by the file dialogs.
 const EXTENSIONS: &[&str] = &["sql", "pks", "pkb", "prc", "fnc", "trg", "vw", "tab", "txt", "diff", "patch"];
 
+/// The folder the last file was opened from: "Open…" starts there. Empty before the first one, and in the browser,
+/// whose picker keeps its own.
+static OPEN_DIR: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn open_dir() -> String { OPEN_DIR.lock().unwrap().clone() }
+
+pub fn set_open_dir(dir: String) { *OPEN_DIR.lock().unwrap() = dir; }
+
 /// Text of a file's bytes, without a UTF-8 byte order mark, with `\n` line ends, and whether it used `\r\n`.
 /// Other encodings are refused: opening them lossily would corrupt the file when it is saved again.
 pub fn decode(bytes: &[u8]) -> Result<(String, bool), String> {
@@ -65,7 +73,15 @@ mod imp {
 
     /// Asks for a file and reads it; None if the dialog was cancelled.
     pub fn open(done: impl FnOnce(Result<Option<OpenedFile>, String>) + Send + 'static) {
-        std::thread::spawn(move || done(dialog().pick_file().map(|p| read_file(&p)).transpose()));
+        std::thread::spawn(move || {
+            let dir = PathBuf::from(open_dir());
+            // (it may be gone, or on a disk that is not there now)
+            let d = if dir.is_dir() { dialog().set_directory(&dir) } else { dialog() };
+            let picked = d.pick_file();
+            // (also when the file cannot be read: another one is probably chosen there)
+            if let Some(p) = picked.as_deref().and_then(Path::parent) { set_open_dir(p.display().to_string()); }
+            done(picked.map(|p| read_file(&p)).transpose());
+        });
     }
 
     /// Writes to `path`, or asks where (suggesting `name`) when it is None; None if the dialog was cancelled.

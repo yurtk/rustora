@@ -202,8 +202,19 @@ badly indented code works as well.
 Shift+Enter / Shift+F3 to the previous, "Aa" matches case, Esc closes the bar.
 
 **Files.** Open… (Ctrl+O), Save (Ctrl+S) and Save as… (Ctrl+Shift+S) are above the editor; `*` on a tab marks unsaved
-text. Files are UTF-8 (other encodings are refused rather than corrupted) and keep their line ends. In the web build,
+text. Open… starts in the folder the last file was opened from, also after a restart. Files are UTF-8 (other encodings are refused rather than corrupted) and keep their line ends. In the web build,
 Open uses the browser's file picker and Save downloads the file.
+
+**Comparing a file with the database.** When a file holds the source of an object your schema has (a procedure, function,
+package, trigger, type or view), **Compare** appears above the editor. It opens a tab with two panels that scroll
+together: the source in the database at the left, the editor's text (with edits not saved yet) at the right, whole, with
+the differences marked as in a diff file. A file with several objects, such as a package and its body, is compared
+object by object; one the database does not have is shown as new.
+
+- **Previous change** / **Next change** go through the differences; **Show in editor** goes to the text at the current one.
+- **Compare again** reads the database's source again and takes the editor's text as it is now.
+- Spaces at the ends of lines do not count. Oracle does not keep the CREATE line as it was written, so that line is
+  compared by what it says: OR REPLACE, EDITIONABLE, the owner, quotes and the name's case make no difference.
 
 **Diff files.** Open… also takes `.diff` and `.patch` files in the unified format (`diff -u`, `git diff`), and shows them
 in two panels, **Before** and **After**, that scroll together: removed lines in red, added ones in green, and the part

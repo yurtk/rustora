@@ -12,6 +12,8 @@ pub type Goto = Option<usize>;
 pub struct OutlineCache {
     key: Option<(usize, u64)>,
     pub outline: Outline,
+    /// The objects the text creates.
+    pub units: Vec<common::compare::Unit>,
 }
 
 impl OutlineCache {
@@ -22,6 +24,7 @@ impl OutlineCache {
         let key = (text.len(), h.finish());
         if self.key != Some(key) {
             self.outline = common::outline::outline(text);
+            self.units = common::compare::units(text);
             self.key = Some(key);
         }
         &self.outline

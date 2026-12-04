@@ -155,6 +155,30 @@ msgid "Search in source"
 msgstr "Buscar en el código"
 
 #: ui/src/app.rs
+msgid "The editor compared here is closed"
+msgstr "El editor comparado aquí está cerrado"
+
+#: ui/src/app.rs
+msgid "The database has none of the objects of this text"
+msgstr "La base de datos no tiene ninguno de los objetos de este texto"
+
+#: ui/src/app.rs
+msgid "Reading the source in the database…"
+msgstr "Leyendo el código fuente en la base de datos…"
+
+#: ui/src/app.rs
+msgid "{}: not in the database"
+msgstr "{}: no está en la base de datos"
+
+#: ui/src/app.rs
+msgid "Compare: {}"
+msgstr "Comparación: {}"
+
+#: ui/src/app.rs
+msgid "{} compared with the database"
+msgstr "{} comparado con la base de datos"
+
+#: ui/src/app.rs
 msgid "Changed by the diff and not compiled yet: check it, then press F5"
 msgstr "Cambiado por el diff y aún sin compilar: revíselo y pulse F5"
 
@@ -530,6 +554,14 @@ msgstr "Guardar como…"
 #: ui/src/app.rs
 msgid "Save to another file (Ctrl+Shift+S)"
 msgstr "Guardar en otro archivo (Ctrl+Mayús+S)"
+
+#: ui/src/app.rs
+msgid "Compare"
+msgstr "Comparar"
+
+#: ui/src/app.rs
+msgid "Show the source the database has and this text next to each other"
+msgstr "Mostrar lado a lado el código fuente de la base de datos y este texto"
 
 #: ui/src/app.rs
 msgid "◀ Back"
@@ -1957,6 +1989,22 @@ msgid "Staleness"
 msgstr "Vigencia"
 
 #: ui/src/diff_view.rs
+msgid "Compare again"
+msgstr "Comparar de nuevo"
+
+#: ui/src/diff_view.rs
+msgid "Read the database's source again, and compare it with the editor's text as it is now"
+msgstr "Leer de nuevo el código fuente de la base de datos y compararlo con el texto actual del editor"
+
+#: ui/src/diff_view.rs
+msgid "Show in editor"
+msgstr "Mostrar en el editor"
+
+#: ui/src/diff_view.rs
+msgid "Go to the text compared, at this change"
+msgstr "Ir al texto comparado, en este cambio"
+
+#: ui/src/diff_view.rs
 msgid "Open as text"
 msgstr "Abrir como texto"
 
@@ -1975,6 +2023,10 @@ msgstr "Aplicar a la base de datos…"
 #: ui/src/diff_view.rs
 msgid "Make these changes in the object's current source, and open it in an editor tab to check and compile"
 msgstr "Hacer estos cambios en el código fuente actual del objeto y abrirlo en una pestaña del editor para revisarlo y compilarlo"
+
+#: ui/src/diff_view.rs
+msgid "No differences"
+msgstr "Sin diferencias"
 
 #: ui/src/diff_view.rs
 msgid "Previous change"
@@ -2003,6 +2055,14 @@ msgstr "Antes"
 #: ui/src/diff_view.rs
 msgid "After"
 msgstr "Después"
+
+#: ui/src/diff_view.rs
+msgid "In the database"
+msgstr "En la base de datos"
+
+#: ui/src/diff_view.rs
+msgid "In the editor"
+msgstr "En el editor"
 
 #: ui/src/diff_apply.rs
 msgid "The part {} fits in several places: make this change by hand."

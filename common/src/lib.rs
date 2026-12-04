@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 pub mod regional;
 pub mod scheduler;
 pub mod blocks;
+pub mod compare;
 pub mod outline;
 pub mod debug;
 pub mod sql;

@@ -1,6 +1,9 @@
 //! A .diff / .patch file (unified format, as `diff -u` and `git diff` write it) in a tab of its own: the text before
 //! the changes at the left, after them at the right, scrolled together. Only the lines the file has are shown: a diff
 //! holds the changed places with a few lines around them. It is read-only; "Open as text" opens it in an editor.
+//!
+//! "Compare" of a SQL file uses the same view: the objects' sources in the database at the left, the file's at the right,
+//! whole.
 
 use crate::i18n::{tr, trf};
 use eframe::egui::{self, pos2, text::{LayoutJob, LayoutSection}, vec2, Align, Align2, Color32, Layout, Rect, RichText, Sense, UiBuilder};
@@ -35,8 +38,10 @@ impl Row {
 }
 
 pub struct DiffView {
-    /// The file's text.
+    /// The file's text (none of a comparison).
     pub text: String,
+    /// A comparison with the database: the editor tab it was made from.
+    pub compared: Option<u64>,
     rows: Vec<Row>,
     /// Runs of changed rows, for Previous / Next change, and the one gone to last.
     changes: Vec<Range<usize>>,
@@ -55,7 +60,13 @@ pub struct DiffView {
     height: f32,
 }
 
-pub enum Action { None, Open, OpenAsText, Apply }
+pub enum Action {
+    None, Open, OpenAsText, Apply,
+    /// Compare again, with the sources as they are now.
+    Again,
+    /// Show the editor compared, at this line (from 1).
+    Editor(usize),
+}
 
 /// A line of a hunk, for applying it.
 #[derive(Debug, PartialEq, Clone)]
@@ -99,14 +110,58 @@ fn hunk(line: &str) -> Option<[(usize, usize); 2]> {
     Some([range(old)?, range(new)?])
 }
 
-/// The rows of the removed and added lines of one change, next to each other.
+/// How much of two lines is the same, from 0 to 1; 0 for less than a half.
+fn alike(a: &str, b: &str) -> f32 {
+    if a == b { return 1.; }
+    let (x, y) = differing(a, b);
+    if x.is_empty() && y.is_empty() { return 0.; }
+    let same = a[..x.start].trim_start().len() + a.len() - x.end;
+    let share = same as f32 / a.trim_start().len().max(b.trim_start().len()) as f32;
+    if share < 0.5 { 0. } else { share }
+}
+
+/// The edited lines of a change: the removed and added ones that are the most alike, in order.
+fn edited(removed: &[Side], added: &[Side]) -> Vec<(usize, usize)> {
+    let (m, n) = (removed.len(), added.len());
+    if m * n > 40_000 { return vec![]; } // much was replaced: not worth the time
+    let w = n + 1;
+    let score: Vec<f32> = removed.iter().flat_map(|a| added.iter().map(|b| alike(&a.text, &b.text))).collect();
+    let mut best = vec![0f32; (m + 1) * w]; // for the lines from these on
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            let s = score[i * n + j];
+            let pair = if s > 0. { s + best[(i + 1) * w + j + 1] } else { 0. };
+            best[i * w + j] = pair.max(best[(i + 1) * w + j]).max(best[i * w + j + 1]);
+        }
+    }
+    let (mut i, mut j, mut out) = (0, 0, vec![]);
+    while i < m && j < n {
+        let (s, here) = (score[i * n + j], best[i * w + j]);
+        if s > 0. && here == s + best[(i + 1) * w + j + 1] { out.push((i, j)); i += 1; j += 1; }
+        else if here == best[(i + 1) * w + j] { i += 1 } else { j += 1 }
+    }
+    out
+}
+
+/// The rows of the removed and added lines of one change, next to each other: an edited line next to what it became.
 fn flush(rows: &mut Vec<Row>, removed: &mut Vec<Side>, added: &mut Vec<Side>) {
+    let mut pairs = edited(removed, added);
+    pairs.push((removed.len(), added.len()));
     let (mut l, mut r) = (removed.drain(..), added.drain(..));
-    loop {
-        let (mut a, mut b) = (l.next(), r.next());
-        if let (Some(a), Some(b)) = (&mut a, &mut b) { (a.mark, b.mark) = differing(&a.text, &b.text); }
-        if a.is_none() && b.is_none() { return; }
-        rows.push(Row::Line(a, b));
+    let (mut i, mut j) = (0, 0);
+    for (p, q) in pairs {
+        // the lines before the edited one, and that one
+        for k in 0..(p - i).max(q - j) {
+            let mut a = if k < p - i { l.next() } else { None };
+            let mut b = if k < q - j { r.next() } else { None };
+            if let (Some(a), Some(b)) = (&mut a, &mut b) { (a.mark, b.mark) = differing(&a.text, &b.text); }
+            rows.push(Row::Line(a, b));
+        }
+        if let (Some(mut a), Some(mut b)) = (l.next(), r.next()) {
+            (a.mark, b.mark) = differing(&a.text, &b.text);
+            rows.push(Row::Line(Some(a), Some(b)));
+        }
+        (i, j) = (p + 1, q + 1);
     }
 }
 
@@ -172,6 +227,42 @@ impl DiffView {
                 rows.push(Row::Hunk(line.to_string()));
             }
         }
+        Some(Self::of(text.to_string(), rows, damaged)).filter(|v| !v.changes.is_empty())
+    }
+
+    /// The comparison of the editor tab `tab` with the database: each object's name on both sides, and its lines.
+    pub fn compared(tab: u64, objects: Vec<(String, String, Vec<common::compare::Row>)>) -> Self {
+        let side = |l: common::compare::Line, changed| Side { n: l.n, text: l.text, changed, mark: 0..0, no_newline: false };
+        let mut rows = vec![];
+        for (left, right, lines) in objects {
+            rows.push(Row::File(left, right));
+            let (mut removed, mut added) = (vec![], vec![]);
+            for l in lines {
+                if l.changed {
+                    removed.extend(l.left.map(|l| side(l, true)));
+                    added.extend(l.right.map(|l| side(l, true)));
+                } else {
+                    flush(&mut rows, &mut removed, &mut added);
+                    rows.push(Row::Line(l.left.map(|l| side(l, false)), l.right.map(|l| side(l, false))));
+                }
+            }
+            flush(&mut rows, &mut removed, &mut added);
+        }
+        Self { compared: Some(tab), ..Self::of(String::new(), rows, false) }
+    }
+
+    /// Where it was scrolled to, for the same comparison made again.
+    pub fn keep_place(&mut self, old: &DiffView) { self.offset = old.offset; }
+
+    /// The editor's line at the change gone to, or at the first one.
+    fn editor_line(&self) -> usize {
+        let from = self.changes.get(self.current.unwrap_or(0)).map_or(0, |c| c.start);
+        let line = |r: &Row| match r { Row::Line(_, Some(s)) => Some(s.n), _ => None };
+        // (lines only the database has: the one after them, or before)
+        self.rows[from..].iter().find_map(line).or_else(|| self.rows[..from].iter().rev().find_map(line)).unwrap_or(1)
+    }
+
+    fn of(text: String, rows: Vec<Row>, damaged: bool) -> Self {
         let mut changes: Vec<Range<usize>> = vec![];
         let (mut added, mut removed, mut longest, mut last) = (0, 0, 0, 0);
         for (k, row) in rows.iter().enumerate() {
@@ -186,9 +277,8 @@ impl DiffView {
                 match changes.last_mut().filter(|c| c.end == k) { Some(c) => c.end = k + 1, None => changes.push(k..k + 1) }
             }
         }
-        if changes.is_empty() { return None; }
-        Some(Self { text: text.to_string(), rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
-            offset: egui::Vec2::ZERO, sides: [egui::Vec2::ZERO; 2], height: 0. })
+        Self { text, compared: None, rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
+            offset: egui::Vec2::ZERO, sides: [egui::Vec2::ZERO; 2], height: 0. }
     }
 }
 
@@ -243,14 +333,26 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
     let mut action = Action::None;
     let mut go = None;
     ui.horizontal(|ui| {
-        if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL or diff file in a new tab (Ctrl+O)")).clicked() { action = Action::Open; }
-        if ui.button(tr("Open as text")).on_hover_text(tr("Open the diff file itself in an editor tab")).clicked() { action = Action::OpenAsText; }
-        let why = if v.damaged { tr("The diff looks incomplete: it cannot be applied") } else { tr("Not connected") };
-        if ui.add_enabled(connected && !v.damaged, egui::Button::new(tr("Apply to database…"))).on_disabled_hover_text(why)
-            .on_hover_text(tr("Make these changes in the object's current source, and open it in an editor tab to check and compile")).clicked() {
-            action = Action::Apply;
+        if v.compared.is_some() {
+            if ui.add_enabled(connected, egui::Button::new(tr("Compare again"))).on_disabled_hover_text(tr("Not connected"))
+                .on_hover_text(tr("Read the database's source again, and compare it with the editor's text as it is now")).clicked() {
+                action = Action::Again;
+            }
+            if ui.button(tr("Show in editor")).on_hover_text(tr("Go to the text compared, at this change")).clicked() { action = Action::Editor(v.editor_line()); }
+        } else {
+            if ui.button(tr("Open…")).on_hover_text(tr("Open a SQL or diff file in a new tab (Ctrl+O)")).clicked() { action = Action::Open; }
+            if ui.button(tr("Open as text")).on_hover_text(tr("Open the diff file itself in an editor tab")).clicked() { action = Action::OpenAsText; }
+            let why = if v.damaged { tr("The diff looks incomplete: it cannot be applied") } else { tr("Not connected") };
+            if ui.add_enabled(connected && !v.damaged, egui::Button::new(tr("Apply to database…"))).on_disabled_hover_text(why)
+                .on_hover_text(tr("Make these changes in the object's current source, and open it in an editor tab to check and compile")).clicked() {
+                action = Action::Apply;
+            }
         }
         ui.separator();
+        if v.changes.is_empty() {
+            ui.label(tr("No differences"));
+            return;
+        }
         let last = v.changes.len() - 1;
         if ui.add_enabled(v.current.is_some_and(|c| c > 0), egui::Button::new(tr("Previous change"))).clicked() { go = v.current.map(|c| c - 1); }
         if ui.add_enabled(v.current.is_none_or(|c| c < last), egui::Button::new(tr("Next change"))).clicked() { go = Some(v.current.map_or(0, |c| c + 1)); }
@@ -289,7 +391,12 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
     let accent = ui.visuals().selection.bg_fill;
     let current = v.current.map(|c| v.changes[c].clone()).unwrap_or_default();
     ui.columns(2, |cols| for (side, ui) in cols.iter_mut().enumerate() {
-        ui.strong(if side == 0 { tr("Before") } else { tr("After") });
+        ui.strong(match (v.compared.is_some(), side) {
+            (false, 0) => tr("Before"),
+            (false, _) => tr("After"),
+            (true, 0) => tr("In the database"),
+            (true, _) => tr("In the editor"),
+        });
         ui.spacing_mut().item_spacing.y = 0.;
         ui.spacing_mut().scroll.floating = false; // the bar does not cover the last row
         let mut area = egui::ScrollArea::both().id_salt(("diff", side)).auto_shrink([false, false]);
@@ -403,6 +510,29 @@ mod tests {
         assert!(!DiffView::parse("--- a\n+++ b\n@@ -1,3 +1,3 @@\n x\n\n-y\n+z\n").unwrap().damaged);
         for text in ["", "select 1 from dual", "3c3\n< a\n---\n> b\n", "@@ -x +1 @@\n+a\n"] { assert!(DiffView::parse(text).is_none(), "{text}"); }
         assert!(is_diff_name("A.DIFF") && is_diff_name("x.patch") && !is_diff_name("diff.sql"));
+    }
+
+    #[test]
+    fn edited_lines_are_next_to_each_other() {
+        let v = DiffView::parse("@@ -1,2 +1,4 @@\n-  update emp set pay = pay * 1.1;\n-old;\n+  if a then\n+  end if;\n+  update emp set pay = pay * 1.2;\n+new_one(x);\n").unwrap();
+        let n: Vec<_> = lines(&v).into_iter().map(|(l, r)| (l.map(|l| l.0), r.map(|r| r.0))).collect();
+        assert_eq!(n, [(None, Some(1)), (None, Some(2)), (Some(1), Some(3)), (Some(2), Some(4))]);
+        assert_eq!((v.removed, v.added, v.changes.len()), (2, 4, 1));
+    }
+
+    #[test]
+    fn compared_with_the_database() {
+        let view = |db: &str, text: &str| DiffView::compared(7, vec![("PROCEDURE P".into(), "p.prc".into(), common::compare::compare(db, text, 5))]);
+        let mut v = view("CREATE PROCEDURE \"P\" is\nbegin\n  a := 1;\n  b;\n  c;\nend;", "create procedure p is\nbegin\n  a := 2;\n  c;\nend;");
+        let l = lines(&v);
+        assert_eq!(l[2], (Some((3, "  a := 1;")), Some((7, "  a := 2;"))));
+        assert_eq!(l[3], (Some((4, "  b;")), None));
+        assert_eq!((v.removed, v.added, v.changes.len(), v.editor_line()), (2, 1, 1, 7));
+        egui::__run_test_ui(|ui| { show(ui, &mut v, None, true); });
+        // the same texts: nothing to go to, and shown all the same
+        let mut v = view("CREATE PROCEDURE \"P\" is\nbegin null; end;", "create procedure p is\nbegin null; end;");
+        assert_eq!((v.changes.len(), v.rows.len()), (0, 3));
+        egui::__run_test_ui(|ui| { show(ui, &mut v, None, true); });
     }
 
     #[test]
