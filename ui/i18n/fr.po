@@ -1904,6 +1904,14 @@ msgid "Today"
 msgstr "Aujourd’hui"
 
 #: ui/src/calendar.rs
+msgid "Now"
+msgstr "Maintenant"
+
+#: ui/src/calendar.rs
+msgid "Today, at the current time"
+msgstr "Aujourd'hui, à l'heure actuelle"
+
+#: ui/src/calendar.rs
 msgid "Click a day to use it with this time"
 msgstr "Cliquez sur un jour pour le prendre avec cette heure"
 

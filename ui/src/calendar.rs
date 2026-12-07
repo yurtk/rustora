@@ -1,4 +1,4 @@
-//! A calendar for picking the value of a DATE or TIMESTAMP cell: a month of days, the time, and Today. It works on
+//! A calendar for picking the value of a DATE or TIMESTAMP cell: a month of days, the time, Today and Now. It works on
 //! values in the grid's own form (`2026-11-20 14:05:09[.fff][ zone]`).
 
 use crate::i18n::tr;
@@ -21,11 +21,11 @@ pub struct Calendar {
 impl Calendar {
     /// Opens at a value in the grid's own form, or at today, midnight, when there is none.
     pub fn new(value: Option<&str>) -> Self {
-        let (date, (h, mi, s), tail) = value.and_then(parse).unwrap_or((today(), (0, 0, 0), String::new()));
+        let (date, (h, mi, s), tail) = value.and_then(parse).unwrap_or((now().0, (0, 0, 0), String::new()));
         Calendar { year: date.0, month: date.1, date, h, mi, s, tail }
     }
 
-    /// Draws the calendar; returns the value (in the grid's own form) when a day or Today is clicked.
+    /// Draws the calendar; returns the value (in the grid's own form) when a day, Today or Now is clicked.
     pub fn show(&mut self, ui: &mut egui::Ui, sunday_first: bool) -> Option<String> {
         let mut picked = None;
         const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
@@ -46,7 +46,7 @@ impl Calendar {
         // the days, a week a row
         const DAYS: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
         let first = if sunday_first { 6 } else { 0 }; // index into DAYS of the first column
-        let today = today();
+        let today = now().0;
         let weak = ui.visuals().weak_text_color();
         egui::Grid::new("days").spacing(vec2(2., 2.)).min_col_width(28.).show(ui, |ui| {
             for i in 0..7 {
@@ -91,9 +91,19 @@ impl Calendar {
                 (self.year, self.month) = (today.0, today.1);
                 picked = Some(self.value());
             }
+            if ui.button(tr("Now")).on_hover_text(tr("Today, at the current time")).clicked() {
+                self.set_now(now());
+                picked = Some(self.value());
+            }
         });
         ui.label(RichText::new(tr("Click a day to use it with this time")).small().color(Color32::GRAY));
         picked
+    }
+
+    /// The date and time given, without fractions of a second or a time zone (the database's session has the user's).
+    fn set_now(&mut self, (date, (h, mi, s)): ((i32, u32, u32), (u32, u32, u32))) {
+        (self.date, self.year, self.month, self.h, self.mi, self.s) = (date, date.0, date.1, h, mi, s);
+        self.tail.clear();
     }
 
     fn step(&mut self, by: i32) {
@@ -143,33 +153,35 @@ fn weekday(y: i32, m: u32, d: u32) -> usize {
     (days + 3).rem_euclid(7) as usize
 }
 
-/// Today's date where the user is.
+/// The date and time of day where the user is.
+type Now = ((i32, u32, u32), (u32, u32, u32));
+
 #[cfg(unix)]
-fn today() -> (i32, u32, u32) {
+fn now() -> Now {
     // SAFETY: localtime_r writes the broken-down time of `now` into `tm`, which lives on this stack
     unsafe {
         let now = libc::time(std::ptr::null_mut());
         let mut tm: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&now, &mut tm).is_null() { return (1970, 1, 1); }
-        (tm.tm_year + 1900, tm.tm_mon as u32 + 1, tm.tm_mday as u32)
+        if libc::localtime_r(&now, &mut tm).is_null() { return ((1970, 1, 1), (0, 0, 0)); }
+        ((tm.tm_year + 1900, tm.tm_mon as u32 + 1, tm.tm_mday as u32), (tm.tm_hour as u32, tm.tm_min as u32, tm.tm_sec.min(59) as u32))
     }
 }
 
 #[cfg(windows)]
-fn today() -> (i32, u32, u32) {
+fn now() -> Now {
     // SAFETY: GetLocalTime only fills in the SYSTEMTIME it is given, which lives on this stack
     let t = unsafe {
         let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = std::mem::zeroed();
         windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t);
         t
     };
-    (t.wYear as i32, t.wMonth as u32, t.wDay as u32)
+    ((t.wYear as i32, t.wMonth as u32, t.wDay as u32), (t.wHour as u32, t.wMinute as u32, t.wSecond as u32))
 }
 
 #[cfg(target_arch = "wasm32")]
-fn today() -> (i32, u32, u32) {
+fn now() -> Now {
     let d = js_sys::Date::new_0();
-    (d.get_full_year() as i32, d.get_month() + 1, d.get_date())
+    ((d.get_full_year() as i32, d.get_month() + 1, d.get_date()), (d.get_hours(), d.get_minutes(), d.get_seconds()))
 }
 
 #[cfg(test)]
@@ -193,5 +205,11 @@ mod tests {
         assert_eq!((c.year, c.month), (2027, 2));
         c.date = (2027, 2, 3);
         assert_eq!(c.value(), "2027-02-03 08:00:00");
+        // Now: the month shown too; no fractions or time zone
+        let mut c = Calendar::new(Some("2020-05-01 10:00:00.5 +02:00"));
+        c.set_now(((2026, 12, 7), (14, 35, 9)));
+        assert_eq!((c.value(), c.year, c.month), ("2026-12-07 14:35:09".to_string(), 2026, 12));
+        let ((y, mo, d), (h, mi, s)) = now();
+        assert!(y >= 2026 && (1..=12).contains(&mo) && (1..=31).contains(&d) && h < 24 && mi < 60 && s < 60);
     }
 }
