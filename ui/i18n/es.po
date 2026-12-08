@@ -524,6 +524,10 @@ msgid "Roll back and log out"
 msgstr "Revertir y cerrar sesión"
 
 #: ui/src/app.rs
+msgid "Running for {}"
+msgstr "En ejecución desde hace {}"
+
+#: ui/src/app.rs
 msgid "Open…"
 msgstr "Abrir…"
 
@@ -857,6 +861,10 @@ msgid "Interrupt the running statement"
 msgstr "Interrumpir la sentencia en ejecución"
 
 #: ui/src/app.rs
+msgid "Time since the statement started"
+msgstr "Tiempo transcurrido desde el inicio de la sentencia"
+
+#: ui/src/app.rs
 msgid "Rows a query returns at first, and per \"Fetch next\""
 msgstr "Filas que devuelve una consulta al principio y en cada «Recuperar más»"
 
@@ -912,6 +920,14 @@ msgstr "Copiar"
 #: ui/src/app.rs
 msgid "Paste"
 msgstr "Pegar"
+
+#: ui/src/app.rs
+msgid "Toggle comment"
+msgstr "Comentar / descomentar"
+
+#: ui/src/app.rs
+msgid "Comment the selected lines (or the cursor's) out with --, or back in"
+msgstr "Comenta las líneas seleccionadas (o la del cursor) con --, o les quita el comentario"
 
 #: ui/src/app.rs
 msgid "Go to where it is declared: in this text (a cursor, variable, parameter, local procedure…), otherwise the database object's definition in a new tab"

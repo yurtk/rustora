@@ -2454,7 +2454,13 @@ impl eframe::App for App {
                 for (i, t) in self.tabs.iter().enumerate() {
                     let changed = t.sql_changed() || t.job.as_ref().is_some_and(|j| j.edited());
                     let title = if changed { format!("{} *", shown_title(&t.title)) } else { shown_title(&t.title) };
-                    let (r, close_clicked) = tab_label(ui, &title, i == self.active);
+                    let running = (t.script.is_some() || t.run_started.is_some()).then_some(t.run_started);
+                    let (r, close_clicked) = tab_label(ui, &title, i == self.active, running.is_some());
+                    let r = match running {
+                        Some(Some(s)) => r.on_hover_text(trf!("Running for {}", run_time((ui.input(|i| i.time) - s).max(0.)))),
+                        Some(None) => r.on_hover_text(tr("Running…")),
+                        None => r,
+                    };
                     if close_clicked { close = Some(i); } else if r.clicked() || r.drag_started() { sel = Some(i); }
                     if r.middle_clicked() { close = Some(i); }
                     if r.dragged() || r.drag_stopped() { dragged = Some((i, r.drag_stopped())); }
@@ -3226,6 +3232,16 @@ fn unsaved_summary(tabs: &[Tab]) -> Vec<String> {
     v
 }
 
+/// A statement running this long (seconds) shows its time in the warning color.
+const LONG_RUN: f64 = 10.;
+
+/// The time a statement has run: tenths of a second for the first minute, then minutes and seconds (and hours).
+fn run_time(secs: f64) -> String {
+    if secs < 60. { return format!("{secs:.1} s"); }
+    let s = secs as u64;
+    if s < 3600 { format!("{}:{:02}", s / 60, s % 60) } else { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) }
+}
+
 /// Where a tab dragged to `p` goes, among the tabs drawn at `rects`: next to the tab nearest to it, and whether after
 /// it (`p` is past its middle) or before. (The tabs wrap into rows; the nearest tab is on the row under the pointer.)
 fn drop_slot(rects: &[egui::Rect], p: egui::Pos2) -> (usize, bool) {
@@ -3252,12 +3268,15 @@ fn shown_title(title: &str) -> String {
 
 /// A tab of the main tab bar: one control, styled like a selectable label, with a small "x" inside its right edge.
 /// Returns its response and whether the click was on the "x" (rather than on the tab itself). The tab can be dragged.
-fn tab_label(ui: &mut egui::Ui, title: &str, selected: bool) -> (egui::Response, bool) {
+/// A tab whose statement is `running` has a spinner before its title.
+fn tab_label(ui: &mut egui::Ui, title: &str, selected: bool, running: bool) -> (egui::Response, bool) {
     const X: f32 = 8.; // size of the cross
+    const SPIN: f32 = 12.; // size of the spinner
     let pad = ui.spacing().button_padding;
     let font = egui::TextStyle::Button.resolve(ui.style());
     let galley = ui.painter().layout_no_wrap(title.to_string(), font, ui.visuals().text_color());
-    let size = vec2(pad.x + galley.size().x + 6. + X + pad.x, (galley.size().y + 2. * pad.y).max(ui.spacing().interact_size.y));
+    let spin = if running { SPIN + 5. } else { 0. };
+    let size = vec2(pad.x + spin + galley.size().x + 6. + X + pad.x, (galley.size().y + 2. * pad.y).max(ui.spacing().interact_size.y));
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     // the "x" answers in the whole right end of the tab, which is easier to hit than the cross itself
     let zone = egui::Rect::from_min_max(pos2(rect.right() - pad.x - X - 3., rect.top()), rect.right_bottom());
@@ -3270,7 +3289,11 @@ fn tab_label(ui: &mut egui::Ui, title: &str, selected: bool) -> (egui::Response,
         if selected || resp.hovered() {
             p.rect(rect, v.corner_radius, v.weak_bg_fill, v.bg_stroke, egui::StrokeKind::Inside);
         }
-        p.galley_with_override_text_color(pos2(rect.left() + pad.x, rect.center().y - galley.size().y / 2.), galley, v.text_color());
+        if running {
+            let at = egui::Rect::from_center_size(pos2(rect.left() + pad.x + SPIN / 2., rect.center().y), vec2(SPIN, SPIN));
+            egui::Spinner::new().size(SPIN).color(ui.visuals().warn_fg_color).paint_at(ui, at);
+        }
+        p.galley_with_override_text_color(pos2(rect.left() + pad.x + spin, rect.center().y - galley.size().y / 2.), galley, v.text_color());
         let c = pos2(rect.right() - pad.x - X / 2., rect.center().y);
         if over_x { p.circle_filled(c, X * 0.85, ui.visuals().widgets.active.weak_bg_fill); }
         // faint until the pointer is on the tab, so that a row of tabs stays calm
@@ -3778,7 +3801,12 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                         *stop = true; // shown as clicked until the statement ends
                         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique(STOP_REQUEST), true));
                     }
-                    ui.weak(format!("{:.1} s", (ui.input(|i| i.time) - s).max(0.)));
+                    // bold, with a spinner, and in the warning color once it runs long, so it is seen from afar
+                    let secs = (ui.input(|i| i.time) - s).max(0.);
+                    let color = if secs >= LONG_RUN { ui.visuals().warn_fg_color } else { ui.visuals().strong_text_color() };
+                    ui.label(RichText::new(run_time(secs)).strong().monospace().color(color))
+                        .on_hover_text(tr("Time since the statement started"));
+                    ui.add(egui::Spinner::new().color(color));
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
                 }
             });
@@ -4411,6 +4439,66 @@ fn shift_lines(text: &mut String, a: usize, b: usize, back: bool) -> (usize, usi
     (na, nb)
 }
 
+/// Comments the lines of `a..b` (chars) out with `--`, or takes the `--` away when all of them are commented out
+/// already. The marks line up at the least indentation of the lines; blank lines are left alone (a blank line alone
+/// is commented). The line a selection of whole lines ends at the start of is not one of them. Returns where `a` and
+/// `b` are then.
+fn toggle_comment(text: &mut String, a: usize, b: usize) -> (usize, usize) {
+    let (x, y) = (byte_at(text, a), byte_at(text, b));
+    let start = text[..x].rfind('\n').map_or(0, |n| n + 1);
+    let last = if y > x && text[..y].ends_with('\n') { y - 1 } else { y };
+    let end = text[last..].find('\n').map_or(text.len(), |n| last + n);
+    let lines: Vec<String> = text[start..end].split('\n').map(str::to_string).collect();
+    let filled = |l: &str| !l.trim().is_empty();
+    let lead = |l: &str| l.chars().take_while(|c| c.is_whitespace()).count();
+    let blank = !lines.iter().any(|l| filled(l));
+    let off = !blank && lines.iter().filter(|l| filled(l)).all(|l| l.trim_start().starts_with("--"));
+    let ind = lines.iter().filter(|l| filled(l)).map(|l| lead(l)).min().unwrap_or(0);
+    let byte = |l: &str, c: usize| l.char_indices().nth(c).map_or(l.len(), |(i, _)| i);
+    let (mut new, mut at) = (String::new(), text[..start].chars().count());
+    let (mut na, mut nb) = (a, b);
+    for (k, l) in lines.iter().enumerate() {
+        if k > 0 { new.push('\n'); }
+        if off && filled(l) {
+            // the mark and a space after it
+            let (c, i) = (lead(l), byte(l, lead(l)));
+            let cut = if l[i + 2..].starts_with(' ') { 3 } else { 2 };
+            new += &l[..i];
+            new += &l[i + cut..];
+            na -= cut.min(a.saturating_sub(at + c));
+            nb -= cut.min(b.saturating_sub(at + c));
+        } else if !off && (blank || filled(l)) {
+            let i = byte(l, ind);
+            new += &l[..i];
+            new += "-- ";
+            new += &l[i..];
+            // (a cursor at the mark's place goes after it; a selection from there has it in it)
+            if a > at + ind || a == b && a == at + ind { na += 3; }
+            if b > at + ind || a == b && b == at + ind { nb += 3; }
+        } else {
+            new += l;
+        }
+        at += l.chars().count() + 1;
+    }
+    text.replace_range(start..end, &new);
+    (na, nb)
+}
+
+/// Comments the lines of the selection `r` (or the cursor's line) out or back in, as one undo step, and keeps them
+/// selected: Ctrl+/ and the editor's menu.
+fn comment_lines(ctx: &egui::Context, id: egui::Id, text: &mut String, r: CCursorRange) {
+    let (p, q) = (r.primary.index.0, r.secondary.index.0);
+    let mut st = TextEditState::load(ctx, id).unwrap_or_default();
+    undo_step(&mut st, text);
+    let (a, b) = toggle_comment(text, p.min(q), p.max(q));
+    // (the cursor stays at the same end of the selection)
+    let (from, to) = if p < q { (b, a) } else { (a, b) };
+    st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(from), CCursor::new(to))));
+    st.store(ctx, id);
+    ctx.memory_mut(|m| m.request_focus(id));
+    ctx.request_repaint();
+}
+
 /// The PL/SQL blocks of an editor's text, looked for again when it has changed.
 fn code_blocks(ctx: &egui::Context, id: egui::Id, text: &str) -> Arc<Vec<Block>> {
     let (key, hash) = (id.with("blocks"), egui::util::hash(text));
@@ -4490,8 +4578,9 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         let n = if ac.active { ac.items.len() } else { 0 };
         let range = TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range());
         let (a, b) = range.map_or((0, 0), |r| (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0)));
-        let (mut tabs, mut back_tabs) = (0, 0);
+        let (mut tabs, mut back_tabs, mut comment) = (0, 0, false);
         ctx.input_mut(|i| {
+            comment = i.consume_key(Modifiers::COMMAND, Key::Slash);
             (page, shift) = page_keys(i);
             trigger = i.consume_key(Modifiers::CTRL, Key::Space);
             fmt = i.consume_key(Modifiers::COMMAND | Modifiers::SHIFT, Key::F);
@@ -4519,6 +4608,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(from), CCursor::new(to))));
             st.store(&ctx, id);
         }
+        if let Some(r) = range.filter(|_| comment) { comment_lines(&ctx, id, text, r); }
         past_end_keys(&ctx, id, text, char_w);
     }
     if let (Some(up), Some(r)) = (to_block, TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range())) {
@@ -4666,6 +4756,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             ctx.data_mut(|d| d.insert_temp(word_id, name));
         }
         let mut clip = None::<&str>;
+        let mut comment = None::<CCursorRange>; // the menu's Toggle comment, on these lines
         out.response.context_menu(|ui| {
             let range = ctx.data(|d| d.get_temp::<CCursorRange>(msel));
             let selected = range.is_some_and(|r| !r.is_empty());
@@ -4678,6 +4769,13 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             let shortcut = ctx.format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::F));
             if ui.add(egui::Button::new(tr(if sel { "Format selection" } else { "Format" })).shortcut_text(shortcut)).clicked() {
                 fmt = true;
+                ui.close();
+            }
+            // ("Ctrl+/": egui spells the key out)
+            let slash = ctx.format_shortcut(&egui::KeyboardShortcut::new(Modifiers::COMMAND, Key::Slash)).replace("Slash", "/");
+            if ui.add_enabled(range.is_some(), egui::Button::new(tr("Toggle comment")).shortcut_text(slash))
+                .on_hover_text(tr("Comment the selected lines (or the cursor's) out with --, or back in")).clicked() {
+                comment = range;
                 ui.close();
             }
             if let Some((name, at)) = ctx.data(|d| d.get_temp::<Option<(String, usize)>>(word_id)).flatten() {
@@ -4718,6 +4816,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
             format_text(&ctx, id, text);
             ac.active = false;
         }
+        if let Some(r) = comment { comment_lines(&ctx, id, text, r); }
         if let (Some(what), Some(r)) = (clip, ctx.data(|d| d.get_temp::<CCursorRange>(msel))) {
             let (a, b) = (r.primary.index.0.min(r.secondary.index.0), r.primary.index.0.max(r.secondary.index.0));
             let (ba, bb) = (byte_at(text, a), byte_at(text, b));
@@ -4876,6 +4975,17 @@ fn filter_completions(text: &str, cursor: usize, columns: &[String]) -> Option<(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn the_run_time_grows_into_minutes_and_hours() {
+        use super::run_time;
+        assert_eq!(run_time(0.), "0.0 s");
+        assert_eq!(run_time(59.94), "59.9 s");
+        assert_eq!(run_time(60.), "1:00");
+        assert_eq!(run_time(754.6), "12:34");
+        assert_eq!(run_time(3600.), "1:00:00");
+        assert_eq!(run_time(3725.), "1:02:05");
+    }
+
+    #[test]
     fn a_dragged_tab_goes_next_to_the_nearest() {
         use egui::{pos2, Rect};
         // two rows: A B C, then D
@@ -5010,6 +5120,62 @@ mod tests {
         assert_eq!(run("[\ta\nb]", true), "[a\nb]");
         assert!(indents("ab\ncd", 1, 4) && indents("  ab\n", 2, 4) && indents("ab\ncd", 0, 3));
         assert!(!indents("ab cd", 0, 2) && !indents("ab", 1, 1));
+    }
+
+    /// Ctrl+/ in the editor comments the cursor's line out, and back in.
+    #[test]
+    fn ctrl_slash_toggles_the_comment() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("editor");
+        let mut text = "a\nselect 1".to_string();
+        let (mut ac, cols, mut find) = (Completion::default(), ColCache::new(), Find::default());
+        let mut frame = |text: &mut String, press: bool| {
+            let mut input = egui::RawInput::default();
+            if press {
+                input.events.push(egui::Event::Key { key: Key::Slash, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+            }
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| { editor(ui, text, id, &mut ac, &cols, &[], &mut find, false, &[], false); });
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut text, false);
+        let mut st = TextEditState::load(&ctx, id).unwrap_or_default();
+        st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(4))));
+        st.store(&ctx, id);
+        ctx.memory_mut(|m| m.request_focus(id));
+        frame(&mut text, false);
+        frame(&mut text, true);
+        assert_eq!(text, "a\n-- select 1");
+        frame(&mut text, true);
+        assert_eq!(text, "a\nselect 1");
+    }
+
+    #[test]
+    fn lines_are_commented_out_and_back_in() {
+        // the selection is marked by [ ]
+        let run = |t: &str| {
+            let (a, b) = (t.chars().position(|c| c == '[').unwrap(), t.chars().position(|c| c == ']').unwrap() - 1);
+            let mut s = t.replace(['[', ']'], "");
+            let (a, b) = toggle_comment(&mut s, a, b);
+            let mut c: Vec<char> = s.chars().collect();
+            c.insert(b, ']');
+            c.insert(a, '[');
+            c.into_iter().collect::<String>()
+        };
+        // the marks line up at the least indentation; blank lines are left alone
+        assert_eq!(run("x\n[  б;\n\n    c;\n]d"), "x\n[  -- б;\n\n  --   c;\n]d");
+        assert_eq!(run("x\n[  -- б;\n\n  --   c;\n]d"), "x\n[  б;\n\n    c;\n]d");
+        // a cursor goes on with its text; without a selection, the cursor's line
+        assert_eq!(run("a\nse[]lect 1"), "a\n-- se[]lect 1");
+        assert_eq!(run("a\n-- se[]lect 1"), "a\nse[]lect 1");
+        assert_eq!(run("[]x"), "-- []x");
+        assert_eq!(run("--[]x"), "[]x"); // (a mark without a space after it)
+        assert_eq!(run("--  x[]"), " x[]"); // (one space goes with it)
+        // one line not commented out: all of them are
+        assert_eq!(run("[-- a\nb]"), "[-- -- a\n-- b]");
+        // a blank line alone
+        assert_eq!(run("a\n[]\nb"), "a\n-- []\nb");
     }
 
     /// A cursor three columns past the end of an empty line.

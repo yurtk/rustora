@@ -524,6 +524,10 @@ msgid "Roll back and log out"
 msgstr "Annuler et se déconnecter"
 
 #: ui/src/app.rs
+msgid "Running for {}"
+msgstr "En cours depuis {}"
+
+#: ui/src/app.rs
 msgid "Open…"
 msgstr "Ouvrir…"
 
@@ -857,6 +861,10 @@ msgid "Interrupt the running statement"
 msgstr "Interrompre l'instruction en cours"
 
 #: ui/src/app.rs
+msgid "Time since the statement started"
+msgstr "Temps écoulé depuis le début de l'instruction"
+
+#: ui/src/app.rs
 msgid "Rows a query returns at first, and per \"Fetch next\""
 msgstr "Lignes renvoyées d'abord par une requête, et à chaque « Récupérer de plus »"
 
@@ -912,6 +920,14 @@ msgstr "Copier"
 #: ui/src/app.rs
 msgid "Paste"
 msgstr "Coller"
+
+#: ui/src/app.rs
+msgid "Toggle comment"
+msgstr "Commenter / décommenter"
+
+#: ui/src/app.rs
+msgid "Comment the selected lines (or the cursor's) out with --, or back in"
+msgstr "Commenter les lignes sélectionnées (ou celle du curseur) avec --, ou les décommenter"
 
 #: ui/src/app.rs
 msgid "Go to where it is declared: in this text (a cursor, variable, parameter, local procedure…), otherwise the database object's definition in a new tab"

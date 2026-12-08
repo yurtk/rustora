@@ -524,6 +524,10 @@ msgid "Roll back and log out"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Running for {}"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Open…"
 msgstr ""
 
@@ -857,6 +861,10 @@ msgid "Interrupt the running statement"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Time since the statement started"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Rows a query returns at first, and per \"Fetch next\""
 msgstr ""
 
@@ -911,6 +919,14 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Paste"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Toggle comment"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Comment the selected lines (or the cursor's) out with --, or back in"
 msgstr ""
 
 #: ui/src/app.rs

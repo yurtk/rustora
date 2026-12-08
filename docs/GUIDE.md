@@ -202,6 +202,10 @@ badly indented code works as well.
 back; they stay selected, so the key can be pressed again. Lines indented with tabs get a tab. Without a selection,
 Shift+Tab moves the cursor's line back, and Tab writes a tab.
 
+**Comments.** Toggle comment in the editor's right-click menu (Ctrl+/) puts `-- ` before the selected lines, or the
+cursor's line, lined up at their least indentation; blank lines are left alone. When all of them are commented out
+already, it takes the `--` (and a space after it) away. The lines stay selected, so it can be used again.
+
 **Find and replace.** Ctrl+F opens find, Ctrl+H find and replace. Matches are highlighted; Enter / F3 goes to the next,
 Shift+Enter / Shift+F3 to the previous, "Aa" matches case, the underlined "ab" finds whole words
 only (`id`, but not `emp_id`; Replace all then leaves the longer names alone too), Esc closes the bar.
@@ -248,8 +252,9 @@ compiling runs it after CREATE TRIGGER, so a disabled trigger stays disabled.
 **Paging.** A query returns its first "Page size" rows (500 by default, set at the right of the result bar or as "Rows to fetch" in **Settings**). "Fetch
 next" reads the next page from the still-open cursor and "Fetch all" reads the rest, up to 100,000 rows in the grid.
 
-**Timing and Stop.** While a statement runs, the status line counts the seconds and a **Stop** button interrupts it
-(Oracle's break: the statement fails with ORA-01013 and the session stays usable; earlier uncommitted work in a
+**Timing and Stop.** While a statement runs, the status line counts the time in bold next to a spinner (in minutes and
+seconds after the first minute, in orange after 10 seconds), its tab has a spinner too, seen from the other tabs, and a
+**Stop** button interrupts it (Oracle's break: the statement fails with ORA-01013 and the session stays usable; earlier uncommitted work in a
 manual-commit transaction is kept). The same applies to a fetch, a view's Apply and the table editor's Apply. When the
 statement ends, the status line shows how long it took (as seen by the app, including the network round trip).
 

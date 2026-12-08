@@ -524,6 +524,10 @@ msgid "Roll back and log out"
 msgstr "Відкотити й вийти"
 
 #: ui/src/app.rs
+msgid "Running for {}"
+msgstr "Виконується вже {}"
+
+#: ui/src/app.rs
 msgid "Open…"
 msgstr "Відкрити…"
 
@@ -857,6 +861,10 @@ msgid "Interrupt the running statement"
 msgstr "Перервати виконувану інструкцію"
 
 #: ui/src/app.rs
+msgid "Time since the statement started"
+msgstr "Час від початку виконання інструкції"
+
+#: ui/src/app.rs
 msgid "Rows a query returns at first, and per \"Fetch next\""
 msgstr "Скільки рядків запит повертає спершу і за кожним «Вибрати ще»"
 
@@ -912,6 +920,14 @@ msgstr "Копіювати"
 #: ui/src/app.rs
 msgid "Paste"
 msgstr "Вставити"
+
+#: ui/src/app.rs
+msgid "Toggle comment"
+msgstr "Закоментувати / розкоментувати"
+
+#: ui/src/app.rs
+msgid "Comment the selected lines (or the cursor's) out with --, or back in"
+msgstr "Закоментувати виділені рядки (або рядок курсора) за допомогою --, або розкоментувати їх"
 
 #: ui/src/app.rs
 msgid "Go to where it is declared: in this text (a cursor, variable, parameter, local procedure…), otherwise the database object's definition in a new tab"
