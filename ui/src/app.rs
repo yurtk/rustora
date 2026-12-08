@@ -3129,15 +3129,31 @@ pub(crate) const KW: &[&str] = &[
     "VARCHAR2","NUMBER","DATE","TIMESTAMP","CLOB","BLOB","BOOLEAN","INTEGER","CHAR","ASC","DESC","FOR","LIMIT","OFFSET","ROWS","ONLY",
     "OF","EACH","ROW","BEFORE","AFTER","INSTEAD","OTHERS","PRIOR","CONNECT","START","NATURAL","PARTITION","OVER","WITHIN","FIRST",
     "LAST","NEXT","NULLS","RECORD","CONSTANT","NOCOPY","SIBLINGS","FOUND","NOTFOUND","ROWCOUNT","ISOPEN","TRUE","FALSE",
+    "LATERAL",
 ];
+
+/// Whether "Open declaration" is offered for a name: not for an SQL keyword (`SELECT`, `NUMBER`, `DUAL`, …) or a
+/// built-in SQL function (`COUNT`, `ROUND`, `SYSDATE`, …).
+fn declarable(name: &str) -> bool {
+    let n = name.to_uppercase();
+    !KW.contains(&n.as_str()) && !complete::FUNCTIONS.iter().any(|(f, _)| *f == n)
+}
+
+/// Whether the word `w` (in capitals) is a call of a built-in SQL function, followed by `rest`: a name from
+/// completion's list with `(` after it, or one used without brackets (SYSDATE, USER, …). A member (`t.count`) is not.
+fn builtin_call(w: &str, after_dot: bool, rest: &str) -> bool {
+    static NAMES: std::sync::OnceLock<HashMap<&str, bool>> = std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| complete::FUNCTIONS.iter().map(|(n, args)| (*n, args.is_empty())).collect());
+    !after_dot && names.get(w).is_some_and(|&bare| bare || rest.trim_start().starts_with('('))
+}
 
 /// Small SQL / PL-SQL tokenizer -> colored LayoutJob (no wrapping, so line numbers stay aligned).
 pub(crate) fn highlight(text: &str, font: FontId, dark: bool) -> LayoutJob {
     let rgb = Color32::from_rgb;
-    let (kw, st, cm, nu, pl) = if dark {
-        (rgb(86, 156, 214), rgb(206, 145, 120), rgb(106, 153, 85), rgb(181, 206, 168), rgb(212, 212, 212))
+    let (kw, st, cm, nu, pl, fu) = if dark {
+        (rgb(86, 156, 214), rgb(206, 145, 120), rgb(106, 153, 85), rgb(181, 206, 168), rgb(212, 212, 212), rgb(255, 198, 60))
     } else {
-        (rgb(0, 0, 200), rgb(163, 21, 21), rgb(0, 128, 0), rgb(9, 134, 88), rgb(30, 30, 30))
+        (rgb(0, 0, 200), rgb(163, 21, 21), rgb(0, 128, 0), rgb(9, 134, 88), rgb(30, 30, 30), rgb(150, 0, 190))
     };
     let mut job = LayoutJob::default();
     job.wrap.max_width = f32::INFINITY;
@@ -3169,7 +3185,10 @@ pub(crate) fn highlight(text: &str, font: FontId, dark: bool) -> LayoutJob {
             nu
         } else if c.is_ascii_alphabetic() || c == b'_' {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b"_$#".contains(&b[i])) { i += 1; }
-            if KW.contains(&text[s..i].to_uppercase().as_str()) { kw } else { pl }
+            let w = text[s..i].to_uppercase();
+            if KW.contains(&w.as_str()) { kw }
+            else if builtin_call(&w, s > 0 && b[s - 1] == b'.', &text[i..]) { fu }
+            else { pl }
         } else {
             i += text[i..].chars().next().unwrap().len_utf8();
             pl
@@ -4751,7 +4770,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         if ctx.input(|i| i.pointer.secondary_pressed()) && out.response.hovered() {
             let name = ctx.input(|i| i.pointer.interact_pos()).and_then(|p| {
                 let c = out.galley.cursor_from_pos(p - out.galley_pos).index.0;
-                complete::name_at(text, byte_at(text, c)).map(|n| (n, c))
+                complete::name_at(text, byte_at(text, c)).filter(|n| declarable(n)).map(|n| (n, c))
             });
             ctx.data_mut(|d| d.insert_temp(word_id, name));
         }
@@ -5149,6 +5168,26 @@ mod tests {
         assert_eq!(text, "a\n-- select 1");
         frame(&mut text, true);
         assert_eq!(text, "a\nselect 1");
+    }
+
+    #[test]
+    fn built_in_functions_are_colored() {
+        let font = egui::FontId::monospace(12.);
+        let fu = highlight("sum(", font.clone(), true).sections[0].format.color;
+        let colored = |sql: &str| {
+            let job = highlight(sql, font.clone(), true);
+            job.sections.iter().filter(|s| s.format.color == fu).map(|s| job.text[s.byte_range.start.0..s.byte_range.end.0].to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(colored("select count(*), Round (sal, 2), sysdate, count, t.sum(x), my_sum(x) from emp"),
+            ["count", "Round", "sysdate"]);
+        assert_ne!(fu, highlight("from", font.clone(), true).sections[0].format.color);
+    }
+
+    #[test]
+    fn keywords_have_no_declaration() {
+        assert!(!declarable("select") && !declarable("LATERAL") && !declarable("Number"));
+        assert!(!declarable("count") && !declarable("To_Char") && !declarable("SYSDATE"));
+        assert!(declarable("emp") && declarable("pkg.select_all") && declarable("\"SELECT\""));
     }
 
     #[test]

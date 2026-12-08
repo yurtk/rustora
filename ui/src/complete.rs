@@ -77,6 +77,7 @@ pub const KEYWORDS: &[&str] = &[
     "SET", "UPDATE", "DELETE", "INSERT", "ASC", "DESC", "LEFT", "RIGHT", "INNER", "OUTER", "FULL", "CROSS", "WITH", "OVER",
     "PARTITION", "ROWS", "RANGE", "FETCH", "FIRST", "NEXT", "ONLY", "OFFSET", "MINUS", "INTERSECT", "CONNECT", "START",
     "PRIOR", "FOR", "BEGIN", "DECLARE", "RETURN", "COMMIT", "ROLLBACK", "TRUE", "FALSE", "ANY", "SOME", "ESCAPE",
+    "LATERAL",
 ];
 
 /// The functions whose names start with `prefix` (upper case): what to insert (with brackets, unless the function
