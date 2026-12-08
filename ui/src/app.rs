@@ -2387,6 +2387,7 @@ impl eframe::App for App {
         // F5 runs the statement at the cursor, Shift+F5 the whole text as a script
         let (f5, shift) = ctx.input(|i| (i.key_pressed(egui::Key::F5), i.modifiers.shift));
         let (mut run, mut run_script, mut sel, mut new_tab) = (f5 && !shift, f5 && shift, None, false);
+        let mut move_tab = None::<(u64, usize)>; // a tab dragged to a new place: its id and its new index
         let mut want_cols = vec![];
         // a name to open the definition of, and the place to come back to
         let mut declaration = None::<(String, Option<(u64, (usize, usize))>)>;
@@ -2448,15 +2449,36 @@ impl eframe::App for App {
         let mut cursor_now = None;
         egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
+                // a tab dragged to another place: a line marks where it goes, and it moves there when let go
+                let (mut rects, mut dragged) = (Vec::with_capacity(self.tabs.len()), None::<(usize, bool)>);
                 for (i, t) in self.tabs.iter().enumerate() {
                     let changed = t.sql_changed() || t.job.as_ref().is_some_and(|j| j.edited());
                     let title = if changed { format!("{} *", shown_title(&t.title)) } else { shown_title(&t.title) };
                     let (r, close_clicked) = tab_label(ui, &title, i == self.active);
-                    if close_clicked { close = Some(i); } else if r.clicked() { sel = Some(i); }
+                    if close_clicked { close = Some(i); } else if r.clicked() || r.drag_started() { sel = Some(i); }
                     if r.middle_clicked() { close = Some(i); }
+                    if r.dragged() || r.drag_stopped() { dragged = Some((i, r.drag_stopped())); }
+                    rects.push(r.rect);
                     r.context_menu(|ui| {
                         if ui.button(tr("Close")).clicked() { close = Some(i); ui.close(); }
                     });
+                }
+                let p = ui.input(|i| i.pointer.latest_pos());
+                if let (Some((from, dropped)), Some(p)) = (dragged, p) {
+                    let (near, after) = drop_slot(&rects, p);
+                    let slot = near + usize::from(after);
+                    let moves = slot != from && slot != from + 1;
+                    if dropped {
+                        if moves { move_tab = Some((self.tabs[from].id, if slot > from { slot - 1 } else { slot })); }
+                    } else {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                        if moves {
+                            // halfway to the next tab, on the side of the nearest tab the pointer is on
+                            let (r, gap) = (rects[near], ui.spacing().item_spacing.x / 2.);
+                            let x = if after { r.right() + gap } else { r.left() - gap };
+                            ui.painter().vline(x, r.y_range(), egui::Stroke::new(2., ui.visuals().selection.stroke.color));
+                        }
+                    }
                 }
                 new_tab = ui.button("+").clicked();
                 // (here and not above an editor: there may be none open)
@@ -2747,6 +2769,12 @@ impl eframe::App for App {
             _ => {}
         }
         if let Some(i) = sel { self.active = i; }
+        if let Some(from) = move_tab.filter(|_| close.is_none()).and_then(|(id, _)| self.tabs.iter().position(|t| t.id == id)) {
+            let active = self.tabs[self.active].id;
+            let t = self.tabs.remove(from);
+            self.tabs.insert(move_tab.unwrap().1.min(self.tabs.len()), t);
+            self.active = self.tabs.iter().position(|t| t.id == active).unwrap_or(0);
+        }
         // Back: the last place left that is still open (closed tabs are skipped)
         if go_back {
             while let Some((id, range)) = self.back.pop() {
@@ -3142,6 +3170,9 @@ pub(crate) fn highlight(text: &str, font: FontId, dark: bool) -> LayoutJob {
         };
         job.append(&text[s..i], 0.0, TextFormat::simple(font.clone(), color));
     }
+    // an empty text still has a line of the font's height: without a section it has none, and the cursor and the
+    // line number are drawn at its top, half outside the editor
+    if text.is_empty() { job.append("", 0.0, TextFormat::simple(font, pl)); }
     job
 }
 
@@ -3195,8 +3226,16 @@ fn unsaved_summary(tabs: &[Tab]) -> Vec<String> {
     v
 }
 
-/// A tab of the main tab bar: one control, styled like a selectable label, with a small "x" inside its right edge.
-/// Returns its response and whether the click was on the "x" (rather than on the tab itself).
+/// Where a tab dragged to `p` goes, among the tabs drawn at `rects`: next to the tab nearest to it, and whether after
+/// it (`p` is past its middle) or before. (The tabs wrap into rows; the nearest tab is on the row under the pointer.)
+fn drop_slot(rects: &[egui::Rect], p: egui::Pos2) -> (usize, bool) {
+    // (the row first, then along it)
+    let away = |v: f32, r: egui::Rangef| (r.min - v).max(v - r.max).max(0.);
+    let off = |r: &egui::Rect| (away(p.y, r.y_range()), away(p.x, r.x_range()));
+    let Some((i, r)) = rects.iter().enumerate().min_by(|a, b| off(a.1).partial_cmp(&off(b.1)).unwrap_or(std::cmp::Ordering::Equal)) else { return (0, false) };
+    (i, p.x >= r.center().x)
+}
+
 /// A tab's title in the interface language. Titles are kept in English ("Table: EMP", "Debug: P", "Job: (new)"): the
 /// saved session reads the table's name back from them.
 fn shown_title(title: &str) -> String {
@@ -3211,13 +3250,15 @@ fn shown_title(title: &str) -> String {
     }
 }
 
+/// A tab of the main tab bar: one control, styled like a selectable label, with a small "x" inside its right edge.
+/// Returns its response and whether the click was on the "x" (rather than on the tab itself). The tab can be dragged.
 fn tab_label(ui: &mut egui::Ui, title: &str, selected: bool) -> (egui::Response, bool) {
     const X: f32 = 8.; // size of the cross
     let pad = ui.spacing().button_padding;
     let font = egui::TextStyle::Button.resolve(ui.style());
     let galley = ui.painter().layout_no_wrap(title.to_string(), font, ui.visuals().text_color());
     let size = vec2(pad.x + galley.size().x + 6. + X + pad.x, (galley.size().y + 2. * pad.y).max(ui.spacing().interact_size.y));
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     // the "x" answers in the whole right end of the tab, which is easier to hit than the cross itself
     let zone = egui::Rect::from_min_max(pos2(rect.right() - pad.x - X - 3., rect.top()), rect.right_bottom());
     let over = |p: Option<egui::Pos2>| p.is_some_and(|p| zone.contains(p));
@@ -4834,6 +4875,19 @@ fn filter_completions(text: &str, cursor: usize, columns: &[String]) -> Option<(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_dragged_tab_goes_next_to_the_nearest() {
+        use egui::{pos2, Rect};
+        // two rows: A B C, then D
+        let r = |x: f32, y: f32| Rect::from_min_size(pos2(x, y), egui::vec2(50., 20.));
+        let rects = [r(0., 0.), r(60., 0.), r(120., 0.), r(0., 24.)];
+        assert_eq!(super::drop_slot(&rects, pos2(10., 10.)), (0, false));
+        assert_eq!(super::drop_slot(&rects, pos2(100., 5.)), (1, true));
+        assert_eq!(super::drop_slot(&rects, pos2(400., 10.)), (2, true)); // past the end of the first row
+        assert_eq!(super::drop_slot(&rects, pos2(300., 34.)), (3, true)); // past the end of the second row
+        assert_eq!(super::drop_slot(&rects, pos2(-20., 30.)), (3, false));
+    }
+
     #[test]
     fn filter_bar_completion() {
         use super::filter_completions;

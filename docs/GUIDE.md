@@ -431,6 +431,8 @@ Not covered yet: job arguments, chains' steps, credentials, job classes and wind
 
 ## Tabs and closing
 
+Drag a tab to another place among the tabs to reorder them: a line shows where it goes when you let go.
+
 Close a tab with the "x" on it, a middle-click or its right-click menu. A tab with typed SQL, unsaved grid edits,
 unapplied table or job changes or a debug session asks first, and so does closing the desktop window (listing those
 tabs, and offering commit or rollback for an open transaction).
