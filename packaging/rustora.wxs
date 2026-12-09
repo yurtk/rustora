@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Windows installer (MSI), built on Linux by packaging/build-msi.sh with wixl (msitools). It installs rustora.exe
+     and the licence files into Program Files\RustOra for all users, with a Start menu shortcut; a newer version
+     replaces an older one. Variables (wixl -D): Version, Dir (the build's folder), ProgramFiles (ProgramFiles64Folder
+     or ProgramFilesFolder), Win64 (yes / no), MenuName (the Start menu shortcut's: the 32-bit one says so, both
+     can be installed), UpgradeCode and the component GUIDs, MainGuid and MenuGuid (one set
+     per bitness: the 64- and 32-bit installers are separate products). -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="RustOra" Version="$(var.Version)" Manufacturer="RustOra" Language="1033"
+           UpgradeCode="$(var.UpgradeCode)">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine"
+             Description="RustOra $(var.Version)" Comments="Oracle Database client" Manufacturer="RustOra"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer version of RustOra is already installed."/>
+    <Media Id="1" Cabinet="rustora.cab" EmbedCab="yes"/>
+
+    <Icon Id="rustora.ico" SourceFile="packaging/icon.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="rustora.ico"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/yurtk/rustora"/>
+    <Property Id="ARPHELPLINK" Value="https://github.com/yurtk/rustora/blob/main/docs/GUIDE.md"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="$(var.ProgramFiles)">
+        <Directory Id="INSTALLDIR" Name="RustOra">
+          <Component Id="Main" Guid="$(var.MainGuid)" Win64="$(var.Win64)">
+            <File Id="RustoraExe" Name="rustora.exe" Source="$(var.Dir)/rustora.exe" KeyPath="yes"/>
+            <File Id="LicenseMit" Name="LICENSE-MIT" Source="$(var.Dir)/LICENSE-MIT"/>
+            <File Id="LicenseApache" Name="LICENSE-APACHE" Source="$(var.Dir)/LICENSE-APACHE"/>
+            <File Id="ThirdParty" Name="THIRD-PARTY-LICENSES.txt" Source="$(var.Dir)/THIRD-PARTY-LICENSES.txt"/>
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="Menu" Guid="$(var.MenuGuid)" Win64="$(var.Win64)">
+          <Shortcut Id="MenuShortcut" Name="$(var.MenuName)" Description="Oracle Database client"
+                    Target="[INSTALLDIR]rustora.exe" WorkingDirectory="INSTALLDIR" Icon="rustora.ico"/>
+          <!-- (a shortcut cannot be a component's key path: a registry value stands for it) -->
+          <RegistryValue Root="HKLM" Key="Software\RustOra" Name="MenuShortcut" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Complete" Title="RustOra" Level="1">
+      <ComponentRef Id="Main"/>
+      <ComponentRef Id="Menu"/>
+    </Feature>
+  </Product>
+</Wix>

@@ -57,8 +57,12 @@ Get the latest version from [**Releases**](https://github.com/yurtk/rustora/rele
 | Platform | File | Requirements |
 |---|---|---|
 | Linux x86-64 | `rustora-<version>-linux-x86_64.AppImage` | `libaio` (Oracle Instant Client is included) |
-| Windows 10 / 11, 64-bit | `rustora-<version>-windows-x64.zip` | [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client/winx64-64-downloads.html) (64-bit) on `PATH` or next to the .exe |
-| Windows 10, 32-bit | `rustora-<version>-windows-x86.zip` | 32-bit Oracle Instant Client; see the [guide](docs/GUIDE.md#windows-32-bit) |
+| Windows 10 / 11, 64-bit | `rustora-<version>-windows-x64.msi` (installer) or `.zip` | [Oracle Instant Client](https://www.oracle.com/database/technologies/instant-client/winx64-64-downloads.html) (64-bit) on `PATH` or next to the .exe |
+| Windows 10, 32-bit | `rustora-<version>-windows-x86.msi` (installer) or `.zip` | 32-bit Oracle Instant Client; see the [guide](docs/GUIDE.md#windows-32-bit) |
+
+The Windows installer puts RustOra into `Program Files\RustOra` with a Start menu shortcut (it asks for administrator
+rights) and installs a newer version over an older one; uninstall it in *Settings → Apps*. The zip holds the same
+program to run from any folder.
 
 On Linux:
 
