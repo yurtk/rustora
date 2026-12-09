@@ -486,6 +486,9 @@ numbers are always read in the grid's form (`2026-11-20 14:05:09`, `1234.5`), wh
 **About** at the right of the status bar shows the version, the licence (with the MIT and Apache texts), the
 project page and a link to the third-party licences.
 
+**Check for updates** there asks GitHub for the latest release and says whether RustOra is up to date; when a newer
+version is out, **Download** opens its release page. RustOra contacts GitHub only when that button is clicked.
+
 ## Running on Linux and Windows
 
 ### Linux (AppImage)

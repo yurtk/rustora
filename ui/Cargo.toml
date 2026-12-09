@@ -17,6 +17,8 @@ egui_extras = "0.37"
 encoding_rs = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 serde = { version = "1", features = ["derive"] }
+# HTTP requests: to the server in the web build, and to GitHub for the About window's "Check for updates"
+ehttp = { version = "0.7", features = ["json"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 db = { path = "../db" }
 anyhow = "1"
@@ -29,7 +31,6 @@ keyring = { version = "3", features = ["sync-secret-service", "crypto-rust", "wi
 libc = "0.2"
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
-ehttp = { version = "0.7", features = ["json"] }
 serde_json = "1"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Window", "Document", "HtmlCanvasElement", "Element", "Navigator", "Clipboard", "Blob", "Url", "HtmlAnchorElement"] }

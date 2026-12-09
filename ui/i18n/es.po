@@ -1638,6 +1638,38 @@ msgid "Oracle Instant Client is not part of RustOra and comes under Oracle's own
 msgstr "Oracle Instant Client no forma parte de RustOra y se rige por la licencia propia de Oracle. «Oracle» es una marca de Oracle Corporation; RustOra no está afiliado ni respaldado por Oracle."
 
 #: ui/src/about.rs
+msgid "Check for updates"
+msgstr "Buscar actualizaciones"
+
+#: ui/src/about.rs
+msgid "Ask GitHub whether there is a newer version"
+msgstr "Preguntar a GitHub si hay una versión más reciente"
+
+#: ui/src/about.rs
+msgid "Checking…"
+msgstr "Comprobando…"
+
+#: ui/src/about.rs
+msgid "RustOra is up to date."
+msgstr "RustOra está actualizado."
+
+#: ui/src/about.rs
+msgid "Version {} is available."
+msgstr "La versión {} está disponible."
+
+#: ui/src/about.rs
+msgid "Download"
+msgstr "Descargar"
+
+#: ui/src/about.rs
+msgid "The release's page on GitHub"
+msgstr "La página de la versión en GitHub"
+
+#: ui/src/about.rs
+msgid "Could not check for updates."
+msgstr "No se pudieron buscar actualizaciones."
+
+#: ui/src/about.rs
 msgid "Third-party licences"
 msgstr "Licencias de terceros"
 
