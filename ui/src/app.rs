@@ -4404,7 +4404,7 @@ fn paint_caret(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::TextEditOutput,
     let shown = rect.translate(o.galley_pos.to_vec2());
     if moved && past > 0 { ui.scroll_to_rect(shown, None); }
     if ui.input(|i| i.focused) {
-        let mut look = ui.visuals().text_cursor.clone();
+        let mut look = ui.visuals().text_cursor;
         look.stroke = stroke;
         // (as egui does it)
         let (on, all) = (look.on_duration as f64, (look.on_duration + look.off_duration) as f64);

@@ -10,8 +10,8 @@ winresource = "0.1"
 common = { path = "../common" }
 # file dialogs for opening and saving SQL files
 rfd = { version = "0.17", features = ["file-handle-inner"] }
-eframe = { version = "0.37", features = ["persistence", "glow"] }
-egui_extras = "0.37"
+eframe = { version = "0.38", features = ["persistence", "glow"] }
+egui_extras = "0.38"
 # decodes BLOBs that hold images, for the BLOB viewer
 # text encodings of the BLOB viewer (the Windows, ISO-8859, KOI8 and DOS code pages)
 encoding_rs = "0.8"

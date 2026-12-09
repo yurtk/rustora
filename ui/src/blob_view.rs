@@ -721,7 +721,7 @@ impl BlobView {
             Ok((tex, [w, h])) => {
                 ui.weak(trf!("{} × {} pixels", w, h));
                 egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-                    let size = tex.size_vec2();
+                    let size = tex.resolution_vec2();
                     let scale = (ui.available_width() / size.x).min(1.);
                     ui.add(egui::Image::new(&*tex).fit_to_exact_size(size * scale));
                 });

@@ -342,7 +342,7 @@ fn mark(job: &mut LayoutJob, range: &Range<usize>, color: Color32) {
             let mut format = s.format.clone();
             if k == 1 { format.background = color; }
             let leading_space = if part.start == from { s.leading_space } else { 0. };
-            job.sections.push(LayoutSection { leading_space, byte_range: part.start.into()..part.end.into(), format });
+            job.sections.push(LayoutSection { leading_space, wrap_indent: 0., byte_range: part.start.into()..part.end.into(), format });
         }
     }
 }
