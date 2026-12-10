@@ -238,6 +238,14 @@ of an edited line that differs marked darker. **Previous change** / **Next chang
 lines the file has are shown, with the numbers they have in the whole text. The tab is read-only;
 **Open as text** opens the file itself in an editor. A file in another format opens as text.
 
+**A diff of a database object.** When you are connected and the diff changes the source of a procedure, function,
+package, trigger, type or view your schema has, its tab shows that object whole: **In the database** at the left, **With
+the diff's changes** at the right, made in the source the database has now. The object is the one a `CREATE` line in the
+diff, or the file's name in its header, tells (`HR.CALC_BONUS.prc`; for a `.sql` file, the only object with that name).
+**Whole object** / **Diff** switch between this and the diff's own lines. When the changes do not fit the database's
+source, or it has them already, ⚠ next to the switch says so; the diff's own lines are still shown. A diff opened before
+connecting shows its objects once you connect.
+
 **Applying a diff.** **Apply to database…** in a diff's tab makes its changes in the source the database has now, for
 procedures, functions, packages, triggers, types and views of your schema. The dialog shows the object it found in the
 diff or its file name (choose another if needed); **Check** reads the source and tells whether the changes fit:

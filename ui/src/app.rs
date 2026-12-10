@@ -44,6 +44,8 @@ enum Msg {
     DiffSourceSaved(Result<Option<files::SavedFile>, String>),
     /// A source to compare a file with: the comparison it is for, and which of its objects.
     CompareSource(u64, usize, Result<SourceResp, String>),
+    /// The source of an object a diff tab changes (the read's id, which of its objects).
+    WholeSource(u64, usize, Result<SourceResp, String>),
     Run(u64, Result<RunOut, String>),
     /// Commit (true) or rollback ended; whether a transaction is still open; close the app afterwards.
     TxEnded(bool, Result<bool, String>, bool),
@@ -254,6 +256,38 @@ fn schema_of(user: &str) -> String {
 }
 
 /// The database has this object of a text, in the login's schema (`sources`: that schema's objects).
+/// The objects of this schema (`sources`: type and name) a diff's files change, and the changes to each: the one a
+/// file's CREATE line or name tells, of the type its extension tells, or else the only object of the schema with that
+/// name (`a/db/calc_bonus.sql`). Files the diff creates or deletes whole are left out.
+fn diff_objects(d: &DiffView, sources: &BTreeSet<(String, String)>) -> Vec<(&'static str, String, Vec<diff_view::Hunk>)> {
+    crate::diff_apply::targets(d).into_iter().filter(|t| !t.whole).filter_map(|t| {
+        let name = dict_name(&t.name);
+        let kind = if !t.kind.is_empty() { t.kind } else {
+            let mut kinds = common::compare::KINDS.iter().filter(|k| sources.contains(&(k.to_string(), name.clone())));
+            match (kinds.next(), kinds.next()) { (Some(k), None) => k, _ => return None }
+        };
+        sources.contains(&(kind.to_string(), name.clone())).then_some((kind, name, t.hunks))
+    }).collect()
+}
+
+/// The objects a diff changes, whole (type, name, its changes, its source in the database or why it could not be
+/// read): the view of each source with the changes made, and a note on the ones not shown, or whose changes the database
+/// has already.
+fn whole_view(objects: Vec<DiffObject<Result<String, String>>>) -> (Option<DiffView>, Option<String>) {
+    let (mut shown, mut notes) = (vec![], vec![]);
+    for (kind, name, hunks, source) in objects {
+        let object = format!("{kind} {name}");
+        match source.and_then(|db| crate::diff_apply::apply(&db, &hunks).map(|p| (db, p))) {
+            Ok((db, p)) => {
+                if p.applied == 0 { notes.push(trf!("{}: the database has these changes already", object)); }
+                shown.push((object, common::compare::texts(&db, &p.text)));
+            }
+            Err(e) => notes.push(format!("{object}: {}", crate::i18n::tr_msg(&e))),
+        }
+    }
+    ((!shown.is_empty()).then(|| DiffView::patched(shown)), (!notes.is_empty()).then(|| notes.join("\n")))
+}
+
 fn in_database(sources: &BTreeSet<(String, String)>, schema: &str, u: &common::compare::Unit) -> bool {
     u.owner.as_deref().is_none_or(|o| o == schema) && sources.contains(&(u.kind.to_string(), u.name.clone()))
 }
@@ -268,6 +302,13 @@ fn duration(secs: f64) -> String {
 /// A file being compared with the database, until the sources of its objects are read: where each is in the text (its
 /// first line), its text, and its source in the database (empty: it is not there).
 struct Compare { id: u64, tab: u64, file: String, objects: Vec<(common::compare::Unit, usize, String, Option<String>)> }
+
+/// The sources of the objects a diff tab changes, being read to show them whole (see `DiffView::whole`): each one's type
+/// and name, the diff's changes to it, and its source once read.
+struct WholeRead { id: u64, tab: u64, objects: Vec<DiffObject<Option<Result<String, String>>>> }
+
+/// An object a diff changes: its type and name, the diff's changes to it, and its source (or what is known of it).
+type DiffObject<S> = (&'static str, String, Vec<diff_view::Hunk>, S);
 
 struct Tab {
     id: u64, title: String, sql: String, is_object: bool, result: Option<RunResp>, status: String, ac: Completion,
@@ -824,6 +865,8 @@ pub struct App {
     /// The schema's objects whose source a file can be compared with: their types and names.
     sources: BTreeSet<(String, String)>,
     compare: Option<Compare>,
+    /// Diff tabs' objects being read (see `read_whole`).
+    whole_reads: Vec<WholeRead>,
     /// For the table editor's tablespace drop-down.
     tablespaces: Vec<String>,
     theme: egui::ThemePreference,
@@ -935,7 +978,7 @@ impl App {
             .resolved(locale.as_deref());
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
-            objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
+            objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, whole_reads: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
             sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, open_dir_saved: files::open_dir(), recycle_ask: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
@@ -975,6 +1018,7 @@ impl App {
         self.names.clear();
         self.sources.clear();
         self.compare = None;
+        self.whole_reads.clear();
         self.cols.clear();
         self.tablespaces.clear();
         if !self.save_password { self.login.password.clear(); }
@@ -1144,6 +1188,35 @@ impl App {
         self.compare = Some(Compare { id, tab, file: t.file_name.clone().unwrap_or_else(|| t.title.clone()), objects });
         self.status = tr("Reading the source in the database…").into();
         self.status_error = None;
+    }
+
+    /// Reads the sources of the objects the diff in tab `i` changes, once, to show each of them whole with the diff's
+    /// changes made (see `show_whole`). An object is the one a file's CREATE line or name tells (`HR.CALC_BONUS.prc`,
+    /// `a/db/calc_bonus.sql`), and only one this schema has; nothing happens until the names of its objects are known.
+    fn read_whole(&mut self, ctx: &egui::Context, i: usize) {
+        if !self.connected || self.sources.is_empty() { return; }
+        let Some(d) = self.tabs.get_mut(i).and_then(|t| t.diff.as_mut()).filter(|d| d.compared.is_none() && !d.whole_asked) else { return };
+        d.whole_asked = true;
+        let objects: Vec<_> = diff_objects(d, &self.sources).into_iter().map(|(kind, name, hunks)| (kind, name, hunks, None)).collect();
+        if objects.is_empty() { return; }
+        self.next_id += 1;
+        let (id, tab) = (self.next_id, self.tabs[i].id);
+        for (k, (kind, name, _, _)) in objects.iter().enumerate() {
+            let req = ObjReq { kind: crate::diff_apply::source_kind(kind).into(), name: name.clone() };
+            self.backend.source(req, self.cb(ctx, move |r| Msg::WholeSource(id, k, r)));
+        }
+        self.whole_reads.push(WholeRead { id, tab, objects });
+    }
+
+    /// The sources a diff tab's objects were read: its diff's changes are made in them, and the tab shows them whole.
+    fn show_whole(&mut self) {
+        let Some(k) = self.whole_reads.iter().position(|w| w.objects.iter().all(|o| o.3.is_some())) else { return };
+        let w = self.whole_reads.remove(k);
+        let (whole, note) = whole_view(w.objects.into_iter().map(|(kind, name, hunks, src)| (kind, name, hunks, src.unwrap())).collect());
+        // (the tab may have been closed, or given another diff, meanwhile)
+        let Some(d) = self.tabs.iter_mut().find(|t| t.id == w.tab).and_then(|t| t.diff.as_mut()).filter(|d| d.whole_asked && d.whole.is_none()) else { return };
+        d.whole_note = note;
+        if let Some(v) = whole { (d.whole, d.show_whole) = (Some(Box::new(v)), true); }
     }
 
     /// The sources are read: shows them next to the text's, in the tab of its last comparison or in a new one.
@@ -1566,6 +1639,10 @@ impl App {
                     }
                 }
             },
+            Msg::WholeSource(id, k, r) => if let Some(w) = self.whole_reads.iter_mut().find(|w| w.id == id) {
+                w.objects[k].3 = Some(r.map(|s| s.text));
+                self.show_whole();
+            },
             Msg::DiffSourceSaved(r) => {
                 self.file_dialog = false;
                 match r {
@@ -1592,12 +1669,16 @@ impl App {
                         match open {
                             Some(i) => {
                                 self.active = i;
-                                if diff.is_some() { (self.tabs[i].diff, self.tabs[i].crlf) = (diff, f.crlf); }
+                                if diff.is_some() {
+                                    (self.tabs[i].diff, self.tabs[i].crlf) = (diff, f.crlf);
+                                    self.read_whole(ctx, i);
+                                }
                             }
                             None if diff.is_some() => {
                                 self.add_tab(f.name.clone(), String::new(), false);
                                 let t = self.tabs.last_mut().unwrap();
                                 (t.diff, t.file_path, t.crlf) = (diff, f.path, f.crlf);
+                                self.read_whole(ctx, self.active);
                             }
                             None => {
                                 self.add_tab(f.name.clone(), f.text, false);
@@ -2065,6 +2146,8 @@ impl App {
                     if matches!(k.as_str(), "TABLE" | "VIEW") { self.names.push((n.clone(), k.to_lowercase())); }
                     if k != "TABLE" { self.sources.insert((k.clone(), n.clone())); }
                 }
+                // diff tabs opened before (or restored with the session) can show their objects now
+                for i in 0..self.tabs.len() { self.read_whole(ctx, i); }
             },
             Msg::Tablespaces(r) => if let Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) = r {
                 self.tablespaces = rows.into_iter().filter_map(|r| r.into_iter().next().flatten()).collect();
@@ -5609,6 +5692,44 @@ mod tests {
         assert!(o.disk.notice.is_none());
         o.disk_checked(changed("package p -- newer"));
         assert!(o.disk.notice.is_some());
+    }
+
+    const PROC_DIFF: &str = "--- a/db/calc_bonus.sql\n+++ b/db/calc_bonus.sql\n@@ -3,3 +3,3 @@\n begin\n-  return p_sal * 0.1;\n+  return p_sal * 0.15;\n end;\n";
+    const PROC_DB: &str = "CREATE OR REPLACE EDITIONABLE FUNCTION \"HR\".\"CALC_BONUS\" (p_sal number)\nreturn number is\nbegin\n  return p_sal * 0.1;\nend;";
+
+    #[test]
+    fn the_objects_a_diff_changes() {
+        let sources: BTreeSet<(String, String)> = [("FUNCTION", "CALC_BONUS"), ("PACKAGE", "PKG"), ("PACKAGE BODY", "PKG")]
+            .map(|(k, n)| (k.to_string(), n.to_string())).into();
+        let objects = |diff: &str| diff_objects(&DiffView::parse(diff).unwrap(), &sources).into_iter().map(|(k, n, _)| format!("{k} {n}")).collect::<Vec<_>>();
+        // a .sql file: the one object with that name
+        assert_eq!(objects(PROC_DIFF), ["FUNCTION CALC_BONUS"]);
+        // its type from the extension; a name the schema does not have; a package's spec and body by their extensions
+        let two = "--- a/x/HR.PKG.pkb\n+++ b/x/HR.PKG.pkb\n@@ -1 +1 @@\n-a\n+b\n--- a/other.prc\n+++ b/other.prc\n@@ -1 +1 @@\n-a\n+b\n";
+        assert_eq!(objects(two), ["PACKAGE BODY PKG"]);
+        // a .sql file named like a package: both its spec and body have that name, so it is not known which
+        assert!(objects("--- pkg.sql\n+++ pkg.sql\n@@ -1 +1 @@\n-a\n+b\n").is_empty());
+        // a new file has no source in the database to change
+        assert!(objects("--- /dev/null\n+++ b/calc_bonus.sql\n@@ -0,0 +1 @@\n+a\n").is_empty());
+    }
+
+    #[test]
+    fn a_diff_s_object_whole() {
+        let hunks = || DiffView::parse(PROC_DIFF).unwrap().files().remove(0).hunks;
+        let (v, note) = whole_view(vec![("FUNCTION", "CALC_BONUS".into(), hunks(), Ok(PROC_DB.into()))]);
+        let v = v.unwrap();
+        assert!(!v.same() && note.is_none());
+        // the database has the change already: shown, and said so
+        let (v, note) = whole_view(vec![("FUNCTION", "CALC_BONUS".into(), hunks(), Ok(PROC_DB.replace("0.1;", "0.15;")))]);
+        assert!(v.unwrap().same());
+        assert_eq!(note.as_deref(), Some("FUNCTION CALC_BONUS: the database has these changes already"));
+        // the changes do not fit the database's source, or it could not be read: not shown, and why
+        let (v, note) = whole_view(vec![
+            ("FUNCTION", "CALC_BONUS".into(), hunks(), Ok(PROC_DB.replace("0.1;", "0.2;"))),
+            ("FUNCTION", "OTHER".into(), hunks(), Err("ORA-31603: object not found".into())),
+        ]);
+        let note = note.unwrap();
+        assert!(v.is_none() && note.starts_with("FUNCTION CALC_BONUS: ") && note.ends_with("\nFUNCTION OTHER: ORA-31603: object not found"), "{note}");
     }
 
     #[test]

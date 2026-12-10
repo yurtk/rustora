@@ -4,6 +4,9 @@
 //!
 //! "Compare" of a SQL file uses the same view: the objects' sources in the database at the left, the file's at the right,
 //! whole.
+//!
+//! When the diff's files are the sources of objects the database has (a procedure, package, view, …), the tab also shows
+//! each such object whole: its source in the database at the left, with the diff's changes made in it at the right.
 
 use crate::i18n::{tr, trf};
 use eframe::egui::{self, pos2, text::{LayoutJob, LayoutSection}, vec2, Align, Align2, Color32, Layout, Rect, RichText, Sense, UiBuilder};
@@ -46,6 +49,16 @@ pub struct DiffView {
     pub embedded: bool,
     /// A field's value (left) and a file's content, rather than a text before and after a change.
     pub with_file: bool,
+    /// The objects the diff changes, whole: in the database, and with the diff's changes (see `patched`).
+    pub whole: Option<Box<DiffView>>,
+    /// `whole` is shown, rather than the diff's own lines.
+    pub show_whole: bool,
+    /// Why an object the diff changes is not shown whole (or its changes are in the database already).
+    pub whole_note: Option<String>,
+    /// The objects have been looked for (once per diff).
+    pub whole_asked: bool,
+    /// This is a `whole` view: the database's sources at the left, with the diff's changes at the right.
+    patched: bool,
     /// Go to the first change once it is shown.
     start: bool,
     rows: Vec<Row>,
@@ -257,6 +270,13 @@ impl DiffView {
         Self { compared: Some(tab), ..Self::of(String::new(), rows, false) }
     }
 
+    /// Objects whole: each one's name, and its lines in the database and with a diff's changes made; it begins at the first
+    /// change.
+    pub fn patched(objects: Vec<(String, Vec<common::compare::Row>)>) -> Self {
+        let v = Self::compared(0, objects.into_iter().map(|(name, rows)| (name.clone(), name, rows)).collect());
+        Self { patched: true, start: true, ..Self::of(String::new(), v.rows, false) }
+    }
+
     /// A text before and after its changes, whole, beginning at the first one.
     pub fn texts(before: &str, after: &str) -> Self {
         let mut v = Self::compared(0, vec![(String::new(), String::new(), common::compare::texts(before, after))]);
@@ -291,7 +311,7 @@ impl DiffView {
                 match changes.last_mut().filter(|c| c.end == k) { Some(c) => c.end = k + 1, None => changes.push(k..k + 1) }
             }
         }
-        Self { text, compared: None, embedded: false, with_file: false, start: false, rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
+        Self { text, compared: None, embedded: false, with_file: false, whole: None, show_whole: false, whole_note: None, whole_asked: false, patched: false, start: false, rows, changes, current: None, added, removed, damaged, longest, digits: last.to_string().len().max(3),
             offset: egui::Vec2::ZERO, sides: [egui::Vec2::ZERO; 2], height: 0. }
     }
 }
@@ -366,8 +386,16 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
                 .on_hover_text(tr("Make these changes in the object's current source, and open it in an editor tab to check and compile")).clicked() {
                 action = Action::Apply;
             }
+            if v.whole.is_some() {
+                ui.separator();
+                ui.selectable_value(&mut v.show_whole, true, tr("Whole object"))
+                    .on_hover_text(tr("The object's source in the database, and with the diff's changes made in it, whole"));
+                ui.selectable_value(&mut v.show_whole, false, tr("Diff")).on_hover_text(tr("Only the lines the diff file has"));
+            }
+            if let Some(n) = &v.whole_note { ui.colored_label(ui.visuals().warn_fg_color, "⚠").on_hover_text(n); }
         }
         if !v.embedded { ui.separator(); }
+        let v = if v.show_whole && v.whole.is_some() { v.whole.as_deref_mut().unwrap() } else { &mut *v };
         if v.changes.is_empty() {
             ui.label(tr("No differences"));
             return;
@@ -390,6 +418,7 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
         }
         if let Some(p) = path { ui.add(egui::Label::new(RichText::new(p).weak()).truncate()); }
     });
+    let v = if v.show_whole && v.whole.is_some() { v.whole.as_deref_mut().unwrap() } else { v };
     let font = egui::TextStyle::Monospace.resolve(ui.style());
     let (row_h, char_w) = ui.fonts_mut(|f| (f.row_height(&font).ceil(), f.glyph_width(&font, '0')));
     // (once the height is known)
@@ -415,6 +444,7 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
     ui.columns(2, |cols| for (side, ui) in cols.iter_mut().enumerate() {
         ui.strong(match (v.compared.is_some(), side) {
             _ if v.with_file => if side == 0 { tr("In the field") } else { tr("In the file") },
+            _ if v.patched => if side == 0 { tr("In the database") } else { tr("With the diff's changes") },
             (false, 0) => tr("Before"),
             (false, _) => tr("After"),
             (true, 0) => tr("In the database"),
@@ -422,7 +452,7 @@ pub fn show(ui: &mut egui::Ui, v: &mut DiffView, path: Option<&str>, connected: 
         });
         ui.spacing_mut().item_spacing.y = 0.;
         ui.spacing_mut().scroll.floating = false; // the bar does not cover the last row
-        let mut area = egui::ScrollArea::both().id_salt(("diff", side)).auto_shrink([false, false]);
+        let mut area = egui::ScrollArea::both().id_salt(("diff", side, v.patched)).auto_shrink([false, false]);
         // (set only when it is elsewhere: setting it every frame would interfere with egui's own scrolling)
         if v.sides[side] != v.offset { area = area.scroll_offset(v.offset); }
         let out = area.show_rows(ui, row_h, v.rows.len(), |ui, range| for k in range {
@@ -493,6 +523,21 @@ mod tests {
         assert_eq!(l[5], (None, Some((46, "if updating('f_bonus') then"))));
         assert_eq!(l[8], (Some((46, "end if;")), Some((49, "end if;"))));
         assert_eq!((v.removed, v.added, v.changes.len(), v.damaged), (1, 4, 2, false));
+    }
+
+    #[test]
+    fn objects_whole() {
+        let db = "create procedure p is\nbegin\n  a;\n  b;\nend;";
+        let v = DiffView::patched(vec![("PROCEDURE P".into(), common::compare::texts(db, &db.replace("  b;", "  b2;\n  c;")))]);
+        assert!(v.patched && v.start && v.compared.is_none());
+        assert_eq!(v.rows[0], Row::File("PROCEDURE P".into(), "PROCEDURE P".into()));
+        // whole: the lines around the change too
+        let l = lines(&v);
+        assert_eq!(l.len(), 6);
+        assert_eq!(l[0], (Some((1, "create procedure p is")), Some((1, "create procedure p is"))));
+        assert_eq!(l[3], (Some((4, "  b;")), Some((4, "  b2;"))));
+        assert_eq!(l[4], (None, Some((5, "  c;"))));
+        assert_eq!((v.removed, v.added, v.changes.len()), (1, 2, 1));
     }
 
     #[test]

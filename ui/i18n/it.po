@@ -19,6 +19,10 @@ msgstr ", altre disponibili"
 msgid " · editable, rows identified by {}"
 msgstr " · modificabile, righe identificate da {}"
 
+#: ui/src/app.rs
+msgid "{}: the database has these changes already"
+msgstr "{}: il database ha già queste modifiche"
+
 #. a duration in seconds: "0.42 s"
 #: ui/src/app.rs
 msgid "{} s"
@@ -2201,6 +2205,22 @@ msgid "Make these changes in the object's current source, and open it in an edit
 msgstr "Apportare queste modifiche al sorgente attuale dell'oggetto e aprirlo in una scheda dell'editor per controllarlo e compilarlo"
 
 #: ui/src/diff_view.rs
+msgid "Whole object"
+msgstr "Oggetto intero"
+
+#: ui/src/diff_view.rs
+msgid "The object's source in the database, and with the diff's changes made in it, whole"
+msgstr "Il sorgente dell'oggetto nel database e con le modifiche del diff, per intero"
+
+#: ui/src/diff_view.rs
+msgid "Diff"
+msgstr "Diff"
+
+#: ui/src/diff_view.rs
+msgid "Only the lines the diff file has"
+msgstr "Solo le righe del file diff"
+
+#: ui/src/diff_view.rs
 msgid "No differences"
 msgstr "Nessuna differenza"
 
@@ -2233,16 +2253,20 @@ msgid "In the file"
 msgstr "Nel file"
 
 #: ui/src/diff_view.rs
+msgid "In the database"
+msgstr "Nel database"
+
+#: ui/src/diff_view.rs
+msgid "With the diff's changes"
+msgstr "Con le modifiche del diff"
+
+#: ui/src/diff_view.rs
 msgid "Before"
 msgstr "Prima"
 
 #: ui/src/diff_view.rs
 msgid "After"
 msgstr "Dopo"
-
-#: ui/src/diff_view.rs
-msgid "In the database"
-msgstr "Nel database"
 
 #: ui/src/diff_view.rs
 msgid "In the editor"

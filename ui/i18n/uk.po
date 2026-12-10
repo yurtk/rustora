@@ -19,6 +19,10 @@ msgstr ", є ще"
 msgid " · editable, rows identified by {}"
 msgstr " · можна редагувати, рядки визначає {}"
 
+#: ui/src/app.rs
+msgid "{}: the database has these changes already"
+msgstr "{}: у базі даних ці зміни вже є"
+
 #. a duration in seconds: "0.42 s"
 #: ui/src/app.rs
 msgid "{} s"
@@ -2201,6 +2205,22 @@ msgid "Make these changes in the object's current source, and open it in an edit
 msgstr "Внести ці зміни в поточний вихідний код об'єкта й відкрити його у вкладці редактора, щоб перевірити і скомпілювати"
 
 #: ui/src/diff_view.rs
+msgid "Whole object"
+msgstr "Об'єкт повністю"
+
+#: ui/src/diff_view.rs
+msgid "The object's source in the database, and with the diff's changes made in it, whole"
+msgstr "Код об'єкта в базі даних і з внесеними змінами diff, повністю"
+
+#: ui/src/diff_view.rs
+msgid "Diff"
+msgstr "Diff"
+
+#: ui/src/diff_view.rs
+msgid "Only the lines the diff file has"
+msgstr "Лише рядки, які є у файлі diff"
+
+#: ui/src/diff_view.rs
 msgid "No differences"
 msgstr "Відмінностей немає"
 
@@ -2233,16 +2253,20 @@ msgid "In the file"
 msgstr "У файлі"
 
 #: ui/src/diff_view.rs
+msgid "In the database"
+msgstr "У базі даних"
+
+#: ui/src/diff_view.rs
+msgid "With the diff's changes"
+msgstr "Зі змінами diff"
+
+#: ui/src/diff_view.rs
 msgid "Before"
 msgstr "До"
 
 #: ui/src/diff_view.rs
 msgid "After"
 msgstr "Після"
-
-#: ui/src/diff_view.rs
-msgid "In the database"
-msgstr "У базі даних"
 
 #: ui/src/diff_view.rs
 msgid "In the editor"

@@ -151,8 +151,24 @@ fn conflict(src: &[&str], old: &[&str], header: &str, from: usize) -> String {
         trf!("The database has, on line {}: {}", p + k + 1, src.get(p + k).map_or("", |s| s.trim())))
 }
 
-/// A changed file, and the object it is taken for.
-struct Target { label: String, hunks: Vec<Hunk>, kind: &'static str, name: String, whole: bool }
+/// A changed file, and the object it is taken for: its type (empty when not known) and name; `whole`: the diff creates
+/// or deletes the file.
+pub struct Target { pub label: String, pub hunks: Vec<Hunk>, pub kind: &'static str, pub name: String, pub whole: bool }
+
+/// The diff's files, and the objects they are taken for.
+pub fn targets(d: &DiffView) -> Vec<Target> {
+    d.files().into_iter().map(|f| {
+        let whole = f.old == "/dev/null" || f.new == "/dev/null";
+        let label = if f.new.is_empty() || f.new == "/dev/null" { f.old } else { f.new };
+        let (kind, name) = target(&label, &f.hunks);
+        Target { label, hunks: f.hunks, kind, name, whole }
+    }).collect()
+}
+
+/// The type to ask for an object's source as: DBMS_METADATA gives a PACKAGE or TYPE with its body.
+pub fn source_kind(kind: &str) -> &str {
+    match kind { "PACKAGE" => "PACKAGE SPEC", "TYPE" => "TYPE SPEC", k => k }
+}
 
 /// The object a file holds: from a CREATE line in its changes, else from its name (`02_TR_EMP.trg`). The type is empty
 /// when neither tells.
@@ -188,13 +204,7 @@ pub enum Answer { Read(ObjReq), Open, Cancel }
 
 impl ApplyDiff {
     pub fn new(d: &DiffView, schema: String) -> Self {
-        let files = d.files().into_iter().map(|f| {
-            let whole = f.old == "/dev/null" || f.new == "/dev/null";
-            let label = if f.new.is_empty() || f.new == "/dev/null" { f.old } else { f.new };
-            let (kind, name) = target(&label, &f.hunks);
-            Target { label, hunks: f.hunks, kind, name, whole }
-        }).collect();
-        Self { files, sel: 0, schema, busy: false, asked: String::new(), result: None, keep: true, error: None }
+        Self { files: targets(d), sel: 0, schema, busy: false, asked: String::new(), result: None, keep: true, error: None }
     }
 
     /// The object's type and name (as in the dictionary).
@@ -287,8 +297,7 @@ pub fn show(ctx: &egui::Context, d: &mut ApplyDiff) -> Option<Answer> {
                 if b.inner.on_hover_text(tr("Read the object's source, and see whether the changes fit")).clicked() {
                     let (kind, name) = d.object();
                     (d.busy, d.result, d.error) = (true, None, None);
-                    // (DBMS_METADATA gives a PACKAGE or TYPE with its body)
-                    let kind = match kind { "PACKAGE" => "PACKAGE SPEC", "TYPE" => "TYPE SPEC", k => k };
+                    let kind = source_kind(kind);
                     d.asked = format!("{kind} {name}");
                     answer = Some(Answer::Read(ObjReq { kind: kind.into(), name }));
                 }
