@@ -4802,7 +4802,8 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
         let out = egui::ScrollArea::both().id_salt(id.with("scroll")).auto_shrink([false, false]).show(ui, |ui| {
             // (the cursor is painted below: it can be past the end of its line)
             let caret = std::mem::replace(&mut ui.visuals_mut().text_cursor.stroke, egui::Stroke::NONE);
-            let o = egui::TextEdit::multiline(&mut *text)
+            // (a text opened here, such as a view's or a package's source, starts at its first line, not at its end)
+            let o = egui::TextEdit::multiline(&mut *text).cursor_at_end(false)
                 .id(id).code_editor().layouter(&mut layouter).desired_width(avail.x).min_size(avail).show(ui);
             paint_caret(ui, id, &o, text, char_w, caret);
             // found matches: a translucent mark over each visible one, a stronger one over the selected match
@@ -5344,6 +5345,22 @@ mod tests {
         frame(&mut t.sql, false);
         frame(&mut t.sql, true);
         assert_eq!(t.sql, "select 1 from dual -- mine");
+    }
+
+    #[test]
+    fn an_opened_text_starts_at_its_first_line() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("view_editor");
+        let mut text = "CREATE OR REPLACE VIEW v AS\nSELECT 1 x\nFROM dual".to_string();
+        let (mut ac, cols, mut find) = (Completion::default(), ColCache::new(), Find::default());
+        ctx.memory_mut(|m| m.request_focus(id));
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| { editor(ui, &mut text, id, &mut ac, &cols, &[], &mut find, false, &[], true); });
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(cursor_line_col(&ctx, id, &text), Some((1, 1)));
     }
 
     #[test]
