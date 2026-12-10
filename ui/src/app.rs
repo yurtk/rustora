@@ -281,6 +281,8 @@ struct Tab {
     crlf: bool,
     /// The file as this tab last saw it on disk (desktop), to notice another program changing it.
     disk: Disk,
+    /// Not shown yet in this run (see `forget_old_editor`).
+    fresh: bool,
     /// Changed result cells, by (row, column), not yet saved.
     edits: HashMap<(usize, usize), Option<String>>,
     /// Grid rows added and not saved yet (their values are in `edits`), and rows marked for deletion.
@@ -524,7 +526,7 @@ impl Tab {
 
     fn new(id: u64, title: String, sql: String, is_object: bool) -> Self {
         Self {
-            id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), disk: Disk::default(), sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
+            id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), disk: Disk::default(), fresh: true, sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
             filter: String::new(), order: None, focus_filter: false, restored_shape: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, diff: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
@@ -2591,6 +2593,9 @@ impl eframe::App for App {
             });
             ui.separator();
             let active = self.active;
+            if let Some(t) = self.tabs.get_mut(active) {
+                if std::mem::take(&mut t.fresh) { forget_old_editor(ui.ctx(), t.id); }
+            }
             if let Some(t) = self.tabs.get_mut(active).filter(|t| t.table_view.is_some()) {
                 let id = t.id;
                 ui.push_id(("table_view", id), |ui| {
@@ -4606,6 +4611,13 @@ fn toggle_comment(text: &mut String, a: usize, b: usize) -> (usize, usize) {
 
 /// Comments the lines of the selection `r` (or the cursor's line) out or back in, as one undo step, and keeps them
 /// selected: Ctrl+/ and the editor's menu.
+/// Tab ids start from 1 again in every run, and egui keeps the editors' states (cursor, undo) on disk with them: a tab
+/// shown for the first time drops what an earlier run's tab with its id left, so its text starts at the first line
+/// (that tab's cursor would be past the end of a shorter text, which puts it at the end).
+fn forget_old_editor(ctx: &egui::Context, tab: u64) {
+    ctx.data_mut(|d| for name in ["editor", "view_editor"] { d.remove::<TextEditState>(egui::Id::unique((name, tab))); });
+}
+
 /// The bar above the editor when its file has changed on disk (or is gone): Reload / Keep mine, or OK.
 fn disk_notice(ui: &mut egui::Ui, t: &mut Tab, eid: egui::Id) {
     let Some(n) = t.disk.notice.clone() else { return };
@@ -5352,6 +5364,27 @@ mod tests {
         let ctx = egui::Context::default();
         let id = egui::Id::unique("view_editor");
         let mut text = "CREATE OR REPLACE VIEW v AS\nSELECT 1 x\nFROM dual".to_string();
+        let (mut ac, cols, mut find) = (Completion::default(), ColCache::new(), Find::default());
+        ctx.memory_mut(|m| m.request_focus(id));
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                egui::CentralPanel::default().show(ui, |ui| { editor(ui, &mut text, id, &mut ac, &cols, &[], &mut find, false, &[], true); });
+            });
+            out.textures_delta.clear();
+        }
+        assert_eq!(cursor_line_col(&ctx, id, &text), Some((1, 1)));
+    }
+
+    #[test]
+    fn a_new_tab_does_not_get_an_earlier_run_s_cursor() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique(("editor", 3u64));
+        // what a tab with this id in an earlier run left (egui keeps it on disk): its cursor far down its longer text
+        let mut st = TextEditState::default();
+        st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(500))));
+        st.store(&ctx, id);
+        forget_old_editor(&ctx, 3);
+        let mut text = "select 1\nfrom dual".to_string();
         let (mut ac, cols, mut find) = (Completion::default(), ColCache::new(), Find::default());
         ctx.memory_mut(|m| m.request_focus(id));
         for _ in 0..2 {
