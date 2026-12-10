@@ -13,6 +13,21 @@ pub struct OpenedFile {
 
 pub struct SavedFile { pub path: Option<String>, pub name: String }
 
+/// A file's modification time and size: when they change, another program may have written it.
+pub type Stamp = (std::time::SystemTime, u64);
+
+/// What a look at an open file found (see `check`; the browser cannot look).
+#[derive(Debug, PartialEq)]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub enum DiskCheck {
+    /// The same time and size as before, or it could not be looked at now.
+    Same,
+    /// It is not there (deleted, moved or renamed).
+    Gone,
+    /// Written since: its new time and size, and its text and line ends (or why it cannot be read as text).
+    Changed(Stamp, Result<(String, bool), String>),
+}
+
 /// File types offered by the file dialogs.
 const EXTENSIONS: &[&str] = &["sql", "pks", "pkb", "prc", "fnc", "trg", "vw", "tab", "txt", "diff", "patch"];
 
@@ -77,6 +92,27 @@ mod imp {
     pub(super) fn write_file(path: &Path, text: &str, crlf: bool) -> Result<SavedFile, String> {
         std::fs::write(path, encode(text, crlf)).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(SavedFile { path: Some(path.display().to_string()), name: file_name(path) })
+    }
+
+    /// Looks at open files on a worker thread (a disk may be slow): (tab, path, the stamp it had); `done` gets what
+    /// was found for each.
+    pub fn check(files: Vec<(u64, String, Option<Stamp>)>, done: impl FnOnce(Vec<(u64, DiskCheck)>) + Send + 'static) {
+        std::thread::spawn(move || done(files.into_iter().map(|(id, path, known)| (id, check_file(Path::new(&path), known))).collect()));
+    }
+
+    pub(super) fn check_file(path: &Path, known: Option<Stamp>) -> DiskCheck {
+        let m = match std::fs::metadata(path) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return DiskCheck::Gone,
+            Err(_) => return DiskCheck::Same, // (no access just now, say): nothing is known to have changed
+        };
+        let stamp = (m.modified().unwrap_or(std::time::UNIX_EPOCH), m.len());
+        if known == Some(stamp) { return DiskCheck::Same; }
+        match std::fs::read(path) {
+            Ok(bytes) => DiskCheck::Changed(stamp, decode(&bytes)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => DiskCheck::Gone,
+            Err(_) => DiskCheck::Same, // (being written, say): looked at again next time
+        }
     }
 
     /// Asks for a file and reads it; None if the dialog was cancelled.
@@ -178,6 +214,8 @@ mod imp {
 }
 
 pub use imp::{open, open_bytes, save, save_bytes};
+#[cfg(not(target_arch = "wasm32"))]
+pub use imp::check;
 
 #[cfg(test)]
 mod tests {
@@ -220,5 +258,20 @@ mod tests {
         assert_eq!(opened.path, saved.path);
         std::fs::remove_file(&path).unwrap();
         assert!(imp::read_file(&path).is_err());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn changes_on_disk_are_noticed() {
+        let path = std::env::temp_dir().join(format!("rustora-check-test-{}.sql", std::process::id()));
+        std::fs::write(&path, "select 1\r\n").unwrap();
+        let DiskCheck::Changed(stamp, text) = imp::check_file(&path, None) else { panic!("not read") };
+        assert_eq!(text, Ok(("select 1\n".to_string(), true)));
+        assert_eq!(imp::check_file(&path, Some(stamp)), DiskCheck::Same);
+        std::fs::write(&path, "select 333\n").unwrap(); // (another size: noticed even within the clock's resolution)
+        let DiskCheck::Changed(_, text) = imp::check_file(&path, Some(stamp)) else { panic!("not noticed") };
+        assert_eq!(text, Ok(("select 333\n".to_string(), false)));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(imp::check_file(&path, Some(stamp)), DiskCheck::Gone);
     }
 }

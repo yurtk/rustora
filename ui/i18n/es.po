@@ -910,6 +910,38 @@ msgid "Save or revert your changes before sorting or filtering"
 msgstr "Guarde o revierta los cambios antes de ordenar o filtrar"
 
 #: ui/src/app.rs
+msgid "The file has changed on disk."
+msgstr "El archivo ha cambiado en el disco."
+
+#: ui/src/app.rs ui/src/table_editor.rs
+msgid "Reload"
+msgstr "Recargar"
+
+#: ui/src/app.rs
+msgid "Show the file as it is now (Ctrl+Z brings the editor's text back)"
+msgstr "Mostrar el archivo tal como está ahora (Ctrl+Z recupera el texto del editor)"
+
+#: ui/src/app.rs
+msgid "Keep mine"
+msgstr "Conservar el mío"
+
+#: ui/src/app.rs
+msgid "Keep the editor's text; Save writes it over the file"
+msgstr "Conservar el texto del editor; Guardar lo escribe sobre el archivo"
+
+#: ui/src/app.rs
+msgid "The file has changed on disk and is not UTF-8 text now; the editor keeps its text."
+msgstr "El archivo ha cambiado en el disco y ya no es texto UTF-8; el editor conserva su texto."
+
+#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+msgid "OK"
+msgstr "Aceptar"
+
+#: ui/src/app.rs
+msgid "The file is no longer on disk (deleted, moved or renamed); Save writes it again."
+msgstr "El archivo ya no está en el disco (eliminado, movido o renombrado); Guardar lo escribe de nuevo."
+
+#: ui/src/app.rs
 msgid "Cut"
 msgstr "Cortar"
 
@@ -1298,10 +1330,6 @@ msgstr "Añadir índice"
 #: ui/src/table_editor.rs
 msgid "Run the SQL below"
 msgstr "Ejecutar el SQL de abajo"
-
-#: ui/src/table_editor.rs
-msgid "Reload"
-msgstr "Recargar"
 
 #: ui/src/table_editor.rs
 msgid "Load the structure from the database again"
@@ -2035,10 +2063,6 @@ msgstr "Editar secuencia"
 #: ui/src/seq_dialog.rs
 msgid "Properties"
 msgstr "Propiedades"
-
-#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
-msgid "OK"
-msgstr "Aceptar"
 
 #: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Run the statements on the DDL tab"

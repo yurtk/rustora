@@ -910,6 +910,38 @@ msgid "Save or revert your changes before sorting or filtering"
 msgstr "Збережіть або скасуйте зміни перед сортуванням чи фільтруванням"
 
 #: ui/src/app.rs
+msgid "The file has changed on disk."
+msgstr "Файл змінено на диску."
+
+#: ui/src/app.rs ui/src/table_editor.rs
+msgid "Reload"
+msgstr "Перезавантажити"
+
+#: ui/src/app.rs
+msgid "Show the file as it is now (Ctrl+Z brings the editor's text back)"
+msgstr "Показати файл таким, яким він є зараз (Ctrl+Z повертає текст редактора)"
+
+#: ui/src/app.rs
+msgid "Keep mine"
+msgstr "Залишити мій"
+
+#: ui/src/app.rs
+msgid "Keep the editor's text; Save writes it over the file"
+msgstr "Залишити текст редактора; «Зберегти» запише його поверх файлу"
+
+#: ui/src/app.rs
+msgid "The file has changed on disk and is not UTF-8 text now; the editor keeps its text."
+msgstr "Файл змінено на диску, і тепер це не текст UTF-8; редактор зберігає свій текст."
+
+#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+msgid "OK"
+msgstr "OK"
+
+#: ui/src/app.rs
+msgid "The file is no longer on disk (deleted, moved or renamed); Save writes it again."
+msgstr "Файлу більше немає на диску (видалено, переміщено або перейменовано); «Зберегти» запише його знову."
+
+#: ui/src/app.rs
 msgid "Cut"
 msgstr "Вирізати"
 
@@ -1298,10 +1330,6 @@ msgstr "Додати індекс"
 #: ui/src/table_editor.rs
 msgid "Run the SQL below"
 msgstr "Виконати SQL нижче"
-
-#: ui/src/table_editor.rs
-msgid "Reload"
-msgstr "Перезавантажити"
 
 #: ui/src/table_editor.rs
 msgid "Load the structure from the database again"
@@ -2035,10 +2063,6 @@ msgstr "Зміна послідовності"
 #: ui/src/seq_dialog.rs
 msgid "Properties"
 msgstr "Властивості"
-
-#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
-msgid "OK"
-msgstr "OK"
 
 #: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
 msgid "Run the statements on the DDL tab"

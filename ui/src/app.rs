@@ -87,6 +87,9 @@ enum Msg {
     FileOpened(Result<Option<files::OpenedFile>, String>),
     /// Tab id, the text that was written, outcome.
     FileSaved(u64, String, Result<Option<files::SavedFile>, String>),
+    /// What a look at the tabs' files on disk found (tab id, finding; desktop).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    DiskChecked(Vec<(u64, files::DiskCheck)>),
     /// A part of the BLOB the viewer shows (result tab, row, column).
     Lob(u64, usize, usize, Result<LobChunk, String>),
     /// The BLOB viewer's edited text has been written (result tab, row, column).
@@ -276,6 +279,8 @@ struct Tab {
     file_name: Option<String>,
     file_path: Option<String>,
     crlf: bool,
+    /// The file as this tab last saw it on disk (desktop), to notice another program changing it.
+    disk: Disk,
     /// Changed result cells, by (row, column), not yet saved.
     edits: HashMap<(usize, usize), Option<String>>,
     /// Grid rows added and not saved yet (their values are in `edits`), and rows marked for deletion.
@@ -451,10 +456,75 @@ struct Script {
     ddl: bool,
 }
 
+/// A tab's file on disk, as last seen (see `Tab::disk_checked`).
+#[derive(Default)]
+struct Disk {
+    /// Its modification time and size when last looked at; None: not looked at yet (or it was gone, or saved since).
+    stamp: Option<files::Stamp>,
+    /// The text it had when this tab read or wrote it last (None: not known, as in a tab restored with the session).
+    text: Option<String>,
+    /// It was not there at the last look (said once, not at every look).
+    gone: bool,
+    /// What the bar above the editor says, until answered.
+    notice: Option<DiskNotice>,
+}
+
+/// A change on disk the editor does not have.
+#[derive(Clone, PartialEq, Debug)]
+enum DiskNotice {
+    /// Another text was written: it, and its line ends.
+    Changed(String, bool),
+    /// Something was written that is not UTF-8 text: why.
+    Unreadable(String),
+    Gone,
+}
+
+/// How often the files of the open tabs are looked at (desktop).
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+const DISK_CHECK: f64 = 2.;
+
 impl Tab {
+    /// Takes in what a look at the tab's file found: a change the editor does not have is put in `disk.notice`; a file
+    /// that now holds what the editor has counts as saved.
+    fn disk_checked(&mut self, c: files::DiskCheck) {
+        match c {
+            files::DiskCheck::Same => {}
+            files::DiskCheck::Gone => {
+                self.disk.stamp = None;
+                if !std::mem::replace(&mut self.disk.gone, true) { self.disk.notice = Some(DiskNotice::Gone); }
+            }
+            files::DiskCheck::Changed(stamp, Err(e)) => {
+                (self.disk.stamp, self.disk.gone) = (Some(stamp), false);
+                self.disk.notice = Some(DiskNotice::Unreadable(e));
+            }
+            files::DiskCheck::Changed(stamp, Ok((text, crlf))) => {
+                (self.disk.stamp, self.disk.gone) = (Some(stamp), false);
+                // what the file held before: for a tab restored with the session, the text it last opened or saved with
+                // (an object's tab: the text the database has, which is not the file's)
+                let before = self.disk.text.clone().or_else(|| (!self.is_object).then(|| self.saved_sql.clone()));
+                if text == self.sql {
+                    if !self.is_object { self.saved_sql = text.clone(); }
+                    (self.disk.text, self.crlf, self.disk.notice) = (Some(text), crlf, None);
+                } else if before.is_none() || before.as_deref() == Some(text.as_str()) {
+                    (self.disk.text, self.disk.notice) = (Some(text), None);
+                } else {
+                    self.disk.notice = Some(DiskNotice::Changed(text, crlf));
+                }
+            }
+        }
+    }
+
+    /// "Keep mine" for a changed file: the editor keeps its text, which now differs from the file's (unsaved).
+    fn keep_mine(&mut self) {
+        if let Some(DiskNotice::Changed(text, _)) = self.disk.notice.take() {
+            if !self.is_object { self.saved_sql = text.clone(); }
+            self.disk.text = Some(text);
+        }
+    }
+
     fn new(id: u64, title: String, sql: String, is_object: bool) -> Self {
         Self {
-            id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
+            id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), disk: Disk::default(), sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
             filter: String::new(), order: None, focus_filter: false, restored_shape: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, diff: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
@@ -822,6 +892,10 @@ pub struct App {
     open_dir_saved: String,
     /// The texts of the "Search in source" tabs as last written to disk (with the session).
     searches_saved: Vec<(String, bool)>,
+    /// When the tabs' files were last looked at (egui time), and whether that look is still going on (desktop).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    disk_looked: f64,
+    disk_looking: bool,
 }
 
 /// The editor's file commands.
@@ -861,7 +935,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, open_dir_saved: files::open_dir(), recycle_ask: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, open_dir_saved: files::open_dir(), recycle_ask: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -905,6 +979,20 @@ impl App {
         self.focus_password = true;
         self.status = tr("Logged out").into();
         self.status_error = None;
+    }
+
+    /// Every DISK_CHECK seconds, looks at the files of the SQL tabs on a worker thread, to notice other programs
+    /// changing them (see `Tab::disk_checked`).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn look_at_files(&mut self, ctx: &egui::Context) {
+        let files: Vec<_> = self.tabs.iter().filter(|t| t.is_sql_editor())
+            .filter_map(|t| Some((t.id, t.file_path.clone()?, t.disk.stamp))).collect();
+        if files.is_empty() { return; }
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(DISK_CHECK));
+        let now = ctx.input(|i| i.time);
+        if self.disk_looking || now - self.disk_looked < DISK_CHECK { return; }
+        (self.disk_looked, self.disk_looking) = (now, true);
+        files::check(files, self.cb(ctx, Msg::DiskChecked));
     }
 
     fn close_tab(&mut self, i: usize) {
@@ -1512,6 +1600,7 @@ impl App {
                             None => {
                                 self.add_tab(f.name.clone(), f.text, false);
                                 let t = self.tabs.last_mut().unwrap();
+                                t.disk.text = Some(t.sql.clone());
                                 t.file_name = Some(f.name.clone());
                                 t.file_path = f.path;
                                 t.crlf = f.crlf;
@@ -1578,10 +1667,18 @@ impl App {
                             t.status = trf!("Saved {}", f.path.as_deref().unwrap_or(&f.name));
                             t.file_name = Some(f.name);
                             t.file_path = f.path;
+                            // (the next look takes the file's new time and size: it holds this text)
+                            t.disk = Disk { text: Some(t.saved_sql.clone()), ..Disk::default() };
                         }
                         Ok(None) => {}
                         Err(e) => set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)),
                     }
+                }
+            }
+            Msg::DiskChecked(found) => {
+                self.disk_looking = false;
+                for (id, c) in found {
+                    if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) { t.disk_checked(c); }
                 }
             }
             Msg::JobDetails(id, r) => {
@@ -2195,6 +2292,8 @@ impl eframe::App for App {
         }
         self.theme = ctx.options(|o| o.theme_preference);
         self.about.show(ctx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.look_at_files(ctx);
         let was_open = self.settings.open;
         self.settings.show(ctx, &mut self.regional, &mut self.page_size, &mut self.blob_encoding, self.locale.as_deref());
         if was_open && !self.settings.open { self.apply_nls(ctx); }
@@ -2592,6 +2691,7 @@ impl eframe::App for App {
                     }
                 });
                 let eid = egui::Id::unique(("editor", t.id));
+                disk_notice(ui, t, eid);
                 // the outline of the procedures and functions, and the one the cursor is in
                 let o = t.outline.update(&t.sql);
                 let cursor = TextEditState::load(ui.ctx(), eid).and_then(|s| s.cursor.char_range()).map(|r| r.primary.index.0);
@@ -2934,6 +3034,7 @@ impl eframe::App for App {
                     self.add_tab(title.clone(), text, false);
                     let t = self.tabs.last_mut().unwrap();
                     (t.file_name, t.file_path, t.crlf) = (Some(title), path, crlf);
+                    t.disk.text = Some(t.sql.clone());
                 }
             }
         }
@@ -4505,6 +4606,47 @@ fn toggle_comment(text: &mut String, a: usize, b: usize) -> (usize, usize) {
 
 /// Comments the lines of the selection `r` (or the cursor's line) out or back in, as one undo step, and keeps them
 /// selected: Ctrl+/ and the editor's menu.
+/// The bar above the editor when its file has changed on disk (or is gone): Reload / Keep mine, or OK.
+fn disk_notice(ui: &mut egui::Ui, t: &mut Tab, eid: egui::Id) {
+    let Some(n) = t.disk.notice.clone() else { return };
+    let warn = ui.visuals().warn_fg_color;
+    ui.horizontal(|ui| {
+        match n {
+            DiskNotice::Changed(text, crlf) => {
+                ui.colored_label(warn, tr("The file has changed on disk."));
+                if ui.button(tr("Reload")).on_hover_text(tr("Show the file as it is now (Ctrl+Z brings the editor's text back)")).clicked() {
+                    reload(ui.ctx(), eid, t, text, crlf);
+                }
+                if ui.button(tr("Keep mine")).on_hover_text(tr("Keep the editor's text; Save writes it over the file")).clicked() {
+                    t.keep_mine();
+                }
+            }
+            DiskNotice::Unreadable(e) => {
+                ui.colored_label(warn, tr("The file has changed on disk and is not UTF-8 text now; the editor keeps its text."))
+                    .on_hover_text(crate::i18n::tr_msg(&e));
+                if ui.button(tr("OK")).clicked() { t.disk.notice = None; }
+            }
+            DiskNotice::Gone => {
+                ui.colored_label(warn, tr("The file is no longer on disk (deleted, moved or renamed); Save writes it again."));
+                if ui.button(tr("OK")).clicked() { t.disk.notice = None; }
+            }
+        }
+    });
+}
+
+/// "Reload": the editor gets the file's new text, as one undo step (the cursor stays where it was, as far as the new
+/// text goes), and the tab counts as saved.
+fn reload(ctx: &egui::Context, eid: egui::Id, t: &mut Tab, text: String, crlf: bool) {
+    let mut st = TextEditState::load(ctx, eid).unwrap_or_default();
+    undo_step(&mut st, &t.sql);
+    let n = text.chars().count();
+    let at = st.cursor.char_range().map_or(0, |r| r.primary.index.0.min(n));
+    st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
+    st.store(ctx, eid);
+    if !t.is_object { t.saved_sql = text.clone(); }
+    (t.sql, t.crlf, t.disk.text, t.disk.notice) = (text.clone(), crlf, Some(text), None);
+}
+
 fn comment_lines(ctx: &egui::Context, id: egui::Id, text: &mut String, r: CCursorRange) {
     let (p, q) = (r.primary.index.0, r.secondary.index.0);
     let mut st = TextEditState::load(ctx, id).unwrap_or_default();
@@ -5171,6 +5313,40 @@ mod tests {
     }
 
     #[test]
+    fn reload_takes_the_file_s_text_and_ctrl_z_brings_the_editor_s_back() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("editor");
+        let mut t = Tab::new(0, "a.sql".into(), "select 1 from dual".into(), false);
+        t.sql = "select 1 from dual -- mine".into();
+        t.disk.notice = Some(DiskNotice::Changed("select 2".into(), true));
+        let (mut ac, cols, mut find) = (Completion::default(), ColCache::new(), Find::default());
+        let mut frame = |text: &mut String, undo: bool| {
+            let mut input = egui::RawInput::default();
+            if undo {
+                input.events.push(egui::Event::Key { key: Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND });
+            }
+            let mut out = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| { editor(ui, text, id, &mut ac, &cols, &[], &mut find, false, &[], false); });
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut t.sql, false);
+        let mut st = TextEditState::load(&ctx, id).unwrap_or_default();
+        st.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(20)))); // past the end of the file's text
+        st.store(&ctx, id);
+        ctx.memory_mut(|m| m.request_focus(id));
+        frame(&mut t.sql, false);
+        reload(&ctx, id, &mut t, "select 2".into(), true);
+        assert_eq!((t.sql.as_str(), t.crlf, t.disk.notice.clone()), ("select 2", true, None));
+        assert!(t.unsaved().is_empty());
+        let at = TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range()).map(|r| r.primary.index.0);
+        assert_eq!(at, Some(8));
+        frame(&mut t.sql, false);
+        frame(&mut t.sql, true);
+        assert_eq!(t.sql, "select 1 from dual -- mine");
+    }
+
+    #[test]
     fn built_in_functions_are_colored() {
         let font = egui::FontId::monospace(12.);
         let fu = highlight("sum(", font.clone(), true).sections[0].format.color;
@@ -5334,6 +5510,55 @@ mod tests {
         assert!(e.unsaved().is_empty());
         e.table.as_mut().unwrap().def.name = "OTHER".into();
         assert_eq!(e.unsaved(), ["unapplied table changes"]);
+    }
+
+    #[test]
+    fn changes_to_a_tab_s_file_on_disk() {
+        use files::DiskCheck::*;
+        let stamp = (std::time::UNIX_EPOCH, 1);
+        let changed = |s: &str| Changed(stamp, Ok((s.to_string(), false)));
+        let mut t = Tab::new(0, "a.sql".into(), "select 1".into(), false);
+        t.file_path = Some("/x/a.sql".into());
+        t.disk.text = Some("select 1".into());
+        // the time changed, the text did not (a checkout, say): nothing to say
+        t.disk_checked(changed("select 1"));
+        assert_eq!((t.disk.notice.clone(), t.disk.stamp), (None, Some(stamp)));
+        // another text: offered, whether or not the editor has unsaved text
+        t.sql = "select 2".into();
+        t.disk_checked(changed("select 3"));
+        assert_eq!(t.disk.notice, Some(DiskNotice::Changed("select 3".into(), false)));
+        // Keep mine: the editor's text is now unsaved against the file's
+        t.keep_mine();
+        assert_eq!((t.disk.notice.clone(), t.unsaved()), (None, vec!["typed SQL".to_string()]));
+        // the file was given what the editor has: that counts as saved
+        t.disk_checked(changed("select 2"));
+        assert!(t.disk.notice.is_none() && t.unsaved().is_empty());
+        // gone: said once, and not again until it comes back
+        t.disk_checked(Gone);
+        assert_eq!(t.disk.notice.take(), Some(DiskNotice::Gone));
+        t.disk_checked(Gone);
+        assert!(t.disk.notice.is_none());
+        t.disk_checked(changed("select 2"));
+        assert!(!t.disk.gone && t.disk.notice.is_none());
+        // not UTF-8 any more
+        t.disk_checked(Changed(stamp, Err("not UTF-8".into())));
+        assert_eq!(t.disk.notice, Some(DiskNotice::Unreadable("not UTF-8".into())));
+
+        // a tab restored with the session: compared with the text it was saved with
+        let mut r = Tab::new(1, "b.sql".into(), "select 1".into(), false);
+        r.file_path = Some("/x/b.sql".into());
+        r.sql = "select 1 -- typed".into();
+        r.disk_checked(changed("select 1"));
+        assert!(r.disk.notice.is_none());
+        r.disk_checked(changed("select 9"));
+        assert!(matches!(r.disk.notice, Some(DiskNotice::Changed(..))));
+        // an object's tab saved to a file: its first look only takes the file's text in
+        let mut o = Tab::new(2, "PACKAGE: P".into(), "package p".into(), true);
+        o.file_path = Some("/x/p.pks".into());
+        o.disk_checked(changed("package p -- old file"));
+        assert!(o.disk.notice.is_none());
+        o.disk_checked(changed("package p -- newer"));
+        assert!(o.disk.notice.is_some());
     }
 
     #[test]

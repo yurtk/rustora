@@ -215,6 +215,12 @@ Save (Ctrl+S) and Save as… (Ctrl+Shift+S) are above the editor; `*` on a tab m
 text. Open… starts in the folder the last file was opened from, also after a restart. Files are UTF-8 (other encodings are refused rather than corrupted) and keep their line ends. In the web build,
 Open uses the browser's file picker and Save downloads the file.
 
+**Files changed by other programs.** On the desktop, RustOra looks at the files of the open tabs every two seconds.
+When another program has written different text to one, a bar above the editor says so: **Reload** shows the file as it
+is now (Ctrl+Z brings the editor's text back), **Keep mine** keeps the editor's text, marked unsaved, for Save to write
+over the file. When the file now holds what the editor has, the tab simply counts as saved. A file that has been
+deleted, moved or renamed is reported once; Save writes it again.
+
 **Comparing a file with the database.** When a file holds the source of an object your schema has (a procedure, function,
 package, trigger, type or view), **Compare** appears above the editor. It opens a tab with two panels that scroll
 together: the source in the database at the left, the editor's text (with edits not saved yet) at the right, whole, with

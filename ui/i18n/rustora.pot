@@ -910,6 +910,38 @@ msgid "Save or revert your changes before sorting or filtering"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "The file has changed on disk."
+msgstr ""
+
+#: ui/src/app.rs ui/src/table_editor.rs
+msgid "Reload"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Show the file as it is now (Ctrl+Z brings the editor's text back)"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Keep mine"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Keep the editor's text; Save writes it over the file"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "The file has changed on disk and is not UTF-8 text now; the editor keeps its text."
+msgstr ""
+
+#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+msgid "OK"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "The file is no longer on disk (deleted, moved or renamed); Save writes it again."
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Cut"
 msgstr ""
 
@@ -1297,10 +1329,6 @@ msgstr ""
 
 #: ui/src/table_editor.rs
 msgid "Run the SQL below"
-msgstr ""
-
-#: ui/src/table_editor.rs
-msgid "Reload"
 msgstr ""
 
 #: ui/src/table_editor.rs
@@ -2034,10 +2062,6 @@ msgstr ""
 
 #: ui/src/seq_dialog.rs
 msgid "Properties"
-msgstr ""
-
-#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
-msgid "OK"
 msgstr ""
 
 #: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
