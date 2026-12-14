@@ -152,6 +152,13 @@ TYPE) ends at a `/` alone on a line, as in SQL*Plus. Comments between statements
 reports how many rows it returns. Stop interrupts the running statement and ends the script. A database object's
 source (opened from the object browser) is compiled whole, not split.
 
+**DBMS_OUTPUT.** What a statement prints with `DBMS_OUTPUT.PUT_LINE` is shown below the editor once it has finished,
+also when it failed after printing: in a script's log under the statement's line, for a single statement (Run) on its own,
+and under the rows of a query whose functions print. Right-click the output and choose **Copy output** to copy all of it.
+Nothing has to be switched on: a `SET SERVEROUTPUT ON` line, as scripts for SQL*Plus have, is skipped (other
+SQL*Plus commands are not supported). Oracle hands the lines over only when the statement ends, so a
+long-running block shows nothing until then. At most 100,000 lines (or about 5 MB) are shown per statement.
+
 **Bind variables.** A statement with bind variables (`:p_id`, `:1`) first asks for their values, and the type each
 is passed as. **Text** (the default) is converted by Oracle where it is compared with a number or a date (a date in
 the session's date format). **Number** and **Date** are passed as a NUMBER and a DATE, typed in the regional formats

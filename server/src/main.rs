@@ -135,7 +135,7 @@ async fn run(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<RunReq>) -> 
     let ss = session(&s, &h)?;
     blocking(move || {
         if let Some(id) = r.cursor { ss.cursors.lock().unwrap().remove(&id); }
-        let (resp, cur) = db::run_out(&ss.conn, &r.sql, r.page, r.autocommit, &r.filter, &r.order, &r.binds)?;
+        let (resp, cur) = db::run_out(&ss.conn, &r)?;
         if let (Some(id), Some(cur)) = (r.cursor, cur) { ss.cursors.lock().unwrap().insert(id, cur); }
         Ok(resp)
     }).await

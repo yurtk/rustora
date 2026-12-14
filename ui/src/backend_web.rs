@@ -56,13 +56,11 @@ impl Backend {
     }
     pub fn debug_stop(&self) { self.post("/api/debug/stop", &(), |_: Result<(), String>| {}) }
     pub fn run(&self, sql: String, page: usize, cursor: Option<u64>, autocommit: bool, shape: (String, String), cb: impl FnOnce(Result<RunOut, String>) + Send + 'static) {
-        self.run_binds(sql, Binds::new(), page, cursor, autocommit, shape, cb)
+        self.run_req(RunReq { sql, page, cursor, autocommit, filter: shape.0, order: shape.1, binds: Binds::new(), output: false }, cb)
     }
-    /// Runs a statement with values for its bind variables.
-    #[allow(clippy::too_many_arguments)]
-    pub fn run_binds(&self, sql: String, binds: Binds, page: usize, cursor: Option<u64>, autocommit: bool, (filter, order): (String, String),
-        cb: impl FnOnce(Result<RunOut, String>) + Send + 'static) {
-        self.post("/api/run", &RunReq { sql, page, cursor, autocommit, filter, order, binds }, cb)
+    /// Runs a statement as asked: with values for its bind variables, and reading its DBMS_OUTPUT.
+    pub fn run_req(&self, r: RunReq, cb: impl FnOnce(Result<RunOut, String>) + Send + 'static) {
+        self.post("/api/run", &r, cb)
     }
     pub fn end_tx(&self, commit: bool, cb: impl FnOnce(Result<bool, String>) + Send + 'static) { self.post("/api/end_tx", &commit, cb) }
     pub fn fetch(&self, r: FetchReq, cb: impl FnOnce(Result<FetchResp, String>) + Send + 'static) { self.post("/api/fetch", &r, cb) }

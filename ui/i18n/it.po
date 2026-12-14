@@ -909,6 +909,14 @@ msgstr "Riga {}, colonna {}: {}"
 msgid "Go to this place in the editor"
 msgstr "Vai a questo punto nell'editor"
 
+#: ui/src/app.rs ui/src/debugger.rs
+msgid "Output"
+msgstr "Output"
+
+#: ui/src/app.rs ui/src/run_log.rs
+msgid "Copy output"
+msgstr "Copia output"
+
 #: ui/src/app.rs
 msgid "Save or revert your changes before sorting or filtering"
 msgstr "Salva o ripristina le modifiche prima di ordinare o filtrare"
@@ -1634,10 +1642,6 @@ msgid "Call stack"
 msgstr "Stack delle chiamate"
 
 #: ui/src/debugger.rs
-msgid "Output"
-msgstr "Output"
-
-#: ui/src/debugger.rs
 msgid "DBMS_OUTPUT and the result appear when the program ends."
 msgstr "DBMS_OUTPUT e il risultato compaiono al termine del programma."
 
@@ -1982,6 +1986,14 @@ msgstr "Vai alla dichiarazione (Ctrl+Maiusc+B)"
 #: ui/src/outline_panel.rs
 msgid "No procedures, functions or cursors"
 msgstr "Nessuna procedura, funzione o cursore"
+
+#: ui/src/run_log.rs
+msgid "DBMS_OUTPUT could not be read: {}"
+msgstr "Impossibile leggere DBMS_OUTPUT: {}"
+
+#: ui/src/run_log.rs
+msgid "It printed more: the rest is not shown."
+msgstr "L'output è più lungo: il resto non viene mostrato."
 
 #: ui/src/calendar.rs
 msgid "Today"

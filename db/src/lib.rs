@@ -983,7 +983,6 @@ pub fn open_tx(c: &Connection) -> Result<bool> {
     Ok(c.query_row_as::<Option<String>>("SELECT DBMS_TRANSACTION.LOCAL_TRANSACTION_ID FROM dual", &[])?.is_some())
 }
 
-/// Commits or rolls back the session's transaction.
 /// Interrupts the call running on the connection (from another thread): it fails with ORA-01013, and the session
 /// stays usable.
 pub fn cancel(c: &Connection) -> Result<()> {
@@ -991,16 +990,99 @@ pub fn cancel(c: &Connection) -> Result<()> {
     Ok(())
 }
 
+/// Commits or rolls back the session's transaction.
 pub fn end_tx(c: &Connection, commit: bool) -> Result<()> {
     if commit { c.commit()? } else { c.rollback()? }
     Ok(())
 }
 
-/// Runs a statement (committing it in auto-commit mode) and reports whether a transaction is open afterwards.
-pub fn run_out(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &str, order: &str, binds: &Binds)
-    -> Result<(RunOut, Option<Cursor>)> {
-    let (resp, cur) = run(c, sql, page, autocommit, filter, order, binds)?;
-    Ok((RunOut { resp, open_tx: open_tx(c)? }, cur))
+/// Runs a statement (committing it in auto-commit mode) and reports whether a transaction is open afterwards, and, when
+/// `r.output` asks for it, what the statement printed with DBMS_OUTPUT. A failed statement is an error, unless it
+/// printed something first: then it is a `RunResp::Failed` with that output.
+pub fn run_out(c: &Connection, r: &RunReq) -> Result<(RunOut, Option<Cursor>)> {
+    let on = if r.output { collect_printed(c) } else { Ok(()) };
+    let res = run(c, &r.sql, r.page, r.autocommit, &r.filter, &r.order, &r.binds);
+    let mut out = Output::default();
+    let read = on.and_then(|()| if r.output { printed(c, &mut out) } else { Ok(()) });
+    // (a database that is not open has no DBMS_OUTPUT: nothing to tell about)
+    let output_error = read.err().map(|e| e.to_string()).filter(|e| !e.contains("ORA-01219"));
+    let (resp, cur) = match res {
+        // (when the output was not read either, the statement's own error is what matters)
+        Err(e) if !out.lines.is_empty() => (RunResp::Failed(e.to_string()), None),
+        res => res?,
+    };
+    Ok((RunOut { resp, open_tx: open_tx(c)?, output: out.lines, output_cut: out.cut, output_error }, cur))
+}
+
+/// DBMS_OUTPUT returned for one statement: bytes and lines at most (a runaway loop can print without end).
+const OUTPUT_BYTES: usize = 5_000_000;
+const OUTPUT_LINES: usize = 100_000;
+
+/// Has the session collect what it prints from here on. What is left there from before is dropped: printed by a trigger
+/// the grid's Save fired, say, or past the limits above.
+fn collect_printed(c: &Connection) -> Result<()> {
+    c.execute(
+        "DECLARE l VARCHAR2(32767); s INTEGER;
+         BEGIN
+           DBMS_OUTPUT.ENABLE(NULL);
+           LOOP DBMS_OUTPUT.GET_LINE(l, s); EXIT WHEN s = 1; END LOOP;
+         END;", &[])?;
+    Ok(())
+}
+
+/// Takes the lines the session printed with DBMS_OUTPUT, up to the limits above.
+fn printed(c: &Connection, out: &mut Output) -> Result<()> {
+    loop {
+        let (text, long, done) = read_printed(c)?;
+        out.add(&text, long);
+        if done || out.cut { return Ok(()); }
+    }
+}
+
+/// The next lines in DBMS_OUTPUT's buffer, each ended by a line feed, as many as one VARCHAR2 takes; then the line that
+/// did not fit, if one was read (it may be 32767 bytes long itself); and whether the buffer is empty now.
+///
+/// Both come in pieces of 8000 characters, at most 32000 bytes each. The driver would bind a longer text as a temporary
+/// LOB, which this statement, cached and run after every other, is better off without.
+fn read_printed(c: &Connection) -> Result<(String, Option<String>, bool)> {
+    use oracle::sql_type::OracleType;
+    const TEXT: [&str; 4] = ["o1", "o2", "o3", "o4"];
+    const LONG: [&str; 5] = ["l1", "l2", "l3", "l4", "l5"];
+    let piece = OracleType::Varchar2(8000);
+    let mut binds: Vec<(&str, &dyn ToSql)> = TEXT.iter().chain(&LONG).map(|n| (*n, &piece as &dyn ToSql)).collect();
+    binds.push(("s", &OracleType::Int64));
+    let st = c.execute_named(
+        "DECLARE l VARCHAR2(32767); s INTEGER; b VARCHAR2(32767);
+         BEGIN
+           LOOP
+             DBMS_OUTPUT.GET_LINE(l, s);
+             EXIT WHEN s = 1 OR NVL(LENGTHB(b), 0) + NVL(LENGTHB(l), 0) > 31999;
+             b := b || l || CHR(10);
+           END LOOP;
+           IF s = 1 THEN l := NULL; END IF;
+           :o1 := SUBSTR(b, 1, 8000); :o2 := SUBSTR(b, 8001, 8000); :o3 := SUBSTR(b, 16001, 8000); :o4 := SUBSTR(b, 24001, 8000);
+           :l1 := SUBSTR(l, 1, 8000); :l2 := SUBSTR(l, 8001, 8000); :l3 := SUBSTR(l, 16001, 8000); :l4 := SUBSTR(l, 24001, 8000);
+           :l5 := SUBSTR(l, 32001, 8000);
+           :s := s;
+         END;", &binds)?;
+    let joined = |names: &[&str]| names.iter().map(|n| Ok(st.bind_value::<_, Option<String>>(*n)?.unwrap_or_default())).collect::<Result<String>>();
+    let (text, long) = (joined(&TEXT)?, joined(&LONG)?);
+    Ok((text, (!long.is_empty()).then_some(long), st.bind_value::<_, i64>("s")? != 0))
+}
+
+/// The lines printed, up to the limits.
+#[derive(Default)]
+struct Output { lines: Vec<String>, bytes: usize, cut: bool }
+
+impl Output {
+    /// Adds lines, each ended by a line feed, and one more. (A printed line with line feeds in it becomes several.)
+    fn add(&mut self, text: &str, long: Option<String>) {
+        for l in text.split_terminator('\n').chain(long.iter().flat_map(|l| l.split('\n'))) {
+            if self.lines.len() >= OUTPUT_LINES || self.bytes >= OUTPUT_BYTES { self.cut = true; return; }
+            self.bytes += l.len();
+            self.lines.push(l.trim_end_matches('\r').to_string());
+        }
+    }
 }
 
 /// Bind variables' values as typed values for the driver: text as it is, a number as NUMBER, a date as DATE.
@@ -1104,6 +1186,23 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn printed_lines() {
+        let mut o = super::Output::default();
+        // an empty line stays; the line that did not fit comes after the others
+        o.add("one\n\ntwo\r\n", Some("long\nline".into()));
+        o.add("", None);
+        o.add("last\n", None);
+        assert_eq!(o.lines, ["one", "", "two", "long", "line", "last"]);
+        assert!(!o.cut);
+        // more lines than are shown
+        let mut o = super::Output::default();
+        o.add(&"x\n".repeat(super::OUTPUT_LINES), None);
+        assert!(!o.cut);
+        o.add("y\n", None);
+        assert!(o.cut && o.lines.len() == super::OUTPUT_LINES);
+    }
+
     #[test]
     fn object_order() {
         // (the order objects() gives: by character code)

@@ -909,6 +909,14 @@ msgstr ""
 msgid "Go to this place in the editor"
 msgstr ""
 
+#: ui/src/app.rs ui/src/debugger.rs
+msgid "Output"
+msgstr ""
+
+#: ui/src/app.rs ui/src/run_log.rs
+msgid "Copy output"
+msgstr ""
+
 #: ui/src/app.rs
 msgid "Save or revert your changes before sorting or filtering"
 msgstr ""
@@ -1634,10 +1642,6 @@ msgid "Call stack"
 msgstr ""
 
 #: ui/src/debugger.rs
-msgid "Output"
-msgstr ""
-
-#: ui/src/debugger.rs
 msgid "DBMS_OUTPUT and the result appear when the program ends."
 msgstr ""
 
@@ -1981,6 +1985,14 @@ msgstr ""
 
 #: ui/src/outline_panel.rs
 msgid "No procedures, functions or cursors"
+msgstr ""
+
+#: ui/src/run_log.rs
+msgid "DBMS_OUTPUT could not be read: {}"
+msgstr ""
+
+#: ui/src/run_log.rs
+msgid "It printed more: the rest is not shown."
 msgstr ""
 
 #: ui/src/calendar.rs

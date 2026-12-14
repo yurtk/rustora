@@ -201,10 +201,24 @@ pub fn bracket_pair(text: &str, cursor: usize) -> Option<(usize, Option<usize>)>
     Some((at, partner.map(|&(b, _)| char_at(b))))
 }
 
+/// Whether `text` has SQL*Plus's SET SERVEROUTPUT, which `split_script` leaves out, on one of its lines.
+pub fn sets_serveroutput(text: &str) -> bool {
+    let toks = lex(text);
+    let code: Vec<&Tok> = toks.iter().filter(|t| t.k != K::Comment).collect();
+    code.windows(2).any(|w| serveroutput(text, w[0], w[1]))
+}
+
+/// Two tokens that begin SET SERVEROUTPUT (it can be shortened to SERVEROUT).
+fn serveroutput(text: &str, a: &Tok, b: &Tok) -> bool {
+    let b = (b.k == K::Ident).then(|| text[b.s..b.e].to_uppercase());
+    a.k == K::Ident && text[a.s..a.e].eq_ignore_ascii_case("SET") && b.is_some_and(|b| b.len() >= 9 && "SERVEROUTPUT".starts_with(&b))
+}
+
 /// The statements of a script, as byte ranges of `text`, without the comments between them. A SQL statement ends at
 /// its `;` (which the range includes); a PL/SQL block or unit (DECLARE, BEGIN, CREATE PROCEDURE / FUNCTION / PACKAGE
 /// / TRIGGER / TYPE), whose code has `;` of its own, ends at a `/` alone on a line (which the range leaves out), as
-/// in SQL*Plus. A statement left open at the end of the text ends there.
+/// in SQL*Plus. A statement left open at the end of the text ends there. SQL*Plus's `SET SERVEROUTPUT ON` between
+/// statements is left out: what they print is shown anyway.
 pub fn split_script(text: &str) -> Vec<std::ops::Range<usize>> {
     let toks = lex(text);
     let word = |t: &Tok| (t.k == K::Ident).then(|| text[t.s..t.e].to_uppercase());
@@ -227,9 +241,15 @@ pub fn split_script(text: &str) -> Vec<std::ops::Range<usize>> {
             _ => false,
         }
     };
-    let (mut out, mut start, mut unit, mut last_end) = (vec![], None::<usize>, false, 0);
+    // where the line of a SET SERVEROUTPUT starting at token i ends
+    let serveroutput = |i: usize| {
+        toks.get(i + 1).is_some_and(|b| serveroutput(text, &toks[i], b))
+            .then(|| text[toks[i].s..].find('\n').map_or(text.len(), |n| toks[i].s + n))
+    };
+    let (mut out, mut start, mut unit, mut last_end, mut skip_to) = (vec![], None::<usize>, false, 0, 0);
     for (i, t) in toks.iter().enumerate() {
-        if t.k == K::Comment { continue; }
+        if t.k == K::Comment || t.s < skip_to { continue; }
+        if let Some(end) = start.is_none().then(|| serveroutput(i)).flatten() { skip_to = end; continue; }
         let s = &text[t.s..t.e];
         if t.k == K::Punct && s == "/" && alone(t) {
             if let Some(a) = start.take() { out.push(a..last_end); }
@@ -493,6 +513,15 @@ mod tests {
         // a division is not a /
         assert_eq!(split_script("select 4 / 2 from dual;").len(), 1);
         assert!(split_script("-- only a comment\n").is_empty());
+        // SQL*Plus's SET SERVEROUTPUT is no statement, with or without a `;`
+        for set in ["SET SERVEROUTPUT ON", "set serveroutput on size unlimited;", "Set ServerOut On"] {
+            let t = format!("{set}\nBEGIN p; END;\n/\n{set}\nselect 1 from dual;");
+            let parts: Vec<&str> = split_script(&t).into_iter().map(|r| &t[r]).collect();
+            assert_eq!(parts, ["BEGIN p; END;", "select 1 from dual;"], "{set}");
+        }
+        assert!(super::sets_serveroutput("-- test\nset serveroutput on\n") && !super::sets_serveroutput("-- set serveroutput on\n"));
+        // (an UPDATE's SET of a column called so is its own)
+        assert_eq!(split_script("update t\nset serveroutput = 1;").len(), 1);
         let at = |c: usize| statement_at(t, c).map(|r| &t[r]);
         assert_eq!(at(0), Some("create view v as select 1 a from dual;")); // in the comment before the first one
         assert_eq!(at(t.find("comment on").unwrap() + 3), Some("comment on table v is 'x; y';"));

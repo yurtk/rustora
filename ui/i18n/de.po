@@ -909,6 +909,14 @@ msgstr "Zeile {}, Spalte {}: {}"
 msgid "Go to this place in the editor"
 msgstr "Zu dieser Stelle im Editor springen"
 
+#: ui/src/app.rs ui/src/debugger.rs
+msgid "Output"
+msgstr "Ausgabe"
+
+#: ui/src/app.rs ui/src/run_log.rs
+msgid "Copy output"
+msgstr "Ausgabe kopieren"
+
 #: ui/src/app.rs
 msgid "Save or revert your changes before sorting or filtering"
 msgstr "Vor dem Sortieren oder Filtern die Änderungen speichern oder verwerfen"
@@ -1634,10 +1642,6 @@ msgid "Call stack"
 msgstr "Aufrufliste"
 
 #: ui/src/debugger.rs
-msgid "Output"
-msgstr "Ausgabe"
-
-#: ui/src/debugger.rs
 msgid "DBMS_OUTPUT and the result appear when the program ends."
 msgstr "DBMS_OUTPUT und das Ergebnis erscheinen, wenn das Programm endet."
 
@@ -1982,6 +1986,14 @@ msgstr "Zur Deklaration springen (Strg+Umschalt+B)"
 #: ui/src/outline_panel.rs
 msgid "No procedures, functions or cursors"
 msgstr "Keine Prozeduren, Funktionen oder Cursor"
+
+#: ui/src/run_log.rs
+msgid "DBMS_OUTPUT could not be read: {}"
+msgstr "DBMS_OUTPUT konnte nicht gelesen werden: {}"
+
+#: ui/src/run_log.rs
+msgid "It printed more: the rest is not shown."
+msgstr "Es wurde mehr ausgegeben: Der Rest wird nicht angezeigt."
 
 #: ui/src/calendar.rs
 msgid "Today"

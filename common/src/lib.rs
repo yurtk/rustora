@@ -47,6 +47,9 @@ pub struct RunReq {
     /// Values of the statement's bind variables, by name (as written after the colon); None is NULL.
     #[serde(default)]
     pub binds: Binds,
+    /// Return what the statement prints with DBMS_OUTPUT.
+    #[serde(default)]
+    pub output: bool,
 }
 /// Bind variables' values by name, and the type each is bound as; None is NULL. A number is in the database's form
 /// (`1234.5`), a date in the grid's (`2026-11-30` or `2026-11-30 14:05:00`).
@@ -69,7 +72,19 @@ fn yes() -> bool { true }
 
 /// A statement's result and whether the session has a transaction open afterwards (uncommitted changes or locks).
 #[derive(Serialize, Deserialize)]
-pub struct RunOut { pub resp: RunResp, pub open_tx: bool }
+pub struct RunOut {
+    pub resp: RunResp,
+    pub open_tx: bool,
+    /// The lines it printed with DBMS_OUTPUT, when they were asked for.
+    #[serde(default)]
+    pub output: Vec<String>,
+    /// It printed more than is returned.
+    #[serde(default)]
+    pub output_cut: bool,
+    /// Why its output could not be read.
+    #[serde(default)]
+    pub output_error: Option<String>,
+}
 
 /// Read up to `rows` more rows from the cursor a `RunReq` left open.
 #[derive(Serialize, Deserialize, Clone)]
@@ -162,6 +177,8 @@ pub enum RunResp {
     Message(String),
     /// A PL/SQL unit was created (or replaced), and compiled: its errors and warnings, none when it compiled cleanly.
     Compiled(Vec<CompileError>),
+    /// The statement failed with this error, after printing something with DBMS_OUTPUT (else the run itself is an error).
+    Failed(String),
 }
 
 /// An error or warning of compiling a PL/SQL unit (a row of ALL_ERRORS): where it is in the unit's stored source (line

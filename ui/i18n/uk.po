@@ -909,6 +909,14 @@ msgstr "Рядок {}, стовпець {}: {}"
 msgid "Go to this place in the editor"
 msgstr "Перейти до цього місця в редакторі"
 
+#: ui/src/app.rs ui/src/debugger.rs
+msgid "Output"
+msgstr "Вивід"
+
+#: ui/src/app.rs ui/src/run_log.rs
+msgid "Copy output"
+msgstr "Копіювати вивід"
+
 #: ui/src/app.rs
 msgid "Save or revert your changes before sorting or filtering"
 msgstr "Збережіть або скасуйте зміни перед сортуванням чи фільтруванням"
@@ -1634,10 +1642,6 @@ msgid "Call stack"
 msgstr "Стек викликів"
 
 #: ui/src/debugger.rs
-msgid "Output"
-msgstr "Вивід"
-
-#: ui/src/debugger.rs
 msgid "DBMS_OUTPUT and the result appear when the program ends."
 msgstr "DBMS_OUTPUT і результат з'являться, коли програма завершиться."
 
@@ -1982,6 +1986,14 @@ msgstr "Перейти до оголошення (Ctrl+Shift+B)"
 #: ui/src/outline_panel.rs
 msgid "No procedures, functions or cursors"
 msgstr "Немає процедур, функцій чи курсорів"
+
+#: ui/src/run_log.rs
+msgid "DBMS_OUTPUT could not be read: {}"
+msgstr "Не вдалося прочитати DBMS_OUTPUT: {}"
+
+#: ui/src/run_log.rs
+msgid "It printed more: the rest is not shown."
+msgstr "Виведено більше: решту не показано."
 
 #: ui/src/calendar.rs
 msgid "Today"

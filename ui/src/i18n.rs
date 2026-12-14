@@ -251,6 +251,7 @@ mod tests {
         ("table_view.rs", include_str!("table_view.rs")), ("debugger.rs", include_str!("debugger.rs")),
         ("about.rs", include_str!("about.rs")), ("blob_view.rs", include_str!("blob_view.rs")), ("source_search.rs", include_str!("source_search.rs")),
         ("files.rs", include_str!("files.rs")), ("outline_panel.rs", include_str!("outline_panel.rs")),
+        ("run_log.rs", include_str!("run_log.rs")),
         ("main.rs", include_str!("main.rs")), ("complete.rs", include_str!("complete.rs")), ("calendar.rs", include_str!("calendar.rs")),
         ("drop_table.rs", include_str!("drop_table.rs")),
         ("bind_dialog.rs", include_str!("bind_dialog.rs")),

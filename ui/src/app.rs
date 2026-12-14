@@ -380,10 +380,10 @@ struct Tab {
     outline: outline_panel::OutlineCache,
     /// Put the cursor in the outline's filter on the next frame.
     outline_focus: bool,
-    /// A script being run (F5 with several statements), and the log of the last one: a line per statement, true for
-    /// an error.
+    /// A script being run (Shift+F5 with several statements).
     script: Option<Script>,
-    script_log: Vec<(bool, String)>,
+    /// The last script's log, or what the last statement printed with DBMS_OUTPUT.
+    log: crate::run_log::RunLog,
     /// The statement run instead of the whole text (Ctrl+Enter: the one at the cursor); also used by reruns.
     run_text: Option<String>,
     /// Where the source of the PL/SQL unit being created starts in the text (line and column from 0), to put its
@@ -571,7 +571,7 @@ impl Tab {
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
             filter: String::new(), order: None, focus_filter: false, restored_shape: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, diff: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
-            script: None, script_log: vec![], run_text: None, unit_at: None, compile_errors: vec![],
+            script: None, log: Default::default(), run_text: None, unit_at: None, compile_errors: vec![],
         }
     }
 
@@ -1355,6 +1355,8 @@ impl App {
         if self.blob.as_ref().is_some_and(|b| b.cursor == self.tabs[i].id) { self.blob = None; }
         let t = &mut self.tabs[i];
         t.status = tr("Running…").into();
+        // what it prints with DBMS_OUTPUT is shown in the results panel of a SQL tab
+        let output = t.is_sql_editor() && !t.is_object;
         t.fetching = false;
         t.run_started = Some(ctx.input(|i| i.time));
         // the sort column by its position in the wrapping query (SELECT * keeps the result's columns)
@@ -1362,7 +1364,8 @@ impl App {
         let (id, sql, filter) = (t.id, t.run_text.clone().unwrap_or_else(|| t.sql.clone()), t.filter.clone());
         // bind variables get the values entered for them (asked before the run), NULL when there are none
         let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values, &self.regional);
-        self.backend.run_binds(sql, binds, self.page_size, Some(id), self.autocommit, (filter, order), self.cb(ctx, move |r| Msg::Run(id, r)));
+        let req = RunReq { sql, binds, page: self.page_size, cursor: Some(id), autocommit: self.autocommit, filter, order, output };
+        self.backend.run_req(req, self.cb(ctx, move |r| Msg::Run(id, r)));
     }
 
     /// Runs an editor tab's statement: Run (F5, Ctrl+Enter) the one at the cursor, Run script (Shift+F5, `script`) all
@@ -1373,7 +1376,8 @@ impl App {
         // (a database object's source is compiled whole: a package body's procedures are no statements of a script)
         let parts = if t.is_object { vec![] } else { common::sql::split_script(&t.sql) };
         let script = script && parts.len() > 1;
-        let one = (!script && parts.len() > 1).then(|| {
+        // (a single statement after SQL*Plus's SET SERVEROUTPUT ON, which is not one, is run alone too)
+        let one = (!script && (parts.len() > 1 || parts.first().is_some_and(|r| common::sql::sets_serveroutput(&t.sql[..r.start])))).then(|| {
             let cursor = TextEditState::load(ctx, egui::Id::unique(("editor", t.id))).and_then(|s| s.cursor.char_range())
                 .map_or(0, |r| byte_at(&t.sql, r.primary.index.0));
             common::sql::statement_at(&t.sql, cursor).map(|r| (r.start, t.sql[r].to_string()))
@@ -1400,7 +1404,7 @@ impl App {
             let t = &mut self.tabs[i];
             t.compile_errors.clear();
             t.script = Some(Script { stmts, next: 0, started: ctx.input(|i| i.time), ddl: false });
-            t.script_log.clear();
+            t.log.clear();
             t.result = None;
             t.status_error = None;
             t.run_text = None;
@@ -1417,8 +1421,20 @@ impl App {
         t.compile_errors.clear();
         if run != t.last_run_sql { t.filter.clear(); t.order = None; }
         t.last_run_sql = run;
-        t.script_log.clear();
+        t.log.clear();
         self.run_tab(ctx, i);
+    }
+
+    /// A statement's result, apart from what it printed with DBMS_OUTPUT: one that failed after printing is an error like
+    /// any other.
+    fn ran(&mut self, r: Result<RunOut, String>) -> (Result<RunResp, String>, crate::run_log::Printed) {
+        match r {
+            Ok(o) => {
+                self.open_tx = o.open_tx;
+                (match o.resp { RunResp::Failed(e) => Err(e), resp => Ok(resp) }, crate::run_log::Printed { lines: o.output, cut: o.output_cut, error: o.output_error })
+            }
+            Err(e) => (Err(e), Default::default()),
+        }
     }
 
     /// Runs the next statement of tab `i`'s script.
@@ -1431,7 +1447,8 @@ impl App {
         t.run_started = Some(ctx.input(|i| i.time));
         let id = t.id;
         let binds = crate::bind_dialog::binds(common::sql::bind_names(&sql), &self.bind_values, &self.regional);
-        self.backend.run_binds(sql, binds, page, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::ScriptStep(id, r)));
+        let req = RunReq { sql, binds, page, cursor: None, autocommit: self.autocommit, filter: String::new(), order: String::new(), output: true };
+        self.backend.run_req(req, self.cb(ctx, move |r| Msg::ScriptStep(id, r)));
     }
 
     /// Opens a table's or view's Columns / Data / SQL tab, or shows it if it is open already.
@@ -1872,7 +1889,11 @@ impl App {
                 s.done(r);
             },
             Msg::Run(id, r) => {
-                let r = r.map(|o| { self.open_tx = o.open_tx; o.resp });
+                let (r, output) = self.ran(r);
+                if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                    t.log.clear();
+                    t.log.output(&output);
+                }
                 // some tables have no ROWID (external tables): when Oracle refuses it (a lost connection is no reason),
                 // their Data section reads them without it, read-only
                 let refused = matches!(&r, Err(e) if e.contains("ORA-") && !common::is_cancelled(e));
@@ -1944,7 +1965,7 @@ impl App {
                             t.result = Some(rows);
                             t.grid_shown = true;
                         }
-                        Err(e) => { t.shape_note = None; set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)); t.result = None; }
+                        Ok(RunResp::Failed(e)) | Err(e) => { t.shape_note = None; set_error(&mut t.status, &mut t.status_error, crate::i18n::tr_msg(&e)); t.result = None; }
                     }
                     if let Some(s) = took { t.status += &trf!(" · took {}", duration(s)); }
                 }
@@ -2021,8 +2042,8 @@ impl App {
             },
             Msg::ScriptStep(id, r) => {
                 let now = ctx.input(|i| i.time);
-                let r = r.map(|o| { self.open_tx = o.open_tx; o.resp })
-                    .map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { crate::i18n::tr_msg(&e).to_string() });
+                let (r, output) = self.ran(r);
+                let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { crate::i18n::tr_msg(&e).to_string() });
                 let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
                 let t = &mut self.tabs[i];
                 let Some(s) = t.script.as_mut() else { return };
@@ -2048,9 +2069,10 @@ impl App {
                     }
                     Ok(RunResp::Rows { rows, more, .. }) =>
                         if more { trf!("{}+ rows (only a count here: Run shows a query's rows)", rows.len()) } else { trf!("{} row(s)", rows.len()) },
-                    Err(e) => e,
+                    Ok(RunResp::Failed(e)) | Err(e) => e,
                 };
-                t.script_log.push((failed || bad, trf!("{}. line {}: {} — {} ({})", s.next + 1, line, head, what, duration(took))));
+                t.log.statement(failed || bad, &trf!("{}. line {}: {} — {} ({})", s.next + 1, line, head, what, duration(took)));
+                t.log.output(&output);
                 s.next += 1;
                 let stop = std::mem::take(&mut t.stop);
                 let total = duration(now - s.started);
@@ -3826,7 +3848,7 @@ fn record_grid(ui: &mut egui::Ui, g: RecordGrid, cursor: Option<(usize, usize)>,
     ui.visuals_mut().faint_bg_color = if dark { Color32::from_gray(38) } else { Color32::from_gray(234) };
     // keyboard moves jump straight to the field, without the scrolling animation
     if cursor.is_some() { ui.style_mut().scroll_animation = egui::style::ScrollAnimation::none(); }
-    let mut tb = TableBuilder::new(ui).id_salt("record_view").striped(true).resizable(true).sense(Sense::click())
+    let mut tb = TableBuilder::new(ui).id_salt("record_view").striped(true).resizable(true).sense(Sense::click()).min_scrolled_height(0.)
         .column(Column::initial(220.).at_least(60.).clip(true))
         .column(Column::remainder().at_least(120.).clip(true));
     if let Some((_, c)) = cursor { tb = tb.scroll_to_row(c - first_col, None); }
@@ -3927,7 +3949,7 @@ fn column_menu(ui: &mut egui::Ui, name: &str, c: usize, kind: ColKind, order: Op
 /// WHERE condition. Add row and Delete rows are pending changes, like edits, until Save. Returns whether Save was clicked,
 /// how many more rows to fetch, and whether to rerun the query.
 fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, Option<usize>, bool) {
-    let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, script_log, compile_errors, sql, find, .. } = t;
+    let Tab { result, status, status_error, edits, new_rows, deleted_rows, hidden_cols, scroll_row, filter, order, focus_filter, cell, saving, fetching, run_started, stop, record_view, sel, selecting, log, compile_errors, sql, find, .. } = t;
     let (mut save, mut fetch, mut rerun) = (false, None, false);
     let pending = change_count(edits, new_rows, deleted_rows);
     // The bar: Record and the status at the left, the actions after them, the selection's size and the page size at
@@ -4117,11 +4139,11 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             }
         });
     }
-    if result.is_none() && (!script_log.is_empty() || !compile_errors.is_empty()) {
-        // the last compile's errors and warnings, a click goes to one's place in the editor; and a script's log: a line
-        // per statement, the failed one in the error color
+    if result.is_none() && (!log.is_empty() || !compile_errors.is_empty()) {
+        // the last compile's errors and warnings, a click goes to one's place in the editor; and a script's log, a line
+        // per statement, the failed one in the error color, with what the statements printed
         let (err, warn) = (ui.visuals().error_fg_color, ui.visuals().warn_fg_color);
-        egui::ScrollArea::both().auto_shrink([false, false]).stick_to_bottom(compile_errors.is_empty()).show(ui, |ui| {
+        egui::ScrollArea::both().auto_shrink([false, false]).stick_to_bottom(compile_errors.is_empty() && log.follow()).show(ui, |ui| {
             let mut starts = None;
             for e in compile_errors.iter() {
                 let text = RichText::new(trf!("Line {}, column {}: {}", e.line + 1, e.col + 1, e.text)).monospace()
@@ -4130,13 +4152,20 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
                     .on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Go to this place in the editor"));
                 if r.clicked() { find.select = Some(e.range(sql, starts.get_or_insert_with(|| line_starts(sql)))); }
             }
-            if !compile_errors.is_empty() && !script_log.is_empty() { ui.separator(); }
-            for (failed, line) in script_log.iter() {
-                let text = RichText::new(line).monospace();
-                ui.add(egui::Label::new(if *failed { text.color(err) } else { text }).selectable(true).wrap_mode(egui::TextWrapMode::Extend));
-            }
+            if !compile_errors.is_empty() && !log.is_empty() { ui.separator(); }
+            log.show(ui);
         });
         return (save, fetch, rerun);
+    }
+    // a query whose functions print: their output under its rows
+    if has_rows && !log.is_empty() {
+        egui::Panel::bottom("query_output").resizable(true).default_size(120.).min_size(60.).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.strong(tr("Output"));
+                if ui.button(tr("Copy output")).clicked() { ui.copy_text(log.printed()); }
+            });
+            egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| log.show(ui));
+        });
     }
     let Some(RunResp::Rows { columns, rows, edit, types, .. }) = result else { return (save, fetch, rerun) };
     let kind = |c: usize| types.get(c).copied().unwrap_or_default();
@@ -4241,7 +4270,9 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
             if cursor.is_some() { ui.style_mut().scroll_animation = egui::style::ScrollAnimation::none(); }
             let (rh, vprev) = (18. + ui.spacing().item_spacing.y, ui.data(|d| d.get_temp::<(f32, f32)>(vscroll)));
             let (mut vnext, mut dragged_to) = (None, None);
-            let mut tb = TableBuilder::new(ui).striped(true).resizable(true).sense(Sense::click_and_drag());
+            let mut tb = TableBuilder::new(ui).striped(true).resizable(true).sense(Sense::click_and_drag())
+                // (as low as the place it has: the output of a query's functions may be under it)
+                .min_scrolled_height(0.);
             if let Some(r) = scroll_row.take() { tb = tb.scroll_to_row(r, Some(Align::Center)); }
             else if let Some((r, _)) = cursor {
                 // the row scrolled into view from the last frame's offset and height; scroll_to_row would scroll the
