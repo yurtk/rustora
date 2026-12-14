@@ -67,9 +67,13 @@ async fn disconnect(State(s): State<Sessions>, h: HeaderMap) -> Rsp<()> {
     let Some(ss) = s.lock().unwrap().remove(&id) else { return Ok(Json(())) };
     blocking(move || { ss.debugger.stop(); Ok(()) }).await
 }
-async fn objects(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Vec<String>> {
+async fn objects(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Vec<ObjItem>> {
     let c = conn(&s, &h)?;
     blocking(move || db::objects(&c, &r)).await
+}
+async fn recompile(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<Recompiled> {
+    let c = conn(&s, &h)?;
+    blocking(move || db::recompile(&c, &r)).await
 }
 async fn source(State(s): State<Sessions>, h: HeaderMap, Json(r): Json<ObjReq>) -> Rsp<SourceResp> {
     let c = conn(&s, &h)?;
@@ -193,6 +197,7 @@ async fn main() {
         .route("/api/disconnect", post(disconnect))
         .route("/api/objects", post(objects))
         .route("/api/source", post(source))
+        .route("/api/recompile", post(recompile))
         .route("/api/columns", post(columns))
         .route("/api/run", post(run))
         .route("/api/fetch", post(fetch))

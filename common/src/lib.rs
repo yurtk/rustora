@@ -24,6 +24,13 @@ pub struct ConnectResp { pub session: String }
 /// For /api/columns only `name` is used (`TABLE` or `OWNER.TABLE`).
 #[derive(Serialize, Deserialize)]
 pub struct ObjReq { pub kind: String, pub name: String }
+/// An object of the browser's list: its name, and whether its status in the dictionary is INVALID (it did not compile, or
+/// something it uses has changed since).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ObjItem { pub name: String, #[serde(default)] pub invalid: bool }
+/// How recompiling an object ended: whether it is still invalid, and its errors and warnings.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Recompiled { pub invalid: bool, pub errors: Vec<CompileError> }
 #[derive(Serialize, Deserialize)]
 pub struct SourceResp { pub text: String }
 #[derive(Serialize, Deserialize)]

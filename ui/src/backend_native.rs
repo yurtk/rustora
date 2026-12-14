@@ -41,9 +41,14 @@ impl Backend {
         let debugger = self.debugger.clone();
         std::thread::spawn(move || { debugger.stop(); drop(c); });
     }
-    pub fn objects(&self, r: ObjReq, cb: impl FnOnce(Result<Vec<String>, String>) + Send + 'static) {
+    pub fn objects(&self, r: ObjReq, cb: impl FnOnce(Result<Vec<ObjItem>, String>) + Send + 'static) {
         let me = self.clone();
         spawn(move || { let c = me.get()?; db::objects(&c, &r) }, cb);
+    }
+    /// Compiles an object again.
+    pub fn recompile(&self, r: ObjReq, cb: impl FnOnce(Result<Recompiled, String>) + Send + 'static) {
+        let me = self.clone();
+        spawn(move || { let c = me.get()?; db::recompile(&c, &r) }, cb);
     }
     pub fn source(&self, r: ObjReq, cb: impl FnOnce(Result<SourceResp, String>) + Send + 'static) {
         let me = self.clone();

@@ -37,7 +37,9 @@ enum Msg {
     NlsDefault(Result<RunOut, String>),
     /// ALTER SESSION SET NLS_LANGUAGE / NLS_TERRITORY ran: the values sent, the outcome.
     NlsApplied((String, String), Result<RunOut, String>),
-    Objects(Result<Vec<String>, String>),
+    Objects(Result<Vec<ObjItem>, String>),
+    /// An object (its type and name) was compiled again.
+    Recompiled(String, String, Result<Recompiled, String>),
     Source(String, String, Result<SourceResp, String>),
     /// The current source of the object a diff is applied to, and the answer to saving it to a file.
     DiffSource(String, Result<SourceResp, String>),
@@ -488,6 +490,26 @@ fn recycle_dialog(ctx: &egui::Context, a: &RecycleAsk, open_tx: bool) -> Option<
     answer
 }
 
+/// Asks before recompiling an object (`what`: its type and name) commits the open transaction. Returns true to go on,
+/// false to cancel.
+fn recompile_dialog(ctx: &egui::Context, what: &str) -> Option<bool> {
+    let mut answer = None;
+    let m = egui::Modal::new(egui::Id::unique("recompile_ask")).show(ctx, |ui| {
+        ui.set_width(440.);
+        ui.heading(trf!("Recompile {}", what));
+        ui.colored_label(ui.visuals().warn_fg_color, tr("This commits your open transaction, as all DDL does."));
+        ui.add_space(8.);
+        ui.horizontal(|ui| {
+            if dialog_button(ui, tr("Recompile")).clicked() { answer = Some(true); }
+            // the safe choice is the default: Enter cancels
+            if default_button(ui, tr("Cancel")).clicked() { answer = Some(false); }
+        });
+    });
+    if m.should_close() && answer.is_none() { answer = Some(false); } // Esc or a click outside
+    if answer.is_some() { dialog_closed(ctx); }
+    answer
+}
+
 /// A script being run, one statement after another.
 struct Script {
     stmts: Vec<ScriptStmt>,
@@ -563,6 +585,15 @@ impl Tab {
             if !self.is_object { self.saved_sql = text.clone(); }
             self.disk.text = Some(text);
         }
+    }
+
+    /// Marks the errors of the object whose source this is, and goes to the first.
+    fn mark_errors(&mut self, errors: &[CompileError]) {
+        let at = common::sql::created_unit(&self.sql).map(|u| common::sql::line_col(&self.sql, u.at)).unwrap_or_default();
+        self.compile_errors = errors.iter().map(|e| ErrorMark::new(e, at)).collect();
+        let (m, bad) = compile_status(&self.compile_errors);
+        if bad { set_error(&mut self.status, &mut self.status_error, m); } else { self.status = m; }
+        if let Some(e) = self.compile_errors.iter().find(|e| !e.warning) { self.find.select = Some(e.range(&self.sql, &line_starts(&self.sql))); }
     }
 
     fn new(id: u64, title: String, sql: String, is_object: bool) -> Self {
@@ -850,7 +881,7 @@ pub struct App {
     db_list: bool,
     db_kind: usize,
     filter: String,
-    objects: Vec<String>,
+    objects: Vec<ObjItem>,
     tabs: Vec<Tab>,
     active: usize,
     next_id: u64,
@@ -925,6 +956,12 @@ pub struct App {
     bind_values_changed: bool,
     /// Restore or purge of a recycle bin object, waiting for an answer (see `recycle_dialog`).
     recycle_ask: Option<RecycleAsk>,
+    /// Recompiling an object (type, name) waits for an answer, as it would commit the open transaction.
+    recompile_ask: Option<(String, String)>,
+    /// The object being compiled again, shown above the browser's list with a Stop button.
+    recompiling: Option<String>,
+    /// The errors of an object just compiled again (type, name), for its source when it is read.
+    recompile_errors: Option<(String, String, Vec<CompileError>)>,
     /// Log out was clicked with a transaction open: commit or roll back first?
     logout_ask: bool,
     /// The editor shown in the last frame (a SQL tab's or a view's SQL): one shown anew takes the focus.
@@ -980,7 +1017,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, whole_reads: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, open_dir_saved: files::open_dir(), recycle_ask: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, open_dir_saved: files::open_dir(), recycle_ask: None, recompile_ask: None, recompiling: None, recompile_errors: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -1018,6 +1055,7 @@ impl App {
         self.names.clear();
         self.sources.clear();
         self.compare = None;
+        (self.recompiling, self.recompile_ask, self.recompile_errors) = (None, None, None);
         self.whole_reads.clear();
         self.cols.clear();
         self.tablespaces.clear();
@@ -1603,6 +1641,55 @@ impl App {
     /// The type of the objects the browser lists.
     fn kind_name(&self) -> &'static str { if self.db_list { DB_KINDS[self.db_kind] } else { KINDS[self.kind] } }
 
+    /// Compiles an object again; asks first when that would commit an open transaction.
+    fn recompile(&mut self, ctx: &egui::Context, kind: String, name: String, asked: bool) {
+        if self.recompiling.is_some() { return; }
+        if self.open_tx && !asked { self.recompile_ask = Some((kind, name)); return; }
+        self.recompiling = Some(format!("{kind} {name}"));
+        let b = ObjReq { kind: kind.clone(), name: name.clone() };
+        self.backend.recompile(b, self.cb(ctx, move |r| Msg::Recompiled(kind, name, r)));
+    }
+
+    /// An object was compiled again: it is valid now; or its source opens with the errors marked (a view's or another
+    /// object's, which have no place in a source, are told in the status bar).
+    fn recompiled(&mut self, ctx: &egui::Context, kind: String, name: String, r: Result<Recompiled, String>) {
+        if self.recompiling.take().is_none() { return; } // (logged out meanwhile)
+        self.open_tx = false; // DDL commits, even when it fails
+        self.refresh(ctx); // (what uses it may have changed too)
+        let what = format!("{kind} {name}");
+        let r = match r {
+            Ok(r) => r,
+            Err(e) if common::is_cancelled(&e) => { self.status = tr("Cancelled").into(); return; }
+            Err(e) => { set_error(&mut self.status, &mut self.status_error, format!("{what}: {}", crate::i18n::tr_msg(&e))); return; }
+        };
+        // the object's source, if it is open; with changes of its own, the errors would be marked in other places
+        let title = format!("{kind}: {name}");
+        let tab = self.tabs.iter().position(|t| t.title == title && t.is_sql_editor() && t.is_object);
+        if !r.invalid {
+            self.status = trf!("{} compiled: it is valid now", what);
+            if let Some(i) = tab { self.tabs[i].compile_errors.clear(); }
+            return;
+        }
+        let in_source = !r.errors.is_empty() && kind != "VIEW" && common::compare::KINDS.contains(&kind.as_str());
+        let m = match r.errors.iter().find(|e| !e.warning) {
+            Some(e) if !in_source => trf!("{} is still invalid: {}", what, e.text),
+            _ => trf!("{} is still invalid", what),
+        };
+        set_error(&mut self.status, &mut self.status_error, m);
+        if !in_source { return; }
+        match tab {
+            Some(i) => {
+                self.active = i;
+                if !self.tabs[i].sql_changed() { self.tabs[i].mark_errors(&r.errors); }
+            }
+            None => {
+                self.recompile_errors = Some((kind.clone(), name.clone(), r.errors));
+                let b = ObjReq { kind: kind.clone(), name: name.clone() };
+                self.backend.source(b, self.cb(ctx, move |r| Msg::Source(kind, name, r)));
+            }
+        }
+    }
+
     fn refresh(&self, ctx: &egui::Context) {
         let b = ObjReq { kind: self.kind_name().into(), name: String::new() };
         self.backend.objects(b, self.cb(ctx, Msg::Objects));
@@ -1640,6 +1727,9 @@ impl App {
             Msg::Source(kind, name, Ok(r)) => {
                 let jump = self.jumps.remove(&(kind.clone(), name.clone()));
                 self.add_tab(format!("{kind}: {name}"), r.text, true);
+                if let Some((.., errors)) = self.recompile_errors.take_if(|(k, n, _)| *k == kind && *n == name) {
+                    self.tabs.last_mut().unwrap().mark_errors(&errors);
+                }
                 if let Some((q, case, line)) = jump { self.tabs.last_mut().unwrap().find.jump(q, case, line); }
             }
             // (not the answer to a dialog cancelled meanwhile)
@@ -1848,6 +1938,7 @@ impl App {
                 if r.is_ok() {
                     self.cols.clear(); // the view's columns may have changed
                     self.load_names(ctx);
+                    self.refresh(ctx); // a new view; and what uses a changed one may be invalid now, or valid again
                 }
                 let created = r.is_ok();
                 if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
@@ -1862,7 +1953,6 @@ impl App {
                             t.saved_sql = t.sql.clone();
                             self.status = trf!("View {} created", common::table::display_name(&name));
                             t.title = name;
-                            if self.kind_name() == "VIEW" { self.refresh(ctx); }
                         }
                     }
                 }
@@ -2000,6 +2090,7 @@ impl App {
                 self.open_tx = false; // DDL commits
                 match r {
                     Ok(_) => {
+                        self.refresh(ctx); // (it may be invalid now, or valid again)
                         self.mview_edit = None;
                         crate::app::dialog_closed(ctx);
                         if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
@@ -2222,8 +2313,8 @@ impl App {
                         }
                     }
                 }
-                // (a dropped table goes to the recycle bin)
-                if ["TABLE", "RECYCLE BIN"].contains(&self.kind_name()) { self.refresh(ctx); }
+                // (a dropped table goes to the recycle bin; and what uses a changed one may be invalid now, or valid again)
+                self.refresh(ctx);
             }
             Msg::NlsDefault(r) => match r {
                 Ok(RunOut { resp: RunResp::Rows { rows, .. }, .. }) => {
@@ -2244,7 +2335,12 @@ impl App {
                 // not tried again until the settings change
                 self.nls_applied = Some(target);
             }
-            Msg::Connected(Err(e)) | Msg::Objects(Err(e)) | Msg::Source(_, _, Err(e)) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
+            Msg::Recompiled(kind, name, r) => self.recompiled(ctx, kind, name, r),
+            Msg::Source(kind, name, Err(e)) => {
+                self.recompile_errors.take_if(|(k, n, _)| *k == kind && *n == name);
+                set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e));
+            }
+            Msg::Connected(Err(e)) | Msg::Objects(Err(e)) => set_error(&mut self.status, &mut self.status_error, crate::i18n::tr_msg(&e)),
         }
     }
 }
@@ -2311,11 +2407,12 @@ impl eframe::App for App {
             });
         }
         egui::Panel::bottom("status").show(ui, |ui| {
+            // (tr_msg: also a message from before the language was changed)
+            let (status, error) = (crate::i18n::tr_msg(&self.status).to_string(), is_error(&self.status, &self.status_error));
             ui.horizontal(|ui| {
-                // (tr_msg: also a message from before the language was changed)
-                status_label(ui, &crate::i18n::tr_msg(&self.status), is_error(&self.status, &self.status_error));
-                // Theme: follow the system, light or dark.
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // a long message gives way to what is at the right end (cut short, whole in its tooltip)
+                egui::Sides::new().shrink_left().truncate().show(ui, |ui| status_label(ui, &status, error), |ui| {
+                    // Theme: follow the system, light or dark.
                     if ui.button(tr("About")).on_hover_text(tr("Version and licence")).clicked() { self.about.open = true; }
                     if ui.button(tr("Settings")).on_hover_text(tr("Interface language, rows to fetch and regional formats of the data grid")).clicked() { self.settings.open = true; }
                     ui.separator();
@@ -2408,6 +2505,7 @@ impl eframe::App for App {
         ctx.data_mut(|d| d.insert_temp(regional_id(), std::sync::Arc::new(self.regional.clone())));
 
         let mut logout = false;
+        let mut recompile = None::<String>;
         egui::Panel::left("browser").default_size(260.).show(ui, |ui| {
             if self.connected {
                 // who is connected, and Log out at the right
@@ -2510,15 +2608,32 @@ impl eframe::App for App {
                     if views && ui.button(tr("New view…")).clicked() { new_view = true; }
                     if jobs && ui.button(tr("New job…")).clicked() { open_job = Some(None); }
                 });
+                if let Some(what) = &self.recompiling {
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        if ui.button(tr("Stop")).clicked() { self.backend.cancel(); }
+                        ui.add(egui::Label::new(trf!("Compiling {}…", what)).truncate());
+                    });
+                }
                 // the list fills the panel's width, each name a row across it (clicked and highlighted anywhere on it)
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     ui.with_layout(Layout::top_down_justified(Align::Min), |ui| {
-                        for n in self.objects.iter().filter(|n| n.to_uppercase().contains(&f)) {
+                        for ObjItem { name: n, invalid } in self.objects.iter().filter(|o| o.name.to_uppercase().contains(&f)) {
                             let hint = tr(if queryable { "Double-click to open: columns, data, SQL" }
                                 else if jobs { "Double-click to open: details, run log, SQL" }
                                 else if sequences || synonyms || links || java.is_some() || db.is_some() { "Double-click to open: details, SQL" }
                                 else { "Double-click to open" });
-                            let r = ui.selectable_label(false, n).on_hover_text(hint);
+                            let r = if *invalid {
+                                // a materialized view's status is INVALID after any change of its tables' rows: no error
+                                let (color, why) = if mviews {
+                                    (ui.visuals().warn_fg_color, tr("Invalid: its tables have changed since it was last refreshed or compiled. Its data can still be read."))
+                                } else {
+                                    (ui.visuals().error_fg_color, tr("Invalid: it has errors, or something it uses has changed since it was compiled (Oracle then compiles it again when it is next used)."))
+                                };
+                                ui.selectable_label(false, RichText::new(format!("{n} ⚠")).color(color)).on_hover_text(format!("{why}\n{hint}"))
+                            } else {
+                                ui.selectable_label(false, n).on_hover_text(hint)
+                            };
                             if r.double_clicked() {
                                 if let Some(k) = db { open_db = Some((n.clone(), k)) }
                                 else if sequences { open_seq = Some(n.clone()) }
@@ -2554,6 +2669,12 @@ impl eframe::App for App {
                                     if ui.button(tr("Drop…")).on_hover_text(tip).clicked() { drop_table = Some((n.clone(), views)); ui.close(); }
                                 }
                                 // (the database's objects show their DDL in their tab's SQL section)
+                                if *invalid && common::sql::recompile(self.kind_name(), "", "").is_some()
+                                    && ui.add_enabled(self.recompiling.is_none(), egui::Button::new(tr("Recompile")))
+                                        .on_hover_text(tr("Compile it again; if it has errors, its source opens with them marked")).clicked() {
+                                    recompile = Some(n.clone());
+                                    ui.close();
+                                }
                                 if db.is_none() && ui.button(tr("View DDL")).clicked() { open = Some(n.clone()); ui.close(); }
                                 if DEBUGGABLE.contains(&self.kind_name()) && ui.button(tr("Debug…")).clicked() { debug = Some(n.clone()); ui.close(); }
                             });
@@ -3057,6 +3178,12 @@ impl eframe::App for App {
                 None => {}
             }
         }
+        if let Some((kind, name)) = self.recompile_ask.clone() {
+            if let Some(go) = recompile_dialog(ctx, &format!("{kind} {name}")) {
+                self.recompile_ask = None;
+                if go && self.connected { self.recompile(ctx, kind, name, true); }
+            }
+        }
         if let Some(a) = self.recycle_ask.as_mut() {
             match recycle_dialog(ctx, a, self.open_tx) {
                 Some(true) if self.connected => {
@@ -3121,6 +3248,7 @@ impl eframe::App for App {
             let b = ObjReq { kind: kind.clone(), name: name.clone() };
             self.backend.source(b, self.cb(ctx, move |r| Msg::Source(kind, name, r)));
         }
+        if let Some(name) = recompile { self.recompile(ctx, self.kind_name().to_string(), name, false); }
         if let Some(id) = compare { self.start_compare(ctx, id); }
         if let Some((id, line)) = to_editor {
             match self.tabs.iter().position(|t| t.id == id) {

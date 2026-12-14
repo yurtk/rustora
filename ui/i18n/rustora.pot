@@ -66,6 +66,14 @@ msgid "Cancel"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Recompile {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Recompile"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr ""
 
@@ -211,6 +219,22 @@ msgid "dropped"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Cancelled"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "{} compiled: it is valid now"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "{} is still invalid: {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "{} is still invalid"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr ""
 
@@ -224,10 +248,6 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Opened {}"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Cancelled"
 msgstr ""
 
 #: ui/src/app.rs
@@ -486,6 +506,23 @@ msgstr ""
 msgid "New job…"
 msgstr ""
 
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Stop"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Compiling {}…"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Invalid: its tables have changed since it was last refreshed or compiled. Its data can still be read."
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Invalid: it has errors, or something it uses has changed since it was compiled (Oracle then compiles it again when it is next used)."
+msgstr ""
+
 #: ui/src/app.rs ui/src/table_view.rs
 msgid "Open"
 msgstr ""
@@ -501,6 +538,10 @@ msgstr ""
 #. button: deletes a scheduler job, after asking
 #: ui/src/app.rs ui/src/job_view.rs
 msgid "Drop…"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "Compile it again; if it has errors, its source opens with them marked"
 msgstr ""
 
 #: ui/src/app.rs
@@ -853,11 +894,6 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "Fetch next {}"
-msgstr ""
-
-#. button: interrupt the running statement, job or debugged program
-#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
-msgid "Stop"
 msgstr ""
 
 #: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs

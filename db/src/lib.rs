@@ -17,23 +17,50 @@ pub fn connect(r: &ConnectReq) -> Result<Connection> {
     Ok(c.connect()?)
 }
 
-/// Names of the current user's objects of a type, in the order of their characters' codes (digits before letters:
+/// The current user's objects of a type, with the invalid ones marked, in the order of their characters' codes (digits before letters:
 /// `SQ_185_TTN` before `SQ_PROV`), whatever linguistic sort the session's language sets.
-pub fn objects(c: &Connection, r: &ObjReq) -> Result<Vec<String>> {
+pub fn objects(c: &Connection, r: &ObjReq) -> Result<Vec<ObjItem>> {
     // the database's objects, which are no user's (the browser's ⛁ list)
     let sql = match r.kind.as_str() {
-        "PUBLIC SYNONYM" => "SELECT object_name FROM all_objects WHERE owner = 'PUBLIC' AND object_type = 'SYNONYM'",
+        "PUBLIC SYNONYM" => "SELECT object_name, status FROM all_objects WHERE owner = 'PUBLIC' AND object_type = 'SYNONYM'",
         // (ALL_OBJECTS lists only the user's own database links: public ones are in ALL_DB_LINKS)
-        "PUBLIC DATABASE LINK" => "SELECT db_link FROM all_db_links WHERE owner = 'PUBLIC'",
-        "TABLESPACE" => "SELECT tablespace_name FROM user_tablespaces",
-        "USER" => "SELECT username FROM all_users",
-        "RECYCLE BIN" => return recycle_bin(c),
-        _ => "SELECT object_name FROM user_objects WHERE object_type = :1",
+        "PUBLIC DATABASE LINK" => "SELECT db_link, NULL FROM all_db_links WHERE owner = 'PUBLIC'",
+        "TABLESPACE" => "SELECT tablespace_name, NULL FROM user_tablespaces",
+        "USER" => "SELECT username, NULL FROM all_users",
+        "RECYCLE BIN" => return Ok(recycle_bin(c)?.into_iter().map(|name| ObjItem { name, invalid: false }).collect()),
+        _ => "SELECT object_name, status FROM user_objects WHERE object_type = :1",
     };
-    let rs = if sql.contains(":1") { c.query_as::<String>(sql, &[&r.kind])? } else { c.query_as::<String>(sql, &[])? };
-    let mut names = rs.collect::<Result<Vec<_>, _>>()?;
-    names.sort_unstable();
-    Ok(names)
+    let kind: &[&dyn ToSql] = if sql.contains(":1") { &[&r.kind] } else { &[] };
+    let rs = c.query_as::<(String, Option<String>)>(sql, kind)?;
+    let mut items = rs.map(|r| r.map(|(name, status)| ObjItem { name, invalid: status.as_deref() == Some("INVALID") }))
+        .collect::<Result<Vec<_>, _>>()?;
+    items.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    Ok(items)
+}
+
+/// The errors and warnings of an object's last compile (`owner`: None for the session's current schema).
+fn compile_errors(c: &Connection, owner: Option<&str>, kind: &str, name: &str) -> Result<Vec<CompileError>> {
+    let rows = c.query_as::<(usize, usize, String, Option<String>)>(
+        "SELECT line, position, text, attribute FROM all_errors
+          WHERE owner = NVL(:1, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) AND name = :2 AND type = :3
+          ORDER BY sequence", &[&owner, &name, &kind])?;
+    Ok(rows.map(|r| r.map(|(line, position, text, attr)| CompileError {
+        line, position, text: text.trim_end().to_string(), warning: attr.as_deref() == Some("WARNING") }))
+        .collect::<Result<Vec<_>, _>>()?)
+}
+
+/// Compiles one of the current user's objects, or a public synonym, again. Compiling one with errors is no failure: they
+/// are in the result.
+pub fn recompile(c: &Connection, r: &ObjReq) -> Result<Recompiled> {
+    let public = r.kind == "PUBLIC SYNONYM";
+    // (by its owner: the session's current schema may be another one)
+    let owner = if public { "PUBLIC".to_string() } else { c.query_row_as::<String>("SELECT USER FROM dual", &[])? };
+    let Some(sql) = common::sql::recompile(&r.kind, &owner, &r.name) else { anyhow::bail!("{} {} cannot be compiled", r.kind, r.name) };
+    c.execute(&sql, &[])?;
+    let kind = if public { "SYNONYM" } else { r.kind.as_str() };
+    let status = c.query_as::<String>("SELECT status FROM all_objects WHERE owner = :1 AND object_name = :2 AND object_type = :3",
+        &[&owner, &r.name, &kind])?.next().transpose()?;
+    Ok(Recompiled { invalid: status.as_deref() == Some("INVALID"), errors: compile_errors(c, Some(&owner), kind, &r.name)? })
 }
 
 /// The current user's recycle bin, the last dropped first: `ORIGINAL · TYPE · BIN$…` (the last part is the name an
@@ -1164,13 +1191,7 @@ pub fn run(c: &Connection, sql: &str, page: usize, autocommit: bool, filter: &st
     if head.starts_with("create") && is_unit {
         if let Some(u) = common::sql::created_unit(t) {
             // (the owner as written, else the schema the statement created it in)
-            let rows = c.query_as::<(usize, usize, String, Option<String>)>(
-                "SELECT line, position, text, attribute FROM all_errors
-                  WHERE owner = NVL(:1, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) AND name = :2 AND type = :3
-                  ORDER BY sequence", &[&u.owner, &u.name, &u.kind])?;
-            let errors = rows.map(|r| r.map(|(line, position, text, attr)| CompileError {
-                line, position, text: text.trim_end().to_string(), warning: attr.as_deref() == Some("WARNING") }))
-                .collect::<Result<Vec<_>, _>>()?;
+            let errors = compile_errors(c, u.owner.as_deref(), &u.kind, &u.name)?;
             // (CREATE OR REPLACE enables a disabled trigger. One with errors is disabled again too, as it would fail every
             // change of its table; its compile errors matter more than a failure here)
             if let Some(Err(e)) = state.map(|s| c.execute(s, &[])) {

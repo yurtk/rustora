@@ -66,6 +66,14 @@ msgid "Cancel"
 msgstr "Скасувати"
 
 #: ui/src/app.rs
+msgid "Recompile {}"
+msgstr "Перекомпілювати {}"
+
+#: ui/src/app.rs
+msgid "Recompile"
+msgstr "Перекомпілювати"
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr "незастосовані зміни таблиці"
 
@@ -211,6 +219,22 @@ msgid "dropped"
 msgstr "видалена"
 
 #: ui/src/app.rs
+msgid "Cancelled"
+msgstr "Скасовано"
+
+#: ui/src/app.rs
+msgid "{} compiled: it is valid now"
+msgstr "{} скомпільовано: тепер об'єкт дійсний"
+
+#: ui/src/app.rs
+msgid "{} is still invalid: {}"
+msgstr "{} досі недійсний: {}"
+
+#: ui/src/app.rs
+msgid "{} is still invalid"
+msgstr "{} досі недійсний"
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr "Підключено"
 
@@ -225,10 +249,6 @@ msgstr "Збережено {}"
 #: ui/src/app.rs
 msgid "Opened {}"
 msgstr "Відкрито {}"
-
-#: ui/src/app.rs
-msgid "Cancelled"
-msgstr "Скасовано"
 
 #: ui/src/app.rs
 msgid "Job {} dropped"
@@ -486,6 +506,23 @@ msgstr "Нове подання…"
 msgid "New job…"
 msgstr "Нове завдання…"
 
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Stop"
+msgstr "Зупинити"
+
+#: ui/src/app.rs
+msgid "Compiling {}…"
+msgstr "Компіляція {}…"
+
+#: ui/src/app.rs
+msgid "Invalid: its tables have changed since it was last refreshed or compiled. Its data can still be read."
+msgstr "Недійсне: його таблиці змінилися після останнього оновлення чи компіляції. Його дані все одно можна читати."
+
+#: ui/src/app.rs
+msgid "Invalid: it has errors, or something it uses has changed since it was compiled (Oracle then compiles it again when it is next used)."
+msgstr "Недійсний: має помилки, або щось, що він використовує, змінилося після його компіляції (тоді Oracle скомпілює його знову під час наступного використання)."
+
 #: ui/src/app.rs ui/src/table_view.rs
 msgid "Open"
 msgstr "Відкрити"
@@ -502,6 +539,10 @@ msgstr "Редагувати таблицю…"
 #: ui/src/app.rs ui/src/job_view.rs
 msgid "Drop…"
 msgstr "Видалити…"
+
+#: ui/src/app.rs
+msgid "Compile it again; if it has errors, its source opens with them marked"
+msgstr "Скомпілювати його знову; якщо в ньому є помилки, відкриється його код з позначеними помилками"
 
 #: ui/src/app.rs
 msgid "View DDL"
@@ -854,11 +895,6 @@ msgstr "Вибрати решту рядків, до {} у таблиці дан
 #: ui/src/app.rs
 msgid "Fetch next {}"
 msgstr "Вибрати ще {}"
-
-#. button: interrupt the running statement, job or debugged program
-#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
-msgid "Stop"
-msgstr "Зупинити"
 
 #: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
 msgid "Interrupt the running statement"

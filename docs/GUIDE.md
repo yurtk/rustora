@@ -55,6 +55,15 @@ after a statement or script from the SQL editor changes the database, and after 
 Drop…, New view…); the **⟳** button at the right of the type reads it again for changes made elsewhere (another tool
 or session).
 
+**Invalid objects** are shown in red with a ⚠ after the name; hover one for what it means. An object is invalid when it
+did not compile, or when something it uses has changed since it was compiled: Oracle then compiles it again when it is
+next used, so it may well work. A materialized view is marked in orange instead: it becomes invalid whenever its tables'
+rows change, which is no error, and its data can still be read. The marks are as of the last time the list was read.
+**Recompile** in an invalid object's right-click menu compiles it again (`ALTER … COMPILE`; PL/SQL keeps the settings it
+was compiled with, a package or type is compiled with its body). The status bar tells whether it is valid now; if it
+still has errors, a PL/SQL object's source opens with them marked. Like all DDL it commits an open transaction, so it
+asks first when there is one. Oracle waits while another session uses the object: **Stop** above the list gives up.
+
 - **Tables and views** open a tab with **Columns**, **Data**, **Triggers**, **Details** and **SQL** sections (a view shows **SQL** second, after Columns). A view's data is read-only; its SQL
   can be edited in the SQL editor (line numbers, completion, find / replace, formatter): **Apply** or F5 runs it to
   replace the view, **Revert** discards the edits. Before replacing the view, Apply checks the edited SQL: it creates

@@ -318,6 +318,23 @@ pub fn trigger_state(sql: &str) -> (&str, Option<&str>) {
     (sql[..c[0].s].trim_end().trim_end_matches('/').trim_end(), Some(&sql[c[0].s..c[c.len() - 1].e]))
 }
 
+/// The statement that compiles an object again (names as in the dictionary); None for a type of object that is not
+/// compiled. PL/SQL keeps the settings it was compiled with (REUSE SETTINGS: its debug information, for one), not the
+/// session's. A package or type is compiled with its body.
+pub fn recompile(kind: &str, owner: &str, name: &str) -> Option<String> {
+    let q = |n: &str| format!("\"{}\"", n.replace('"', "\"\""));
+    let n = format!("{}.{}", q(owner), q(name));
+    Some(match kind {
+        "PROCEDURE" | "FUNCTION" | "PACKAGE" | "TRIGGER" | "TYPE" => format!("ALTER {kind} {n} COMPILE REUSE SETTINGS"),
+        "PACKAGE BODY" => format!("ALTER PACKAGE {n} COMPILE BODY REUSE SETTINGS"),
+        "TYPE BODY" => format!("ALTER TYPE {n} COMPILE BODY REUSE SETTINGS"),
+        "VIEW" | "MATERIALIZED VIEW" | "SYNONYM" | "JAVA SOURCE" => format!("ALTER {kind} {n} COMPILE"),
+        "PUBLIC SYNONYM" => format!("ALTER PUBLIC SYNONYM {} COMPILE", q(name)),
+        "JAVA CLASS" => format!("ALTER JAVA CLASS {n} RESOLVE"),
+        _ => return None,
+    })
+}
+
 /// The line and column (both from 0, the column in chars) of byte `at` of `text`.
 pub fn line_col(text: &str, at: usize) -> (usize, usize) {
     let before = &text[..at];
@@ -499,6 +516,15 @@ mod tests {
             and e = :e and t = (TRUNC(SYSDATE)) and d2 = :d2");
         // an expression left empty (NULL) is bound as NULL, and a date as a date
         assert_eq!(rest.iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), vec!["ID", "E", "D2"]);
+    }
+
+    #[test]
+    fn recompile() {
+        let r = |k| super::recompile(k, "HR", "My\"Obj");
+        assert_eq!(r("PACKAGE BODY").unwrap(), "ALTER PACKAGE \"HR\".\"My\"\"Obj\" COMPILE BODY REUSE SETTINGS");
+        assert_eq!(r("VIEW").unwrap(), "ALTER VIEW \"HR\".\"My\"\"Obj\" COMPILE");
+        assert_eq!(r("PUBLIC SYNONYM").unwrap(), "ALTER PUBLIC SYNONYM \"My\"\"Obj\" COMPILE");
+        assert!(r("TABLE").is_none() && r("JOB").is_none() && r("INDEX").is_none());
     }
 
     #[test]

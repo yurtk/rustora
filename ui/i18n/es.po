@@ -66,6 +66,14 @@ msgid "Cancel"
 msgstr "Cancelar"
 
 #: ui/src/app.rs
+msgid "Recompile {}"
+msgstr "Recompilar {}"
+
+#: ui/src/app.rs
+msgid "Recompile"
+msgstr "Recompilar"
+
+#: ui/src/app.rs
 msgid "unapplied table changes"
 msgstr "cambios de tabla sin aplicar"
 
@@ -211,6 +219,22 @@ msgid "dropped"
 msgstr "eliminado"
 
 #: ui/src/app.rs
+msgid "Cancelled"
+msgstr "Cancelado"
+
+#: ui/src/app.rs
+msgid "{} compiled: it is valid now"
+msgstr "{} compilado: ahora es válido"
+
+#: ui/src/app.rs
+msgid "{} is still invalid: {}"
+msgstr "{} sigue sin ser válido: {}"
+
+#: ui/src/app.rs
+msgid "{} is still invalid"
+msgstr "{} sigue sin ser válido"
+
+#: ui/src/app.rs
 msgid "Connected"
 msgstr "Conectado"
 
@@ -225,10 +249,6 @@ msgstr "Guardado {}"
 #: ui/src/app.rs
 msgid "Opened {}"
 msgstr "Abierto {}"
-
-#: ui/src/app.rs
-msgid "Cancelled"
-msgstr "Cancelado"
 
 #: ui/src/app.rs
 msgid "Job {} dropped"
@@ -486,6 +506,23 @@ msgstr "Nueva vista…"
 msgid "New job…"
 msgstr "Nuevo job…"
 
+#. button: interrupt the running statement, job or debugged program
+#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
+msgid "Stop"
+msgstr "Detener"
+
+#: ui/src/app.rs
+msgid "Compiling {}…"
+msgstr "Compilando {}…"
+
+#: ui/src/app.rs
+msgid "Invalid: its tables have changed since it was last refreshed or compiled. Its data can still be read."
+msgstr "No válida: sus tablas han cambiado desde la última actualización o compilación. Sus datos aún se pueden leer."
+
+#: ui/src/app.rs
+msgid "Invalid: it has errors, or something it uses has changed since it was compiled (Oracle then compiles it again when it is next used)."
+msgstr "No válido: tiene errores, o algo que usa ha cambiado desde que se compiló (Oracle lo vuelve a compilar entonces la próxima vez que se use)."
+
 #: ui/src/app.rs ui/src/table_view.rs
 msgid "Open"
 msgstr "Abrir"
@@ -502,6 +539,10 @@ msgstr "Editar tabla…"
 #: ui/src/app.rs ui/src/job_view.rs
 msgid "Drop…"
 msgstr "Eliminar…"
+
+#: ui/src/app.rs
+msgid "Compile it again; if it has errors, its source opens with them marked"
+msgstr "Compilarlo de nuevo; si tiene errores, se abre su código fuente con los errores marcados"
 
 #: ui/src/app.rs
 msgid "View DDL"
@@ -854,11 +895,6 @@ msgstr "Recuperar las filas restantes, hasta {} en la cuadrícula"
 #: ui/src/app.rs
 msgid "Fetch next {}"
 msgstr "Recuperar {} más"
-
-#. button: interrupt the running statement, job or debugged program
-#: ui/src/app.rs ui/src/table_editor.rs ui/src/table_view.rs ui/src/debugger.rs
-msgid "Stop"
-msgstr "Detener"
 
 #: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/table_view.rs
 msgid "Interrupt the running statement"
