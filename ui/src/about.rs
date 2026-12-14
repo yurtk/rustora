@@ -78,6 +78,10 @@ impl About {
                 });
             }
             ui.separator();
+            ui.label(tr("RustOra is provided \"as is\", without warranty of any kind. It can change and delete data in your \
+                database, and you use it at your own risk: the authors are not liable for any damage or loss of data. \
+                Keep backups."));
+            ui.separator();
             ui.label(RichText::new(tr("Oracle Instant Client is not part of RustOra and comes under Oracle's own licence. \
                 \"Oracle\" is a trademark of Oracle Corporation; RustOra is not affiliated with or endorsed by Oracle."))
                 .weak());

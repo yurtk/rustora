@@ -1,5 +1,10 @@
 # RustOra user guide
 
+> [!WARNING]
+> RustOra is provided "as is", without warranty of any kind. It can change and delete data in your database, and you use
+> it at your own risk: the authors are not liable for any damage or loss of data. Keep backups, and choose
+> [Manual commit](#transactions) to be able to roll changes back: by default every change is committed at once.
+
 - [Connecting](#connecting)
 - [Sessions](#sessions)
 - [Object browser](#object-browser)
@@ -365,6 +370,9 @@ copied), so it is editable even without a key; tables that have no ROWID, such a
 In the status bar choose **Auto-commit** (every statement and grid save is committed; the default) or **Manual commit**
 (changes stay uncommitted until Commit, F10, or Rollback, Shift+F10). "Transaction open" is shown while there are
 uncommitted changes or row locks.
+
+With Auto-commit a mistaken change cannot be rolled back. In both modes, statements that create, change or drop objects
+(compiling a source and applying table changes too) are committed by Oracle at once, along with any open transaction.
 
 ## Table editor
 

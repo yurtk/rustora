@@ -1666,6 +1666,10 @@ msgid "Copyright (c) 2026 The RustOra authors."
 msgstr "Copyright (c) 2026 Los autores de RustOra."
 
 #: ui/src/about.rs
+msgid "RustOra is provided \"as is\", without warranty of any kind. It can change and delete data in your database, and you use it at your own risk: the authors are not liable for any damage or loss of data. Keep backups."
+msgstr "RustOra se ofrece «tal cual», sin garantía de ningún tipo. Puede modificar y eliminar datos en su base de datos, y usted lo usa bajo su propia responsabilidad: los autores no responden de ningún daño ni pérdida de datos. Haga copias de seguridad."
+
+#: ui/src/about.rs
 msgid "Oracle Instant Client is not part of RustOra and comes under Oracle's own licence. \"Oracle\" is a trademark of Oracle Corporation; RustOra is not affiliated with or endorsed by Oracle."
 msgstr "Oracle Instant Client no forma parte de RustOra y se rige por la licencia propia de Oracle. «Oracle» es una marca de Oracle Corporation; RustOra no está afiliado ni respaldado por Oracle."
 
