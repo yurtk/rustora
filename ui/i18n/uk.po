@@ -211,6 +211,10 @@ msgid "Running…"
 msgstr "Виконується…"
 
 #: ui/src/app.rs
+msgid "Rolled back: this grid still shows the values saved before. It is read again once you save or revert your changes."
+msgstr "Відкочено: ця таблиця досі показує збережені раніше значення. Вона оновиться, коли ви збережете або скасуєте свої зміни."
+
+#: ui/src/app.rs
 msgid "Running statement {} of {}…"
 msgstr "Виконується оператор {} з {}…"
 

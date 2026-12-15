@@ -387,6 +387,11 @@ In the status bar choose **Auto-commit** (every statement and grid save is commi
 (changes stay uncommitted until Commit, F10, or Rollback, Shift+F10). "Transaction open" is shown while there are
 uncommitted changes or row locks.
 
+After a rollback, with the button or a ROLLBACK statement, the grids you saved changes from in that transaction are read
+again, as their values are no longer in the database. A grid with changes not saved yet is left as it is, with a note,
+and read again once you save or revert them. Other grids are not read again: use **Refresh** (or F5) if they were read
+while the transaction was open.
+
 With Auto-commit a mistaken change cannot be rolled back. In both modes, statements that create, change or drop objects
 (compiling a source and applying table changes too) are committed by Oracle at once, along with any open transaction.
 

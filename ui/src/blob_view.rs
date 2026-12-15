@@ -382,6 +382,9 @@ impl BlobView {
     /// Shows why something could not be done.
     pub fn failed(&mut self, e: String) { self.note = Some(Err(e)); }
 
+    /// It holds something not written to the table: an edited text, a diff's changes, or a file's content.
+    pub fn edited(&self) -> bool { self.edit.is_some() || self.review.is_some() || self.loaded.is_some() || self.write.is_some() || self.writing.is_some() }
+
     /// The edited text to write, once Apply has encoded it.
     pub fn take_write(&mut self, autocommit: bool) -> Option<LobWriteReq> {
         // (a part being read comes first: it is of the old value)

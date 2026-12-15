@@ -348,6 +348,11 @@ pub fn statement_at(text: &str, cursor: usize) -> Option<std::ops::Range<usize>>
     all.iter().rev().find(|r| r.start <= cursor).or(all.first()).cloned()
 }
 
+/// Whether a statement is a ROLLBACK (also one to a savepoint).
+pub fn is_rollback(sql: &str) -> bool {
+    lex(sql).iter().find(|t| t.k != K::Comment).is_some_and(|t| t.k == K::Ident && sql[t.s..t.e].eq_ignore_ascii_case("ROLLBACK"))
+}
+
 /// A statement without the comments (and spaces) before and after it: `-- all rows` on the line above a query, or after
 /// its `;`. Its first word then tells what it is, and its last character whether it ends with `;` or `/`.
 pub fn without_edge_comments(sql: &str) -> &str {
@@ -516,6 +521,12 @@ mod tests {
             and e = :e and t = (TRUNC(SYSDATE)) and d2 = :d2");
         // an expression left empty (NULL) is bound as NULL, and a date as a date
         assert_eq!(rest.iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), vec!["ID", "E", "D2"]);
+    }
+
+    #[test]
+    fn rollbacks() {
+        assert!(super::is_rollback("-- undo\nRollback;") && super::is_rollback("rollback to savepoint a"));
+        assert!(!super::is_rollback("-- rollback\ncommit") && !super::is_rollback("select rollback from t") && !super::is_rollback(""));
     }
 
     #[test]

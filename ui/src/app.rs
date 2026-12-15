@@ -344,6 +344,10 @@ struct Tab {
     /// The filter and sorting were restored with the session and not run yet: when Oracle refuses them, the rows are
     /// read again without them, so the tab is not left empty.
     restored_shape: bool,
+    /// Changes of this grid were saved in the transaction that is open: a rollback takes them back.
+    saved_in_tx: bool,
+    /// They were rolled back, and the grid still shows them: its query runs again as soon as that loses nothing.
+    stale: bool,
     /// Why the restored filter and sorting were removed, put before the status of the rows read without them.
     shape_note: Option<String>,
     last_run_sql: String,
@@ -386,7 +390,8 @@ struct Tab {
     script: Option<Script>,
     /// The last script's log, or what the last statement printed with DBMS_OUTPUT.
     log: crate::run_log::RunLog,
-    /// The statement run instead of the whole text (Ctrl+Enter: the one at the cursor); also used by reruns.
+    /// The statement a SQL tab's result is of, for running it again (a filter, a save, a rollback): the text may have
+    /// been changed since.
     run_text: Option<String>,
     /// Where the source of the PL/SQL unit being created starts in the text (line and column from 0), to put its
     /// compile errors on the editor's lines; None when the statement run creates none.
@@ -600,11 +605,14 @@ impl Tab {
         Self {
             id, title, saved_sql: sql.clone(), file_name: None, file_path: None, crlf: cfg!(windows), disk: Disk::default(), fresh: true, sql, is_object, result: None, status: String::new(), status_error: None, ac: Completion::default(),
             edits: HashMap::new(), new_rows: BTreeSet::new(), deleted_rows: BTreeSet::new(), hidden_cols: 0, scroll_row: None,
-            filter: String::new(), order: None, focus_filter: false, restored_shape: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, diff: None, table_view: None, job: None, debug: None, find: Find::default(),
+            filter: String::new(), order: None, focus_filter: false, restored_shape: false, saved_in_tx: false, stale: false, shape_note: None, last_run_sql: String::new(), cell: None, saving: false, fetching: false, run_started: None, stop: false, grid_shown: false, record_view: false, sel: None, selecting: false, table: None, search: None, diff: None, table_view: None, job: None, debug: None, find: Find::default(),
             outline_shown: None, outline_filter: String::new(), outline: Default::default(), outline_focus: false,
             script: None, log: Default::default(), run_text: None, unit_at: None, compile_errors: vec![],
         }
     }
+
+    /// The grid has changes not saved yet, or a cell being edited.
+    fn grid_edited(&self) -> bool { self.cell.is_some() || !self.edits.is_empty() || !self.new_rows.is_empty() || !self.deleted_rows.is_empty() }
 
     /// This tab is a SQL (or object source) editor, not a special tab.
     fn is_sql_editor(&self) -> bool {
@@ -1393,6 +1401,7 @@ impl App {
         if self.blob.as_ref().is_some_and(|b| b.cursor == self.tabs[i].id) { self.blob = None; }
         let t = &mut self.tabs[i];
         t.status = tr("Running…").into();
+        t.stale = false;
         // what it prints with DBMS_OUTPUT is shown in the results panel of a SQL tab
         let output = t.is_sql_editor() && !t.is_object;
         t.fetching = false;
@@ -1453,8 +1462,8 @@ impl App {
         // a different query starts without the previous one's filter
         let t = &mut self.tabs[i];
         let at = one.as_ref().map_or(0, |o| o.0);
-        t.run_text = one.map(|o| o.1);
-        let run = t.run_text.clone().unwrap_or_else(|| t.sql.clone());
+        let run = one.map_or_else(|| t.sql.clone(), |o| o.1);
+        t.run_text = Some(run.clone());
         t.unit_at = common::sql::created_unit(&run).map(|u| common::sql::line_col(&t.sql, at + u.at));
         t.compile_errors.clear();
         if run != t.last_run_sql { t.filter.clear(); t.order = None; }
@@ -1472,6 +1481,35 @@ impl App {
                 (match o.resp { RunResp::Failed(e) => Err(e), resp => Ok(resp) }, crate::run_log::Printed { lines: o.output, cut: o.output_cut, error: o.output_error })
             }
             Err(e) => (Err(e), Default::default()),
+        }
+    }
+
+    /// The transaction (or a part of it) was rolled back: the grids whose changes were saved in it show what is no longer
+    /// in the database.
+    fn rolled_back(&mut self) {
+        for t in self.tabs.iter_mut().filter(|t| t.saved_in_tx) {
+            t.stale = true;
+            if t.grid_edited() {
+                let m = tr("Rolled back: this grid still shows the values saved before. It is read again once you save or revert your changes.");
+                set_error(&mut t.status, &mut t.status_error, m.into());
+            }
+        }
+    }
+
+    /// Runs the queries of the grids that show rolled back changes again (see `rolled_back`), but not over changes that
+    /// are not saved yet.
+    fn reload_stale(&mut self, ctx: &egui::Context) {
+        // (nothing saved can be rolled back any more)
+        if !self.open_tx { for t in &mut self.tabs { t.saved_in_tx = false; } }
+        // (a script goes on first: its next statements may change the data again)
+        if !self.connected || self.tabs.iter().any(|t| t.script.is_some()) { return; }
+        for i in 0..self.tabs.len() {
+            let t = &mut self.tabs[i];
+            if !t.stale { continue; }
+            if !matches!(t.result, Some(RunResp::Rows { .. })) && t.run_started.is_none() { t.stale = false; continue; }
+            let viewer = self.blob.as_ref().is_some_and(|b| b.cursor == t.id && b.edited());
+            if t.grid_edited() || t.saving || t.run_started.is_some() || viewer { continue; }
+            self.run_tab(ctx, i);
         }
     }
 
@@ -1823,6 +1861,7 @@ impl App {
                             if let (Some(cell), Some(v)) = (rows.get_mut(row).and_then(|r| r.get_mut(col)), value) {
                                 *cell = Some(v);
                                 t.edits.remove(&(row, col));
+                                t.saved_in_tx = w.open_tx;
                             }
                         }
                     }
@@ -1983,6 +2022,7 @@ impl App {
                 if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
                     t.log.clear();
                     t.log.output(&output);
+                    if r.is_ok() && t.run_text.as_deref().is_some_and(common::sql::is_rollback) { self.rolled_back(); }
                 }
                 // some tables have no ROWID (external tables): when Oracle refuses it (a lost connection is no reason),
                 // their Data section reads them without it, read-only
@@ -2136,6 +2176,7 @@ impl App {
                 let (r, output) = self.ran(r);
                 let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { crate::i18n::tr_msg(&e).to_string() });
                 let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
+                if r.is_ok() && self.tabs[i].script.as_ref().is_some_and(|s| common::sql::is_rollback(&s.stmts[s.next].0)) { self.rolled_back(); }
                 let t = &mut self.tabs[i];
                 let Some(s) = t.script.as_mut() else { return };
                 let took = t.run_started.take().map_or(0., |a| now - a);
@@ -2209,7 +2250,7 @@ impl App {
                 t.saving = false;
                 match r {
                     Ok(m) => {
-                        if !self.autocommit { self.open_tx = true; }
+                        if !self.autocommit { (self.open_tx, t.saved_in_tx) = (true, true); }
                         if structural {
                             // rows came and went: the query shows the table as it now is (and new rows' keys)
                             self.status = m;
@@ -2244,6 +2285,7 @@ impl App {
                     Ok(open) => {
                         self.open_tx = open;
                         self.status = tr(if commit { "Committed" } else { "Rolled back" }).into();
+                        if !commit && !close { self.rolled_back(); }
                         if close {
                             self.close_ok = true;
                             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -2367,6 +2409,7 @@ impl eframe::App for App {
         let ctx = &ui.ctx().clone();
         let msgs = std::mem::take(&mut *self.inbox.lock().unwrap());
         for m in msgs { self.handle(ctx, m); }
+        self.reload_stale(ctx);
         // Tab switches the active result between its grid and record views, when a cell is selected and no text field
         // has the focus. It is taken here, before any widget: egui would move the focus to the next one.
         if let Some(t) = self.tabs.get_mut(self.active)

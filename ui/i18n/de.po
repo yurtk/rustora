@@ -211,6 +211,10 @@ msgid "Running…"
 msgstr "Wird ausgeführt…"
 
 #: ui/src/app.rs
+msgid "Rolled back: this grid still shows the values saved before. It is read again once you save or revert your changes."
+msgstr "Zurückgesetzt: Diese Tabelle zeigt noch die zuvor gespeicherten Werte. Sie wird neu gelesen, sobald Sie Ihre Änderungen speichern oder verwerfen."
+
+#: ui/src/app.rs
 msgid "Running statement {} of {}…"
 msgstr "Anweisung {} von {} läuft…"
 

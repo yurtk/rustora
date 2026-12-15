@@ -211,6 +211,10 @@ msgid "Running…"
 msgstr "Exécution…"
 
 #: ui/src/app.rs
+msgid "Rolled back: this grid still shows the values saved before. It is read again once you save or revert your changes."
+msgstr "Annulé (rollback) : cette grille affiche encore les valeurs enregistrées auparavant. Elle sera relue dès que vous aurez enregistré ou rétabli vos modifications."
+
+#: ui/src/app.rs
 msgid "Running statement {} of {}…"
 msgstr "Exécution de l’instruction {} sur {}…"
 
