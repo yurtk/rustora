@@ -81,17 +81,17 @@ under Oracle's own licence, which is included there).
   document-features 0.2.12  (MIT OR Apache-2.0)
   downcast-rs 1.2.1  (MIT/Apache-2.0)
   dpi 0.1.2  (Apache-2.0 AND MIT)
-  ecolor 0.38.0  (MIT OR Apache-2.0)
-  eframe 0.38.0  (MIT OR Apache-2.0)
-  egui 0.38.0  (MIT OR Apache-2.0)
-  egui-wgpu 0.38.0  (MIT OR Apache-2.0)
-  egui-winit 0.38.0  (MIT OR Apache-2.0)
-  egui_extras 0.38.0  (MIT OR Apache-2.0)
-  egui_glow 0.38.0  (MIT OR Apache-2.0)
-  egui_system_font_provider 0.38.0  (MIT OR Apache-2.0)
+  ecolor 0.38.1  (MIT OR Apache-2.0)
+  eframe 0.38.1  (MIT OR Apache-2.0)
+  egui 0.38.1  (MIT OR Apache-2.0)
+  egui-wgpu 0.38.1  (MIT OR Apache-2.0)
+  egui-winit 0.38.1  (MIT OR Apache-2.0)
+  egui_extras 0.38.1  (MIT OR Apache-2.0)
+  egui_glow 0.38.1  (MIT OR Apache-2.0)
+  egui_system_font_provider 0.38.1  (MIT OR Apache-2.0)
   ehttp 0.7.1  (MIT OR Apache-2.0)
   either 1.19.0  (MIT OR Apache-2.0)
-  emath 0.38.0  (MIT OR Apache-2.0)
+  emath 0.38.1  (MIT OR Apache-2.0)
   encoding_rs 0.8.44  ((Apache-2.0 OR MIT) AND BSD-3-Clause)
   endi 1.1.1  (MIT)
   enum-map 3.1.0  (MIT OR Apache-2.0)
@@ -99,8 +99,8 @@ under Oracle's own licence, which is included there).
   enumflags2 0.7.12  (MIT OR Apache-2.0)
   enumflags2_derive 0.7.12  (MIT OR Apache-2.0)
   enumn 0.1.14  (MIT OR Apache-2.0)
-  epaint 0.38.0  (MIT OR Apache-2.0)
-  epaint_default_fonts 0.38.0  ((MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0)
+  epaint 0.38.1  (MIT OR Apache-2.0)
+  epaint_default_fonts 0.38.1  ((MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0)
   equivalent 1.0.3  (Apache-2.0 OR MIT)
   errno 0.3.14  (MIT OR Apache-2.0)
   error-code 3.4.0  (BSL-1.0)
@@ -3717,7 +3717,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 
 ====================================================================================================
-ecolor 0.38.0
+ecolor 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui
 ====================================================================================================
@@ -3725,7 +3725,7 @@ Repository: https://github.com/emilk/egui
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-eframe 0.38.0
+eframe 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui/tree/main/crates/eframe
 ====================================================================================================
@@ -3733,7 +3733,7 @@ Repository: https://github.com/emilk/egui/tree/main/crates/eframe
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-egui 0.38.0
+egui 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui
 ====================================================================================================
@@ -3741,7 +3741,7 @@ Repository: https://github.com/emilk/egui
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-egui-wgpu 0.38.0
+egui-wgpu 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui/tree/main/crates/egui-wgpu
 ====================================================================================================
@@ -3749,7 +3749,7 @@ Repository: https://github.com/emilk/egui/tree/main/crates/egui-wgpu
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-egui-winit 0.38.0
+egui-winit 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui/tree/main/crates/egui-winit
 ====================================================================================================
@@ -3757,7 +3757,7 @@ Repository: https://github.com/emilk/egui/tree/main/crates/egui-winit
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-egui_extras 0.38.0
+egui_extras 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui
 ====================================================================================================
@@ -3765,7 +3765,7 @@ Repository: https://github.com/emilk/egui
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-egui_glow 0.38.0
+egui_glow 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui/tree/main/crates/egui_glow
 ====================================================================================================
@@ -3773,7 +3773,7 @@ Repository: https://github.com/emilk/egui/tree/main/crates/egui_glow
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-egui_system_font_provider 0.38.0
+egui_system_font_provider 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui/tree/main/crates/egui_system_font_provider
 ====================================================================================================
@@ -3825,7 +3825,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
-emath 0.38.0
+emath 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui/tree/main/crates/emath
 ====================================================================================================
@@ -4162,7 +4162,7 @@ Repository: https://github.com/dtolnay/enumn
 --- LICENSE-MIT: the same text as adler2 2.0.1 (LICENSE-MIT) ---
 
 ====================================================================================================
-epaint 0.38.0
+epaint 0.38.1
 License: MIT OR Apache-2.0
 Repository: https://github.com/emilk/egui/tree/main/crates/epaint
 ====================================================================================================
@@ -4170,7 +4170,7 @@ Repository: https://github.com/emilk/egui/tree/main/crates/epaint
 (the crate ships no licence file; its licence is named above)
 
 ====================================================================================================
-epaint_default_fonts 0.38.0
+epaint_default_fonts 0.38.1
 License: (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0
 Repository: https://github.com/emilk/egui/tree/main/crates/epaint_default_fonts
 ====================================================================================================
