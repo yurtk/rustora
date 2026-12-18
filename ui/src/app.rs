@@ -4682,6 +4682,33 @@ pub(crate) fn page_cursor(ui: &egui::Ui, id: egui::Id, o: &egui::text_edit::Text
     ui.scroll_to_rect(rect, None);
 }
 
+/// How fast (points a second) a text scrolls while its selection is dragged `past` points beyond its edge (negative:
+/// before the start): the further, the faster.
+fn drag_speed(past: f32, row_h: f32) -> f32 {
+    if past == 0. { 0. } else { past.signum() * (past.abs() * 12.).clamp(row_h * 6., row_h * 250.) }
+}
+
+/// Scrolls the scroll area a text field is in while a selection is dragged past its edge, or the mouse wheel is turned
+/// there: egui takes the selection to the pointer, but leaves the text where it is. Called in the scroll area.
+pub(crate) fn drag_scroll(ui: &egui::Ui, field: &egui::Response) {
+    if !ui.ctx().is_being_dragged(field.id) { return; }
+    let Some(p) = ui.input(|i| i.pointer.interact_pos()) else { return };
+    let (view, all) = (ui.clip_rect(), field.rect);
+    let past = p - view.clamp(p);
+    if past == egui::Vec2::ZERO { return; } // (over the text the wheel works as always)
+    let row_h = ui.text_style_height(&egui::TextStyle::Monospace);
+    let (dt, wheel) = ui.input(|i| (i.stable_dt.min(0.1), i.smooth_scroll_delta()));
+    let by = vec2(drag_speed(past.x, row_h), drag_speed(past.y, row_h)) * dt - wheel;
+    // (not further than the text goes)
+    let by = vec2(
+        by.x.clamp((all.left() - view.left()).min(0.), (all.right() - view.right()).max(0.)),
+        by.y.clamp((all.top() - view.top()).min(0.), (all.bottom() - view.bottom()).max(0.)),
+    );
+    if by == egui::Vec2::ZERO { return; }
+    ui.scroll_with_delta_animation(-by, egui::style::ScrollAnimation::none());
+    ui.ctx().request_repaint(); // also while the pointer is held still
+}
+
 /// The line and column (from 1, in characters) of char index `at`.
 fn char_line_col(text: &str, at: usize) -> (usize, usize) {
     text.chars().take(at).fold((1, 1), |(line, col), c| if c == '\n' { (line + 1, 1) } else { (line, col + 1) })
@@ -5181,6 +5208,7 @@ fn editor(ui: &mut egui::Ui, text: &mut String, id: egui::Id, ac: &mut Completio
                 }
             }
             page_cursor(ui, id, &o, (page, shift), size.y, row_h);
+            drag_scroll(ui, &o.response);
             o
         }).inner;
         // egui drops the focus on Esc before the editor sees the key: an Esc that closes the popup gives it back
@@ -5642,6 +5670,48 @@ mod tests {
         frame(&mut t.sql, false);
         frame(&mut t.sql, true);
         assert_eq!(t.sql, "select 1 from dual -- mine");
+    }
+
+    /// Dragging a selection below (above) the editor scrolls the text on, also while the pointer is held still.
+    #[test]
+    fn a_selection_dragged_past_the_edge_scrolls_the_text() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::unique("editor");
+        let mut text: String = (1..=300).map(|n| format!("line {n}\n")).collect();
+        let (mut ac, cols, mut find) = (Completion::default(), ColCache::new(), Find::default());
+        let mut time = 0.;
+        let mut frame = |events: Vec<egui::Event>| {
+            time += 0.05;
+            let screen_rect = Some(egui::Rect::from_min_size(pos2(0., 0.), vec2(600., 400.)));
+            let mut out = ctx.run_ui(egui::RawInput { screen_rect, time: Some(time), events, ..Default::default() }, |ui| {
+                // (a status bar below: the pointer is past the editor, but in the window)
+                egui::Panel::bottom("bar").exact_size(60.).show(ui, |_| {});
+                egui::CentralPanel::default().show(ui, |ui| { editor(ui, &mut text, id, &mut ac, &cols, &[], &mut find, false, &[], false); });
+            });
+            out.textures_delta.clear();
+            TextEditState::load(&ctx, id).and_then(|s| s.cursor.char_range()).map_or((0, 0), |r| (r.secondary.index.0, r.primary.index.0))
+        };
+        let button = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        let (from, below, above) = (pos2(200., 100.), pos2(200., 390.), pos2(200., -60.)); // (above the window)
+        frame(vec![]);
+        frame(vec![egui::Event::PointerMoved(from)]);
+        let (start, _) = frame(vec![button(from, true)]);
+        assert!(start > 0);
+        frame(vec![egui::Event::PointerMoved(below)]);
+        let (a, first) = frame(vec![]);
+        for _ in 0..5 { frame(vec![]); }
+        let (b, second) = frame(vec![]);
+        assert!(a == start && b == start && second > first, "{start} {a} {b}: {first} {second}");
+        for _ in 0..400 { frame(vec![]); }
+        let (c, end) = frame(vec![]);
+        assert!(c == start && end >= 300 * 8, "{end}"); // the text's end
+        frame(vec![egui::Event::PointerMoved(above)]);
+        for _ in 0..400 { frame(vec![]); }
+        assert_eq!(frame(vec![]), (start, 0));
+        // released: it stays as it is
+        let done = frame(vec![button(above, false)]);
+        for _ in 0..5 { frame(vec![]); }
+        assert_eq!(frame(vec![]), done);
     }
 
     #[test]

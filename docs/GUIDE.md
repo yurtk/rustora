@@ -206,6 +206,9 @@ member to go to it; the member the cursor is in is highlighted. **⇄** (or Ctrl
 member's declaration in the specification to its body and back, overloads matched by their order. Ctrl+Shift+O puts
 the cursor in the outline's filter: type part of a name and press Enter to go to the first match.
 
+**Selecting long text.** Drag the selection past the editor's edge and the text scrolls on, faster the further the
+pointer is from it; the mouse wheel works during the drag too.
+
 **Cursor position.** The status bar at the bottom shows the cursor's line and column, counted in characters from 1.
 Up, Down, PageUp and PageDown keep the cursor in its column, on shorter and empty lines too. Past the end of a line, Left
 and Backspace move back towards the end and Right further away; typing or pasting there fills the gap with spaces.

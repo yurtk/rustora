@@ -465,7 +465,8 @@ fn ddl(ui: &mut egui::Ui, text: &str) {
     };
     egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
         let mut read_only = text;
-        ui.add(egui::TextEdit::multiline(&mut read_only).code_editor().layouter(&mut layouter).desired_width(f32::INFINITY));
+        let r = ui.add(egui::TextEdit::multiline(&mut read_only).code_editor().layouter(&mut layouter).desired_width(f32::INFINITY));
+        crate::app::drag_scroll(ui, &r);
     });
 }
 

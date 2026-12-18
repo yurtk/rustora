@@ -245,8 +245,9 @@ pub fn show(ui: &mut egui::Ui, d: &mut DebugTab) -> Action {
             ui.fonts_mut(|f| f.layout_job(crate::app::highlight(t.as_str(), font.clone(), dark)))
         };
         egui::ScrollArea::both().id_salt("script").max_height(180.).show(ui, |ui| {
-            ui.add_enabled(d.phase == Phase::Ready, egui::TextEdit::multiline(&mut d.script).code_editor()
+            let r = ui.add_enabled(d.phase == Phase::Ready, egui::TextEdit::multiline(&mut d.script).code_editor()
                 .layouter(&mut layouter).desired_width(f32::INFINITY).desired_rows(6));
+            crate::app::drag_scroll(ui, &r);
         });
     });
     ui.separator();

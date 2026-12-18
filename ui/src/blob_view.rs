@@ -698,6 +698,7 @@ impl BlobView {
                 let o = egui::TextEdit::multiline(buf).code_editor().id(id).min_size(ui.available_size()).show(ui);
                 if focus { o.response.request_focus(); }
                 crate::app::page_cursor(ui, id, &o, keys, view_h, row_h);
+                crate::app::drag_scroll(ui, &o.response);
             });
             return;
         }
@@ -712,6 +713,7 @@ impl BlobView {
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             let o = egui::TextEdit::multiline(&mut text.as_str()).code_editor().id(id).min_size(ui.available_size()).show(ui);
             crate::app::page_cursor(ui, id, &o, keys, view_h, row_h);
+            crate::app::drag_scroll(ui, &o.response);
         });
     }
 
