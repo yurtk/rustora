@@ -16,11 +16,16 @@ mkdir -p "$A/usr/share/doc/rustora"
 cp LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt "$A/usr/share/doc/rustora/"
 ( cd "$A/usr/lib/instantclient"
   [ -e libclntsh.so ] || ln -s "$(ls libclntsh.so.* | head -1)" libclntsh.so )
+# Instant Client looks for libaio.so.1, but Debian 13, Ubuntu 24.04 and newer have the same library as
+# libaio.so.1t64. The link gives it the old name; elsewhere it points to nothing, and the loader goes on to the
+# system's own libaio.so.1
+mkdir -p "$A/usr/lib/libaio"
+ln -s "/usr/lib/$ARCH-linux-gnu/libaio.so.1t64" "$A/usr/lib/libaio/libaio.so.1"
 
 cat > "$A/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-export LD_LIBRARY_PATH="$HERE/usr/lib/instantclient${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH="$HERE/usr/lib/instantclient:$HERE/usr/lib/libaio${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 exec "$HERE/usr/bin/rustora" "$@"
 RUN
 chmod +x "$A/AppRun"

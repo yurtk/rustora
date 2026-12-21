@@ -539,8 +539,18 @@ version is out, **Download** opens its release page. RustOra contacts GitHub onl
 
 ### Linux (AppImage)
 
-The AppImage bundles Oracle Instant Client. Instant Client needs libaio on the machine (`libaio1`, or `libaio1t64` on
-newer distributions).
+The AppImage bundles Oracle Instant Client. Instant Client needs libaio on the machine (the package `libaio1`, or
+`libaio1t64` on Debian 13, Ubuntu 24.04, Linux Mint 22 and newer).
+
+**`libaio.so.1: cannot open shared object file`** when connecting (error DPI-1047) means that libaio is missing, or that
+it is there under its new name: `libaio1t64` installs it as `libaio.so.1t64`, but Instant Client looks for
+`libaio.so.1`. The AppImage finds it under both names (version 0.14.2 and older only under the old one). With those
+versions, or when RustOra is built from source, add a link with the old name:
+
+```sh
+sudo apt install libaio1t64
+sudo ln -s libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+```
 
 ### Windows (64-bit)
 
