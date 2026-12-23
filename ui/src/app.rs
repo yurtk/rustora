@@ -936,6 +936,9 @@ pub struct App {
     /// The session's own language and territory, and the ones it has now (None until known).
     nls_default: Option<(String, String)>,
     nls_applied: Option<(String, String)>,
+    /// They are being set after connecting. Tables' and views' tabs wait for it, so that their rows are read with
+    /// the territory's formats too (the dates a view turns into text, say), also in tabs opened again on login.
+    nls_pending: bool,
     /// "Save password" checkbox (desktop).
     save_password: bool,
     /// The tab whose closing waits for the user's answer.
@@ -1025,7 +1028,7 @@ impl App {
         Self {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, whole_reads: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
-            open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
+            open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, nls_pending: false, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
             sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, dirs_saved: (files::open_dir(), files::save_dir()), recycle_ask: None, recompile_ask: None, recompiling: None, recompile_errors: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
@@ -1314,11 +1317,15 @@ impl App {
         let (Some(default), true) = (self.nls_default.clone(), self.connected) else { return };
         let pick = |v: &str, d: String| { let v = v.trim().to_uppercase(); if v.is_empty() { d } else { v } };
         let target = (pick(&self.regional.nls_language, default.0), pick(&self.regional.nls_territory, default.1));
-        if self.nls_applied.as_ref() == Some(&target) { return; }
+        if self.nls_applied.as_ref() == Some(&target) {
+            self.nls_pending = false; // (the database's own are the ones wanted)
+            return;
+        }
         if ![&target.0, &target.1].iter().all(|n| common::regional::valid_nls_name(n)) {
             set_error(&mut self.status, &mut self.status_error,
                 trf!("Language and territory not set: \"{}\" / \"{}\" are not valid names", target.0, target.1));
             self.nls_applied = Some(target);
+            self.nls_pending = false;
             return;
         }
         let sql = format!("ALTER SESSION SET NLS_LANGUAGE = {} NLS_TERRITORY = {}",
@@ -1647,7 +1654,8 @@ impl App {
 
     /// Loads the section a table's tab is showing.
     fn load_table_view(&mut self, ctx: &egui::Context, i: usize) {
-        if !self.connected { return; }
+        // (asked for again on the next frame: the section is not marked as loading)
+        if !self.connected || self.nls_pending { return; }
         let id = self.tabs[i].id;
         let Some(v) = self.tabs[i].table_view.as_mut().filter(|v| !v.is_new()) else { return };
         v.loading();
@@ -1751,7 +1759,7 @@ impl App {
                 }
                 self.cols.clear();
                 // the language and territory from the settings, once the database's own are known
-                (self.nls_default, self.nls_applied) = (None, None);
+                (self.nls_default, self.nls_applied, self.nls_pending) = (None, None, true);
                 self.backend.run("SELECT (SELECT value FROM nls_session_parameters WHERE parameter = 'NLS_LANGUAGE'), \
                     (SELECT value FROM nls_session_parameters WHERE parameter = 'NLS_TERRITORY') FROM dual".into(),
                     1, None, self.autocommit, Default::default(), self.cb(ctx, Msg::NlsDefault));
@@ -2367,8 +2375,11 @@ impl App {
                     self.nls_default = Some(d);
                     self.apply_nls(ctx);
                 }
-                Ok(_) => {}
-                Err(e) => set_error(&mut self.status, &mut self.status_error, trf!("Language and territory not read: {}", e)),
+                Ok(_) => self.nls_pending = false,
+                Err(e) => {
+                    self.nls_pending = false;
+                    set_error(&mut self.status, &mut self.status_error, trf!("Language and territory not read: {}", e));
+                }
             },
             Msg::NlsApplied(target, r) => {
                 match r {
@@ -2377,6 +2388,7 @@ impl App {
                 }
                 // not tried again until the settings change
                 self.nls_applied = Some(target);
+                self.nls_pending = false;
             }
             Msg::Recompiled(kind, name, r) => self.recompiled(ctx, kind, name, r),
             Msg::Source(kind, name, Err(e)) => {
