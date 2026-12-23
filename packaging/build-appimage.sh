@@ -7,7 +7,22 @@ set -eu
 : "${INSTANTCLIENT_DIR:?set INSTANTCLIENT_DIR to the unzipped Oracle Instant Client directory}"
 cd "$(dirname "$0")/.."
 ARCH="${ARCH:-x86_64}"
-cargo build --release -p ui
+# the program runs where glibc is at least as new as the one it asks for, which is the building system's for some
+# functions: see old-glibc.c
+link=""
+if [ "$ARCH" = x86_64 ]; then
+  mkdir -p target
+  cc -O2 -fPIC -c packaging/old-glibc.c -o target/old-glibc.o
+  link="-C link-arg=$PWD/target/old-glibc.o -C link-arg=-lm"
+  for f in acosf acoshf asinf atan2f coshf sinhf; do link="$link -C link-arg=-Wl,--wrap=$f"; done
+fi
+# shellcheck disable=SC2086  # $link is a list of arguments
+cargo rustc --release -p ui -- $link
+# no newer than the releases have needed so far; a library update or a new system can bring in another such function
+NEEDS=$(objdump -T target/release/ui | sed -n 's/.*GLIBC_\([0-9.]*\).*/\1/p' | sort -Vu | tail -1)
+[ "$(printf '%s\n2.39\n' "$NEEDS" | sort -V | tail -1)" = 2.39 ] || {
+  echo "the program needs glibc $NEEDS, newer than 2.39: see 'objdump -T target/release/ui' and packaging/old-glibc.c" >&2
+  exit 1; }
 A=target/appdir; rm -rf "$A"; mkdir -p "$A/usr/bin" "$A/usr/lib/instantclient"
 cp target/release/ui "$A/usr/bin/rustora"
 cp -a "$INSTANTCLIENT_DIR"/. "$A/usr/lib/instantclient/"

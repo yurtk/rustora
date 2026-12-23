@@ -607,8 +607,10 @@ INSTANTCLIENT_DIR=/path/to/instantclient_23_x ./packaging/build-appimage.sh
 ```
 
 Produces `RustOra-x86_64.AppImage` in the project folder with Instant Client bundled (get "Basic" or "Basic Light" for Linux x86-64 from
-Oracle and unzip it). Build on an old distribution (e.g. Ubuntu 22.04) for glibc compatibility. Instant Client is
-redistributed under Oracle's own licence: read it before publishing an AppImage.
+Oracle and unzip it). Build on an old distribution (e.g. Ubuntu 22.04) for glibc compatibility. On a newer one the
+script keeps the program to glibc 2.39 at most (on x86-64 it asks for the old versions of the float functions that
+2.43 renewed), and it stops if the program would need a newer one. Instant Client is redistributed under Oracle's own
+licence: read it before publishing an AppImage.
 
 ### Windows (cross-compiled on Linux)
 
