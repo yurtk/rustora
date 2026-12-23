@@ -203,12 +203,15 @@ impl TableView {
         self.ddl.clone()?.ok()
     }
 
-    /// The edited SQL has been run. When it worked, the database has this text, and the columns may have changed.
+    /// The edited SQL has been run. When it worked, the database has this text, and the view's columns, rows and
+    /// details may have changed: they are read again when next shown.
     pub fn apply_done(&mut self, sent: String, r: Result<String, String>) {
         self.applying = false;
         if r.is_ok() {
             self.ddl_saved = sent;
             self.columns = None;
+            self.details = None;
+            self.data_started = false;
         }
         self.applied = Some(r);
     }
@@ -586,6 +589,33 @@ mod tests {
         assert!(!v.is_new() && !v.edited() && v.name == "NEW_VIEW");
         v.section = Section::Columns;
         assert!(v.needs_load()); // now a view like any other
+    }
+
+    #[test]
+    fn an_applied_view_is_read_again() {
+        let mut v = TableView::new("V_EMP".into(), true);
+        for s in [Section::Columns, Section::Data, Section::Details, Section::Sql] {
+            v.section = s;
+            v.loading();
+        }
+        v.columns_loaded(Err("columns".into()));
+        v.details_loaded(Ok(vec![]));
+        v.ddl_loaded(Ok("CREATE OR REPLACE VIEW V_EMP AS SELECT 1 A FROM DUAL".into()));
+        v.ddl = Some(Ok("CREATE OR REPLACE VIEW V_EMP AS SELECT 2 A FROM DUAL".into()));
+        let sent = v.apply().unwrap();
+        v.apply_done(sent.clone(), Err("ORA-00904".into()));
+        for s in [Section::Columns, Section::Data, Section::Details] {
+            v.section = s;
+            assert!(!v.needs_load(), "{s:?}"); // not replaced: what was read stays
+        }
+        let sent = v.apply().unwrap();
+        v.apply_done(sent, Ok("done".into()));
+        for s in [Section::Columns, Section::Data, Section::Details] {
+            v.section = s;
+            assert!(v.needs_load(), "{s:?}"); // the rows of the old query, say, are not shown
+        }
+        v.section = Section::Sql;
+        assert!(!v.needs_load() && !v.edited());
     }
 
     #[test]

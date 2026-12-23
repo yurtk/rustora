@@ -69,7 +69,8 @@ asks first when there is one. Oracle waits while another session uses the object
   replace the view, **Revert** discards the edits. Before replacing the view, Apply checks the edited SQL: it creates
   the view under a temporary name without FORCE, then drops it. If the query has an error (a missing table or
   column, a syntax error), Oracle refuses that temporary view, the error is shown, and the view stays as it was,
-  instead of being replaced by an invalid one.
+  instead of being replaced by an invalid one. Once the view is replaced, its Columns, Data and Details are read again
+  when you next open them.
   **New view…** (a button, and in a view's right-click menu, with the VIEW type chosen) opens a tab with only the SQL
   section, holding a CREATE OR REPLACE VIEW to complete; **Create** or F5 checks it the same way and creates the
   view, and the tab then becomes the view's tab with all its sections.
