@@ -39,6 +39,14 @@ pub fn open_dir() -> String { OPEN_DIR.lock().unwrap().clone() }
 
 pub fn set_open_dir(dir: String) { *OPEN_DIR.lock().unwrap() = dir; }
 
+/// The folder the last file was saved to through the dialog (Save as…, or Save of a tab without a file): the dialog
+/// starts there, and in the folder of "Open…" before the first one. Empty then, and in the browser, which downloads.
+static SAVE_DIR: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub fn save_dir() -> String { SAVE_DIR.lock().unwrap().clone() }
+
+pub fn set_save_dir(dir: String) { *SAVE_DIR.lock().unwrap() = dir; }
+
 /// Text of a file's bytes, without a UTF-8 byte order mark, with `\n` line ends, and whether it used `\r\n`.
 /// Other encodings are refused: opening them lossily would corrupt the file when it is saved again.
 pub fn decode(bytes: &[u8]) -> Result<(String, bool), String> {
@@ -130,11 +138,18 @@ mod imp {
         }).transpose()));
     }
 
+    /// The first of the folders that is there now (one may be gone, or on a disk that is not there now): a dialog
+    /// starts in it.
+    pub(super) fn start_dir(dirs: &[String]) -> Option<PathBuf> {
+        dirs.iter().filter(|d| !d.is_empty()).map(PathBuf::from).find(|d| d.is_dir())
+    }
+
+    fn starting_in(d: rfd::FileDialog, dirs: &[String]) -> rfd::FileDialog {
+        match start_dir(dirs) { Some(dir) => d.set_directory(dir), None => d }
+    }
+
     fn pick(d: rfd::FileDialog) -> Option<PathBuf> {
-        let dir = PathBuf::from(open_dir());
-        // (it may be gone, or on a disk that is not there now)
-        let d = if dir.is_dir() { d.set_directory(&dir) } else { d };
-        let picked = d.pick_file();
+        let picked = starting_in(d, &[open_dir()]).pick_file();
         // (also when the file cannot be read: another one is probably chosen there)
         if let Some(p) = picked.as_deref().and_then(Path::parent) { set_open_dir(p.display().to_string()); }
         picked
@@ -143,9 +158,19 @@ mod imp {
     /// Writes to `path`, or asks where (suggesting `name`) when it is None; None if the dialog was cancelled.
     pub fn save(path: Option<String>, name: String, text: String, crlf: bool, done: impl FnOnce(Result<Option<SavedFile>, String>) + Send + 'static) {
         std::thread::spawn(move || {
-            let target = path.map(PathBuf::from).or_else(|| dialog().set_file_name(&name).save_file());
-            done(target.map(|p| write_file(&p, &text, crlf)).transpose());
+            let Some(path) = path else {
+                let target = starting_in(dialog(), &[save_dir(), open_dir()]).set_file_name(&name).save_file();
+                return done(target.map(|p| save_asked(&p, &text, crlf)).transpose());
+            };
+            done(write_file(Path::new(&path), &text, crlf).map(Some));
         });
+    }
+
+    /// Writes a file chosen in the dialog; once written, the dialog starts in its folder next time.
+    pub(super) fn save_asked(path: &Path, text: &str, crlf: bool) -> Result<SavedFile, String> {
+        let saved = write_file(path, text, crlf)?;
+        if let Some(dir) = path.parent() { set_save_dir(dir.display().to_string()); }
+        Ok(saved)
     }
 
     /// Asks where to write `bytes` as they are (suggesting `name`); None if the dialog was cancelled.
@@ -258,6 +283,27 @@ mod tests {
         assert_eq!(opened.path, saved.path);
         std::fs::remove_file(&path).unwrap();
         assert!(imp::read_file(&path).is_err());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn save_as_starts_in_the_folder_saved_to_last() {
+        let dir = std::env::temp_dir().join(format!("rustora-save-dir-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.sql");
+        assert!(imp::save_asked(&dir.join("no such folder").join("a.sql"), "x", false).is_err());
+        assert_ne!(save_dir(), dir.join("no such folder").display().to_string()); // (not when it could not be written)
+        imp::save_asked(&path, "select 1\n", false).unwrap();
+        assert_eq!(save_dir(), dir.display().to_string());
+        assert_eq!(std::fs::read(&path).unwrap(), b"select 1\n");
+        // the first folder that is there; the folder of Open… before the first Save as
+        let (here, open) = (dir.display().to_string(), std::env::temp_dir().display().to_string());
+        let gone = dir.join("gone").display().to_string();
+        assert_eq!(imp::start_dir(&[here.clone(), open.clone()]), Some(dir.clone()));
+        assert_eq!(imp::start_dir(&[gone.clone(), open.clone()]), Some(std::env::temp_dir()));
+        assert_eq!(imp::start_dir(&[String::new(), open.clone()]), Some(std::env::temp_dir()));
+        assert_eq!(imp::start_dir(&[gone, String::new()]), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[cfg(not(target_arch = "wasm32"))]

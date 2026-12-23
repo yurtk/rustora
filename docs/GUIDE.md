@@ -236,7 +236,8 @@ only (`id`, but not `emp_id`; Replace all then leaves the longer names alone too
 
 **Files.** Open… (Ctrl+O) is after the tabs, next to `+`, whatever tab is open, and opens the file in a new tab.
 Save (Ctrl+S) and Save as… (Ctrl+Shift+S) are above the editor; `*` on a tab marks unsaved
-text. Open… starts in the folder the last file was opened from, also after a restart. Files are UTF-8 (other encodings are refused rather than corrupted) and keep their line ends. In the web build,
+text. Open… starts in the folder the last file was opened from, Save as… in the folder the last file was saved to
+(before the first one, where Open… starts), also after a restart. Files are UTF-8 (other encodings are refused rather than corrupted) and keep their line ends. In the web build,
 Open uses the browser's file picker and Save downloads the file.
 
 **Files changed by other programs.** On the desktop, RustOra looks at the files of the open tabs every two seconds.

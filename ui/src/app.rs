@@ -978,8 +978,8 @@ pub struct App {
     cursor_pos: Option<(usize, usize)>,
     /// The session's tabs are to be written to disk now (after a logout).
     session_dirty: bool,
-    /// The folder "Open…" starts in, as last written to disk.
-    open_dir_saved: String,
+    /// The folders "Open…" and "Save as…" start in, as last written to disk.
+    dirs_saved: (String, String),
     /// The texts of the "Search in source" tabs as last written to disk (with the session).
     searches_saved: Vec<(String, bool)>,
     /// When the tabs' files were last looked at (egui time), and whether that look is still going on (desktop).
@@ -1012,6 +1012,7 @@ impl App {
         }
         cc.egui_ctx.set_theme(theme);
         files::set_open_dir(cc.storage.and_then(|st| eframe::get_value(st, "open_dir")).unwrap_or_default());
+        files::set_save_dir(cc.storage.and_then(|st| eframe::get_value(st, "save_dir")).unwrap_or_default());
         let sessions = cc.storage.and_then(|st| eframe::get_value::<HashMap<String, Session>>(st, "sessions")).unwrap_or_default();
         // bind variables' values, kept across runs of the app
         // (values saved by an earlier version, without types, are taken as text)
@@ -1025,7 +1026,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, whole_reads: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, open_dir_saved: files::open_dir(), recycle_ask: None, recompile_ask: None, recompiling: None, recompile_errors: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, dirs_saved: (files::open_dir(), files::save_dir()), recycle_ask: None, recompile_ask: None, recompiling: None, recompile_errors: None, seq_edit: None, mview_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -2403,6 +2404,7 @@ impl eframe::App for App {
         eframe::set_value(storage, "regional", &self.regional);
         eframe::set_value(storage, "bind_values", &self.bind_values);
         eframe::set_value(storage, "open_dir", &files::open_dir());
+        eframe::set_value(storage, "save_dir", &files::save_dir());
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -3478,14 +3480,15 @@ impl eframe::App for App {
                 st.flush();
             }
         }
-        // the folder of "Open…", once it changes
-        let dir = files::open_dir();
-        if dir != self.open_dir_saved {
+        // the folders of "Open…" and "Save as…", once one changes
+        let dirs = (files::open_dir(), files::save_dir());
+        if dirs != self.dirs_saved {
             if let Some(st) = frame.storage_mut() {
-                eframe::set_value(st, "open_dir", &dir);
+                eframe::set_value(st, "open_dir", &dirs.0);
+                eframe::set_value(st, "save_dir", &dirs.1);
                 st.flush();
             }
-            self.open_dir_saved = dir;
+            self.dirs_saved = dirs;
         }
         // the texts typed in "Search in source" tabs too: the session is written once one changes
         let searches: Vec<(String, bool)> = self.tabs.iter().filter_map(|t| t.search.as_ref()).map(|f| (f.query.clone(), f.match_case)).collect();
