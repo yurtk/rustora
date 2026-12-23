@@ -3544,28 +3544,26 @@ fn builtin_call(w: &str, after_dot: bool, rest: &str) -> bool {
     !after_dot && names.get(w).is_some_and(|&bare| bare || rest.trim_start().starts_with('('))
 }
 
-/// Small SQL / PL-SQL tokenizer -> colored LayoutJob (no wrapping, so line numbers stay aligned).
-pub(crate) fn highlight(text: &str, font: FontId, dark: bool) -> LayoutJob {
-    let rgb = Color32::from_rgb;
-    let (kw, st, cm, nu, pl, fu) = if dark {
-        (rgb(86, 156, 214), rgb(206, 145, 120), rgb(106, 153, 85), rgb(181, 206, 168), rgb(212, 212, 212), rgb(255, 198, 60))
-    } else {
-        (rgb(0, 0, 200), rgb(163, 21, 21), rgb(0, 128, 0), rgb(9, 134, 88), rgb(30, 30, 30), rgb(150, 0, 190))
-    };
-    let mut job = LayoutJob::default();
-    job.wrap.max_width = f32::INFINITY;
+/// What a piece of the editor's text is, for its colour.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Class { Plain, Keyword, Str, Comment, Number, Function, /** A column's alias in a SELECT list. */ Alias }
+
+/// Small SQL / PL-SQL tokenizer: the pieces of the text and their classes. Words, quoted names, strings, numbers and
+/// comments are one piece each; any other character (space, bracket, comma…) is a piece of its own.
+pub(crate) fn classify(text: &str) -> Vec<(std::ops::Range<usize>, Class)> {
     let b = text.as_bytes();
+    let mut out = vec![];
     let mut i = 0;
     while i < b.len() {
         let (s, c) = (i, b[i]);
-        let color = if c == b'-' && b.get(i + 1) == Some(&b'-') {
+        let class = if c == b'-' && b.get(i + 1) == Some(&b'-') {
             while i < b.len() && b[i] != b'\n' { i += 1; }
-            cm
+            Class::Comment
         } else if c == b'/' && b.get(i + 1) == Some(&b'*') {
             i += 2;
             while i < b.len() && !(b[i] == b'*' && b.get(i + 1) == Some(&b'/')) { i += 1; }
             i = (i + 2).min(b.len());
-            cm
+            Class::Comment
         } else if c == b'\'' {
             i += 1;
             while i < b.len() {
@@ -3576,21 +3574,106 @@ pub(crate) fn highlight(text: &str, font: FontId, dark: bool) -> LayoutJob {
                 }
                 i += 1;
             }
-            st
+            Class::Str
+        } else if c == b'"' {
+            // a quoted name, whatever words it has
+            i += 1;
+            while i < b.len() && b[i] != b'"' && b[i] != b'\n' { i += 1; }
+            if b.get(i) == Some(&b'"') { i += 1; }
+            Class::Plain
         } else if c.is_ascii_digit() {
             while i < b.len() && (b[i].is_ascii_digit() || b[i] == b'.') { i += 1; }
-            nu
+            Class::Number
         } else if c.is_ascii_alphabetic() || c == b'_' {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b"_$#".contains(&b[i])) { i += 1; }
             let w = text[s..i].to_uppercase();
-            if KW.contains(&w.as_str()) { kw }
-            else if builtin_call(&w, s > 0 && b[s - 1] == b'.', &text[i..]) { fu }
-            else { pl }
+            if KW.contains(&w.as_str()) { Class::Keyword }
+            else if builtin_call(&w, s > 0 && b[s - 1] == b'.', &text[i..]) { Class::Function }
+            else { Class::Plain }
         } else {
             i += text[i..].chars().next().unwrap().len_utf8();
-            pl
+            Class::Plain
         };
-        job.append(&text[s..i], 0.0, TextFormat::simple(font.clone(), color));
+        out.push((s..i, class));
+    }
+    mark_aliases(text, &mut out);
+    out
+}
+
+/// Marks the columns' aliases in the SELECT lists: the name after AS, or a name right after a column's expression
+/// (`count(*) cnt`, `e.sal salary`, `'x' "Text"`). A list runs from SELECT to its FROM, INTO or BULK (COLLECT INTO),
+/// at the same bracket depth; subqueries in brackets have lists of their own.
+fn mark_aliases(text: &str, pieces: &mut [(std::ops::Range<usize>, Class)]) {
+    type Pieces = [(std::ops::Range<usize>, Class)];
+    let t = |k: usize, p: &Pieces| -> &str { &text[p[k].0.clone()] };
+    let is_kw = |k: usize, p: &Pieces, w: &str| p[k].1 == Class::Keyword && t(k, p).eq_ignore_ascii_case(w);
+    // a name that is not a keyword: a word, or a quoted name
+    let is_name = |k: usize, p: &Pieces| p[k].1 == Class::Plain && t(k, p).starts_with(|c: char| c.is_ascii_alphabetic() || c == '_' || c == '"');
+    // the last piece of a column's expression (the alias comes after it)
+    let ends_expr = |k: usize, p: &Pieces| match p[k].1 {
+        Class::Plain => is_name(k, p) || t(k, p) == ")",
+        Class::Str | Class::Number | Class::Function => true,
+        Class::Keyword => ["END", "NULL", "ROWNUM", "ROWID", "TRUE", "FALSE"].iter().any(|w| t(k, p).eq_ignore_ascii_case(w)),
+        _ => false,
+    };
+    // one column of a list: its pieces at the list's depth (a bracketed part shows as its brackets)
+    let finish = |item: &[usize], p: &mut Pieces| {
+        let [.., before, last] = item else { return };
+        let (before, last) = (*before, *last);
+        let named_as = is_kw(before, p, "AS") && (is_name(last, p) || p[last].1 == Class::Keyword);
+        if named_as || is_name(last, p) && ends_expr(before, p) { p[last].1 = Class::Alias; }
+    };
+    let mut depth = 0i32;
+    // the lists being read: the depth of their SELECT, and the pieces of the current column
+    let mut lists: Vec<(i32, Vec<usize>)> = vec![];
+    for k in 0..pieces.len() {
+        if pieces[k].1 == Class::Comment || text[pieces[k].0.clone()].trim().is_empty() { continue; }
+        let piece = t(k, pieces);
+        let in_list = lists.last().is_some_and(|(d, _)| *d == depth);
+        if piece == "(" {
+            if in_list { lists.last_mut().unwrap().1.push(k); }
+            depth += 1;
+        } else if piece == ")" {
+            depth -= 1;
+            // a list inside the brackets ends with them
+            while lists.last().is_some_and(|(d, _)| *d > depth) {
+                let (_, item) = lists.pop().unwrap();
+                finish(&item, pieces);
+            }
+            if let Some((d, item)) = lists.last_mut() { if *d == depth { item.push(k); } }
+        } else if is_kw(k, pieces, "SELECT") {
+            lists.push((depth, vec![]));
+        } else if in_list {
+            let ends_list = piece == ";" || ["FROM", "INTO", "BULK"].iter().any(|w| is_kw(k, pieces, w));
+            if piece == "," || ends_list {
+                let item = std::mem::take(&mut lists.last_mut().unwrap().1);
+                finish(&item, pieces);
+                if ends_list { lists.pop(); }
+            } else {
+                lists.last_mut().unwrap().1.push(k);
+            }
+        }
+    }
+    // (a statement still being typed)
+    for (_, item) in lists { finish(&item, pieces); }
+}
+
+/// The editor's text, coloured (no wrapping, so line numbers stay aligned).
+pub(crate) fn highlight(text: &str, font: FontId, dark: bool) -> LayoutJob {
+    let rgb = Color32::from_rgb;
+    let (kw, st, cm, nu, pl, fu, al) = if dark {
+        (rgb(86, 156, 214), rgb(206, 145, 120), rgb(106, 153, 85), rgb(181, 206, 168), rgb(212, 212, 212), rgb(255, 198, 60), rgb(78, 201, 176))
+    } else {
+        (rgb(0, 0, 200), rgb(163, 21, 21), rgb(0, 128, 0), rgb(9, 134, 88), rgb(30, 30, 30), rgb(150, 0, 190), rgb(0, 112, 140))
+    };
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = f32::INFINITY;
+    for (range, class) in classify(text) {
+        let color = match class {
+            Class::Plain => pl, Class::Keyword => kw, Class::Str => st, Class::Comment => cm, Class::Number => nu,
+            Class::Function => fu, Class::Alias => al,
+        };
+        job.append(&text[range], 0.0, TextFormat::simple(font.clone(), color));
     }
     // an empty text still has a line of the font's height: without a section it has none, and the cursor and the
     // line number are drawn at its top, half outside the editor
@@ -5780,6 +5863,33 @@ mod tests {
     }
 
     #[test]
+    fn column_aliases_are_colored() {
+        let aliases = |sql: &str| classify(sql).into_iter().filter(|p| p.1 == Class::Alias).map(|p| sql[p.0].to_string()).collect::<Vec<_>>();
+        // after AS, and right after a column's expression
+        assert_eq!(aliases("select e.ename as name, count(*) cnt, sal * 12 \"Yearly\", 'x' t, 5 five, ename from emp e"),
+            ["name", "cnt", "\"Yearly\"", "t", "five"]);
+        // CASE, window functions, keywords that are values, a quoted name with words in it
+        assert_eq!(aliases("SELECT CASE WHEN a > 1 THEN 'y' END flag, row_number() over (order by sal desc) rn, rownum r, \
+            null AS \"Select from\", sysdate now FROM t"), ["flag", "rn", "r", "\"Select from\"", "now"]);
+        // not: columns without aliases, a table's alias, names in brackets, a member, DISTINCT
+        assert!(aliases("select distinct deptno, e.*, t.col, nvl(a, b), cast(x as number) from emp e join dept d on 1 = 1").is_empty());
+        assert!(aliases("select max(sal) keep (dense_rank first order by hiredate) from emp").is_empty());
+        // subqueries have lists of their own; PL/SQL's INTO ends the list
+        assert_eq!(aliases("select (select max(x) m from t) top, a from (select 1 a from dual) q where b in (select c d from u)"),
+            ["m", "top", "a", "d"]);
+        assert_eq!(aliases("begin select count(*) n into v from t; select a b bulk collect into l from t; end;"), ["n", "b"]);
+        // over several lines, with comments, and while it is being typed
+        assert_eq!(aliases("select a -- the first\n  x,\n  b /* two */ y\nfrom t"), ["x", "y"]);
+        assert_eq!(aliases("select a x, b"), ["x"]);
+        assert_eq!(aliases("with q as (select 1 one from dual) select one alias_too from q"), ["one", "alias_too"]);
+        // the text and other colours are kept
+        let sql = "select \"SELECT\" s from dual";
+        let pieces = classify(sql);
+        assert_eq!(pieces.iter().map(|p| &sql[p.0.clone()]).collect::<String>(), sql);
+        assert!(pieces.iter().any(|p| &sql[p.0.clone()] == "\"SELECT\"" && p.1 == Class::Plain)); // a quoted name is no keyword
+    }
+
+    #[test]
     fn keywords_have_no_declaration() {
         assert!(!declarable("select") && !declarable("LATERAL") && !declarable("Number"));
         assert!(!declarable("count") && !declarable("To_Char") && !declarable("SYSDATE"));
@@ -6064,4 +6174,3 @@ mod tests {
         assert_eq!(out, "ID,NAME\n1,\"a,b\"\n2,\n3,\"say \"\"hi\"\"\nbye\"\n");
     }
 }
-

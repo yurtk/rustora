@@ -148,6 +148,9 @@ The results panel below the editor has its own height in each tab: drag the line
 keep theirs. The source of a database object (a procedure, function, package or trigger, or DDL opened from the
 object browser) has no results panel, only a status line for the compile result.
 
+The editor colours keywords, strings, numbers, comments and Oracle's built-in functions, and the columns' aliases in a
+SELECT list: the name after `AS`, or right after the column (`count(*) cnt`, `e.sal "Salary"`).
+
 **Compile errors.** When a procedure, function, package, trigger or type compiles with errors (from ALL_ERRORS), each is
 marked in the editor: a wavy line under the word at its place, its line tinted and its line number on red (orange for a
 warning). Hover the line for the message. The errors are also listed below the editor (`Line 12, column 5: PLS-00201:
