@@ -18,10 +18,6 @@
 ---
 
 > [!WARNING]
-> RustOra is in an **alpha** stage. Not all functions work properly yet, and some may change. Try it on test
-> databases first, keep backups, and check what it does before running it against important data.
-> Please [report problems](https://github.com/yurtk/rustora/issues).
->
 > RustOra is provided "as is", without warranty of any kind. It can change and delete data in your database, and you use
 > it at your own risk: the authors are not liable for any damage or loss of data (see the [license](#license)).
 
