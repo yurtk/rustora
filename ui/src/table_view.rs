@@ -31,7 +31,7 @@ pub struct TableView {
     /// One of the database's objects (its type: PUBLIC SYNONYM, PUBLIC DATABASE LINK, RECYCLE BIN, TABLESPACE, USER): only
     /// its Details and SQL.
     pub db: Option<&'static str>,
-    /// Edit was clicked before the Details (a view's comments: the Columns) were loaded: the dialog opens once they are.
+    /// Edit was clicked before the Details were loaded: the dialog opens once they are.
     edit_pending: bool,
     /// A view not created yet: only its SQL section, which Create (Apply) runs.
     new: bool,
@@ -66,7 +66,6 @@ pub enum Action {
     /** Edit a materialized view's settings, as its Details give them. */ EditMview(Vec<(String, String)>),
     /** Load the Details (whatever section is shown), for Edit. */ LoadDetails,
     /** Edit a view's comments and its columns', as its Columns give them. */ EditComments(Box<TableDef>),
-    /** Load the Columns (whatever section is shown), for the comments. */ LoadColumns,
     /** Open the object a synonym (its name) stands for. */ OpenTarget(String),
     /** Try a database link (its name). */ TestLink(String),
     /** Restore an object from the recycle bin (FLASHBACK TABLE), or purge it (`purge`): the statement, and the
@@ -308,31 +307,15 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
                 _ => {}
             }
         }
-        // a view: its comments, as the Columns have them (loaded first when they are not yet)
-        if v.view {
+        // a view's Columns: its comments, as they are shown there
+        if v.view && v.section == Section::Columns {
             // (the SQL has the comments too: applying it later would bring the old ones back)
             let edited = v.edited();
-            let mut button = ui.add_enabled(!edited && !v.applying && !v.edit_pending, egui::Button::new(tr("Edit comments…")))
+            let def = match &v.columns { Some(Ok(d)) if !v.loading => Some(d), _ => None };
+            let mut button = ui.add_enabled(def.is_some() && !edited && !v.applying, egui::Button::new(tr("Edit comments…")))
                 .on_hover_text(tr("Change the comments of the view and its columns"));
             if edited { button = button.on_disabled_hover_text(tr("Apply or revert the changes to the SQL first")); }
-            let clicked = button.clicked();
-            if clicked || v.edit_pending {
-                match &v.columns {
-                    Some(Ok(d)) => {
-                        action = Action::EditComments(Box::new(d.clone()));
-                        v.edit_pending = false;
-                    }
-                    // a failed load ends the wait: its error is in the Columns section, and a click tries again
-                    Some(Err(_)) if v.edit_pending => v.edit_pending = false,
-                    _ if clicked => {
-                        v.edit_pending = true;
-                        v.columns = None;
-                        // (the Columns section loads them by itself)
-                        if v.section != Section::Columns { action = Action::LoadColumns; }
-                    }
-                    _ => {}
-                }
-            }
+            if let (true, Some(d)) = (button.clicked(), def) { action = Action::EditComments(Box::new(d.clone())); }
         }
         // a synonym: the object it stands for, as "Open declaration" opens it
         if (v.syn || v.db == Some("PUBLIC SYNONYM")) && ui.button(tr("Open target")).on_hover_text(tr("Open the object the synonym stands for")).clicked() {
@@ -703,6 +686,22 @@ mod tests {
             v.section = s;
             assert!(v.needs_load(), "{s:?}");
         }
+    }
+
+    #[test]
+    fn edit_comments_is_in_a_views_columns() {
+        // whether the button is drawn
+        let shown = |v: &mut TableView| {
+            let mut out = egui::Context::default().run_ui(egui::RawInput::default(), |ui| { header(ui, v); });
+            out.textures_delta.clear();
+            out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Edit comments…"))
+        };
+        let mut v = TableView::new("V".into(), true);
+        for s in [Section::Columns, Section::Sql, Section::Data, Section::Triggers, Section::Details] {
+            v.section = s;
+            assert_eq!(shown(&mut v), s == Section::Columns, "{s:?}");
+        }
+        assert!(!shown(&mut TableView::new("EMP".into(), false)) && !shown(&mut TableView::new_view()));
     }
 
     #[test]

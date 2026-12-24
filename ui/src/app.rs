@@ -3153,16 +3153,6 @@ impl eframe::App for App {
                     self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
                 }
             }
-            Some((i, table_view::Action::LoadColumns)) => {
-                let id = self.tabs[i].id;
-                if let Some(v) = self.tabs[i].table_view.as_mut() {
-                    if self.connected {
-                        self.backend.table(v.name.clone(), self.cb(ctx, move |r| Msg::TableViewColumns(id, r)));
-                    } else {
-                        v.columns_loaded(Err(tr("Not connected").into()));
-                    }
-                }
-            }
             Some((i, table_view::Action::EditComments(view))) => {
                 let e = crate::comments_dialog::CommentsEdit::new(schema_of(&self.login.user), *view);
                 self.comments_edit = Some((self.tabs[i].id, e));

@@ -71,11 +71,11 @@ asks first when there is one. Oracle waits while another session uses the object
   column, a syntax error), Oracle refuses that temporary view, the error is shown, and the view stays as it was,
   instead of being replaced by an invalid one. Once the view is replaced, its Columns, Data and Details are read again
   when you next open them.
-  **Edit comments…** (above a view's sections) changes the comment of the view and those of its columns; the dialog's DDL
-  tab shows the statements OK runs (COMMENT ON TABLE, which is for views too, and COMMENT ON COLUMN). An empty field
-  removes the comment. The SQL section shows the comments as well, as COMMENT ON statements after the view: there you
-  can change, add or take out lines, and Apply sets the comments once it has replaced the view. A new view's SQL can
-  have them too.
+  **Edit comments…** (in a view's Columns section) changes the comment of the view and those of its columns; the
+  dialog's DDL tab shows the statements OK runs (COMMENT ON TABLE, which is for views too, and COMMENT ON COLUMN). An
+  empty field removes the comment. The SQL section shows the comments as well, as COMMENT ON statements after the view:
+  there you can change, add or take out lines, and Apply sets the comments once it has replaced the view. A new view's
+  SQL can have them too.
   **New view…** (a button, and in a view's right-click menu, with the VIEW type chosen) opens a tab with only the SQL
   section, holding a CREATE OR REPLACE VIEW to complete; **Create** or F5 checks it the same way and creates the
   view, and the tab then becomes the view's tab with all its sections.
