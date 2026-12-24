@@ -113,6 +113,70 @@ pub fn view_name(ddl: &str) -> Option<(Option<String>, String)> {
     Some((schema, dict(last)))
 }
 
+/// A view's DDL with the COMMENT ON statements after it, as one script.
+pub fn with_comments(ddl: &str, comments: &[String]) -> String {
+    let ddl = ddl.trim_end();
+    if comments.is_empty() { return ddl.to_string(); }
+    // (a `;` at the end of a line comment would be a part of it)
+    let end = match lex(ddl).last() {
+        Some(t) if t.k == K::Comment && t.open => "\n;",
+        Some(t) if &ddl[t.s..t.e] == ";" => "",
+        _ => ";",
+    };
+    format!("{ddl}{end}\n\n{};", comments.join(";\n"))
+}
+
+/// A view's statement without its `;`, and the COMMENT ON statements that follow it, as `with_comments` joins them. A
+/// text with no such statements at its end, or that does not create a view, is left as it is.
+pub fn split_comments(text: &str) -> (&str, Vec<&str>) {
+    if !creates_view(text) { return (text, vec![]); }
+    let parts = split_script(text);
+    let n = parts.iter().rev().take_while(|r| comment_target(&text[(*r).clone()]).is_some()).count();
+    if n == 0 || n == parts.len() { return (text, vec![]); }
+    let (view, comments) = parts.split_at(parts.len() - n);
+    let bare = |s: &'_ str| s.strip_suffix(';').map_or(s.len(), |x| x.trim_end().len());
+    let end = view[view.len() - 1].end;
+    (&text[..bare(&text[..end])], comments.iter().map(|r| &text[r.start..r.start + bare(&text[r.clone()])]).collect())
+}
+
+/// What a `COMMENT ON TABLE | COLUMN … IS` statement comments on: TABLE or COLUMN, and the name's parts, as in the dictionary.
+fn comment_target(sql: &str) -> Option<Vec<String>> {
+    let toks: Vec<Tok> = lex(sql).into_iter().filter(|t| t.k != K::Comment).collect();
+    let is = |i: usize, w: &str| toks.get(i).is_some_and(|t| t.k == K::Ident && sql[t.s..t.e].eq_ignore_ascii_case(w));
+    if !(is(0, "COMMENT") && is(1, "ON") && (is(2, "TABLE") || is(2, "COLUMN"))) { return None; }
+    let end = (3..toks.len()).find(|&i| is(i, "IS"))?;
+    Some(toks[2..end].iter().filter(|t| t.k != K::Punct).map(|t| norm(sql, t)).collect())
+}
+
+/// The statements to run after a view's edited SQL (`sent`; it was `saved` before) for its comments. Those in `sent`
+/// are all run, changed or not, so that they are there even if replacing the view has removed them. Before them, a
+/// comment only `saved` has is removed, unless its column is gone from the view too (ORA-00904).
+pub fn comment_statements(saved: &str, sent: &str) -> Vec<String> {
+    let gone = gone_comments(saved, sent).into_iter().filter_map(|s| {
+        let is = lex(s).into_iter().rfind(|t| t.k == K::Ident)?; // IS, before the text
+        Some(format!("BEGIN\n  EXECUTE IMMEDIATE {};\nEXCEPTION WHEN OTHERS THEN\n  IF SQLCODE <> -904 THEN RAISE; END IF;\nEND;",
+            literal(&format!("{} ''", &s[..is.e]))))
+    });
+    gone.chain(split_comments(sent).1.iter().map(|s| s.to_string())).collect()
+}
+
+/// The comments `saved` has for what has none in `sent`.
+fn gone_comments<'a>(saved: &'a str, sent: &str) -> Vec<&'a str> {
+    // (under another name the SQL makes another view: this one keeps its comments)
+    let same = view_name(saved).is_some_and(|(_, n)| view_name(sent).is_some_and(|(_, m)| m == n));
+    if !same { return vec![]; }
+    let kept: Vec<_> = split_comments(sent).1.into_iter().map(comment_target).collect();
+    split_comments(saved).1.into_iter().filter(|s| !kept.contains(&comment_target(s))).collect()
+}
+
+/// What is known of a view that has been replaced with `sent` (it was `saved` before), when not all the statements for
+/// its comments have worked: it may have those of either text, so that the next `comment_statements` removes them all.
+pub fn with_either_comments(saved: &str, sent: &str) -> String {
+    let (view, new) = split_comments(sent);
+    let all: Vec<String> = gone_comments(saved, sent).into_iter().chain(new).map(String::from).collect();
+    with_comments(view, &all)
+}
+
 /// Whether `sql` creates or replaces a view.
 pub fn creates_view(sql: &str) -> bool { view_head(sql.trim()).is_some() }
 
@@ -619,6 +683,65 @@ mod tests {
         assert_eq!(typed_literal("2026-11-20 14:05:09.25 +02:00", ColKind::Timestamp),
             "TO_TIMESTAMP_TZ('2026-11-20 14:05:09.25 +02:00', 'YYYY-MM-DD HH24:MI:SS.FF TZH:TZM')");
         assert_eq!(typed_literal("O'Neil", ColKind::Other), "'O''Neil'");
+    }
+
+    #[test]
+    fn view_comments() {
+        let view = "CREATE OR REPLACE FORCE VIEW \"HR\".\"V\" (\"A\") AS \n  select 1 a from dual";
+        let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let c = own(&["COMMENT ON TABLE \"V\" IS 'x; y'", "COMMENT ON COLUMN \"V\".\"A\" IS 'It''s\n\nA'"]);
+        let text = with_comments(view, &c);
+        assert_eq!(text, format!("{view};\n\n{};\n{};", c[0], c[1]));
+        assert_eq!(split_comments(&text), (view, vec![c[0].as_str(), c[1].as_str()]));
+        // no comments: the text as it is
+        assert_eq!(with_comments(view, &[]), view);
+        assert_eq!(split_comments("create view v as select 1 a from dual;"), ("create view v as select 1 a from dual;", vec![]));
+        // a view that ends with a line comment, or in a function's `;`
+        let noted = format!("{view} -- one");
+        assert_eq!(with_comments(&noted, &c), format!("{noted}\n;\n\n{};\n{};", c[0], c[1]));
+        assert_eq!(split_comments(&with_comments(&noted, &c)).0, noted);
+        let func = "create view v as with function f return number is begin return 1; end; select f a from dual";
+        assert_eq!(split_comments(&with_comments(func, &c)), (func, vec![c[0].as_str(), c[1].as_str()]));
+        // written by hand, the last one without its `;`; only comments at the end are taken off
+        let hand = "create view v as select 1 a from dual;\n-- about it\ncomment on table v is 'x' ;\ncomment on column v.a is 'y'";
+        assert_eq!(split_comments(hand), ("create view v as select 1 a from dual", vec!["comment on table v is 'x'", "comment on column v.a is 'y'"]));
+        for t in ["comment on table v is 'x';", "create view v as select 1 a from dual; select 2 from dual;",
+            "select 1 a from dual; comment on table v is 'x';"] {
+            assert_eq!(split_comments(t), (t, vec![]));
+        }
+    }
+
+    #[test]
+    fn comments_run_after_a_view() {
+        let saved = "CREATE OR REPLACE VIEW \"V\" AS SELECT 1 A, 2 B FROM DUAL;\n\nCOMMENT ON TABLE \"V\" IS 'It is';\nCOMMENT ON COLUMN \"V\".\"B\" IS 'b';";
+        // unchanged ones too; the same target written another way is not removed
+        let sent = "create or replace view v as select 1 a, 2 b from dual;\ncomment on table v is 'New';\ncomment on column v.b is 'b';";
+        assert_eq!(comment_statements(saved, sent), ["comment on table v is 'New'", "comment on column v.b is 'b'"]);
+        // one taken out is removed, first
+        let sent = "create or replace view v as select 1 a from dual;\ncomment on column v.a is 'a';";
+        let run = comment_statements(saved, sent);
+        assert_eq!(run.len(), 3);
+        assert!(run[0].contains("EXECUTE IMMEDIATE 'COMMENT ON TABLE \"V\" IS ''''';"), "{}", run[0]);
+        assert!(run[1].contains("EXECUTE IMMEDIATE 'COMMENT ON COLUMN \"V\".\"B\" IS ''''';"), "{}", run[1]);
+        assert_eq!(run[2], "comment on column v.a is 'a'");
+        // another view, or a new one: nothing to remove
+        assert!(comment_statements(saved, "create view w as select 1 a from dual").is_empty());
+        assert!(comment_statements("", "create view w as select 1 a from dual").is_empty());
+    }
+
+    #[test]
+    fn comments_not_all_set() {
+        // A's comment may have been set and those of the view and B not removed: taken out, all three are removed
+        let saved = "CREATE OR REPLACE VIEW \"V\" AS SELECT 1 A, 2 B FROM DUAL;\n\nCOMMENT ON TABLE \"V\" IS 'It is';\nCOMMENT ON COLUMN \"V\".\"B\" IS 'b';";
+        let sent = "create or replace view v as select 1 a, 2 b from dual;\ncomment on column v.a is 'a';";
+        let known = with_either_comments(saved, sent);
+        assert!(known.starts_with("create or replace view v as select 1 a, 2 b from dual;\n"), "{known}");
+        assert_eq!(split_comments(&known).1.len(), 3, "{known}");
+        assert_eq!(comment_statements(&known, sent).len(), 3);
+        assert_eq!(comment_statements(&known, "create or replace view v as select 1 a, 2 b from dual").len(), 3);
+        // the comments of the view it was before, under another name, are not this one's
+        let known = with_either_comments(saved, "create view w as select 1 a from dual;\ncomment on table w is 'w';");
+        assert_eq!(split_comments(&known).1, ["comment on table w is 'w'"]);
     }
 
     #[test]

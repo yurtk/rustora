@@ -100,12 +100,12 @@ pub fn source(c: &Connection, r: &ObjReq) -> Result<SourceResp> {
         "PUBLIC SYNONYM" => ("SYNONYM", Some("PUBLIC")),
         "PUBLIC DATABASE LINK" => ("DB_LINK", Some("PUBLIC")),
         "TABLESPACE" | "USER" => (r.kind.as_str(), None),
-        "RECYCLE BIN" => return Ok(SourceResp { text: recycle_sql(c, recycle_name(&r.name))? }),
+        "RECYCLE BIN" => return Ok(SourceResp { text: recycle_sql(c, recycle_name(&r.name))?, comments: vec![] }),
         _ => ("", None),
     };
     if !kind.is_empty() {
         let text = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL(:1, :2, :3) FROM dual", &[&kind, &r.name, &schema])?;
-        return Ok(SourceResp { text: text.trim().to_string() });
+        return Ok(SourceResp { text: text.trim().to_string(), comments: vec![] });
     }
     // scheduler objects: DBMS_SCHEDULER calls that create them
     // (DBMS_METADATA's names: scheduler objects are DBMS_SCHEDULER calls, a database link is a DB_LINK)
@@ -115,7 +115,22 @@ pub fn source(c: &Connection, r: &ObjReq) -> Result<SourceResp> {
         k => k.replace(' ', "_"),
     };
     let text = c.query_row_as::<String>("SELECT DBMS_METADATA.GET_DDL(:1, :2) FROM dual", &[&kind, &r.name])?;
-    Ok(SourceResp { text: text.trim().to_string() })
+    let comments = if r.kind == "VIEW" { view_comments(c, &r.name)? } else { vec![] };
+    Ok(SourceResp { text: text.trim().to_string(), comments })
+}
+
+/// The COMMENT ON statements for the comments a view of the current user and its columns have.
+fn view_comments(c: &Connection, name: &str) -> Result<Vec<String>> {
+    let comment = c.query_as::<Option<String>>("SELECT comments FROM user_tab_comments WHERE table_name = :t", &[&name])?
+        .next().transpose()?.flatten().unwrap_or_default();
+    let columns = c.query_as::<(String, String)>(
+        "SELECT c.column_name, cc.comments FROM user_tab_columns c
+           JOIN user_col_comments cc ON cc.table_name = c.table_name AND cc.column_name = c.column_name
+          WHERE c.table_name = :t AND cc.comments IS NOT NULL ORDER BY c.column_id", &[&name])?
+        .map(|r| r.map(|(name, comment)| ColumnDef { name: display_name(&name), comment, ..Default::default() }))
+        .collect::<Result<Vec<_>, _>>()?;
+    let def = TableDef { name: display_name(name), comment, columns, ..Default::default() };
+    Ok(common::table::view_comments_sql(&TableDef::default(), &def))
 }
 
 /// Resolves a name as written in SQL or PL/SQL (`EMP`, `HR.EMP`, `PKG.PROC`, a synonym, ...) to the object it

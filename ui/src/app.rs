@@ -84,6 +84,10 @@ enum Msg {
     ScriptStep(u64, Result<RunOut, String>),
     /// A view's edited SQL was run: tab, the SQL, the outcome.
     ViewApplied(u64, String, Result<RunOut, String>),
+    /// The comments in a view's SQL were set after it: tab, the SQL, the view's outcome, the comments'.
+    ViewCommented(u64, String, Result<RunOut, String>, Result<String, String>),
+    /// A view's comments were changed in the Edit comments dialog: its tab, and the result.
+    CommentsSet(u64, Result<String, String>),
     /// The edited view was created under a temporary name to check it (tab, the SQL, the temporary view, outcome).
     ViewChecked(u64, String, String, Result<RunOut, String>),
     /// The temporary view was dropped: now the view itself is replaced (tab, the SQL).
@@ -963,6 +967,8 @@ pub struct App {
     seq_edit: Option<(u64, crate::seq_dialog::SeqEdit)>,
     /// The Edit materialized view dialog, and the tab of the materialized view.
     mview_edit: Option<(u64, crate::mview_dialog::MviewEdit)>,
+    /// A view's comments being edited in a dialog, from its tab (id).
+    comments_edit: Option<(u64, crate::comments_dialog::CommentsEdit)>,
     /// New bind values to write to disk at once (otherwise the app's state is saved only every 30 s and on exit).
     bind_values_changed: bool,
     /// Restore or purge of a recycle bin object, waiting for an answer (see `recycle_dialog`).
@@ -1029,7 +1035,7 @@ impl App {
             backend: Backend::default(), connected: false, login, kind: 0, db_list: false, db_kind: 0, filter: String::new(),
             objects: vec![], active: 0, next_id: 1, status: tr("Not connected").into(), status_error: None, cols: ColCache::new(), jumps: HashMap::new(), names: vec![], sources: BTreeSet::new(), compare: None, whole_reads: vec![], tablespaces: vec![], theme, inbox: Default::default(), focus_password: true, page_size, autocommit,
             open_tx: false, back: vec![], decl_from: None, tx_busy: false, close_prompt: false, close_ok: false, about: Default::default(), settings: Default::default(), regional, locale, nls_default: None, nls_applied: None, nls_pending: false, save_password, close_ask: None, file_dialog: false, blob: None, blob_encoding,
-            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, dirs_saved: (files::open_dir(), files::save_dir()), recycle_ask: None, recompile_ask: None, recompiling: None, recompile_errors: None, seq_edit: None, mview_edit: None,
+            sessions, session_owner: None, drop_table: None, diff_apply: None, bind_values, bind_ask: None, bind_values_changed: false, searches_saved: vec![], disk_looked: 0., disk_looking: false, logout_ask: false, editor_shown: None, cursor_pos: None, session_dirty: false, dirs_saved: (files::open_dir(), files::save_dir()), recycle_ask: None, recompile_ask: None, recompiling: None, recompile_errors: None, seq_edit: None, mview_edit: None, comments_edit: None,
             tabs: vec![Tab::new(0, "SQL 1".into(), "select * from dual".into(), false)],
         }
     }
@@ -1334,9 +1340,40 @@ impl App {
     }
 
     /// Runs a view's edited SQL (CREATE OR REPLACE VIEW …) for the tab `id`.
-    fn apply_view(&mut self, ctx: &egui::Context, id: u64, sql: String) {
-        let sent = sql.clone();
+    fn apply_view(&mut self, ctx: &egui::Context, id: u64, sent: String) {
+        let sql = common::sql::split_comments(&sent).0.to_string();
         self.backend.run(sql, self.page_size, None, self.autocommit, Default::default(), self.cb(ctx, move |r| Msg::ViewApplied(id, sent, r)));
+    }
+
+    /// A view's SQL `sent` has been run (`r`), and then the statements for its comments (`comments`: why they failed).
+    fn view_applied(&mut self, ctx: &egui::Context, id: u64, sent: String, r: Result<RunOut, String>, comments: Option<String>) {
+        let shown = |e: String| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e };
+        let r = r.map_err(shown).map(|o| {
+            self.open_tx = o.open_tx;
+            match o.resp { RunResp::Message(m) => m, _ => "Done".to_string() }
+        });
+        let created = r.is_ok();
+        if created {
+            self.cols.clear(); // the view's columns may have changed
+            self.load_names(ctx);
+            self.refresh(ctx); // a new view; and what uses a changed one may be invalid now, or valid again
+        }
+        let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
+        let name = common::sql::view_name(&sent).map(|(_, n)| n);
+        let Some(v) = t.table_view.as_mut() else { return };
+        let new = v.is_new();
+        match comments {
+            Some(e) => v.comments_failed(&sent, trf!("The view is applied, but not all of its comments: {}", shown(e))),
+            None => v.apply_done(sent, r),
+        }
+        // a new view: the tab is now the view's, with all its sections
+        if let (true, true, Some(name)) = (new, created, name) {
+            v.created(name.clone());
+            t.sql = format!("select * from {}", common::table::display_name(&name));
+            t.saved_sql = t.sql.clone();
+            self.status = trf!("View {} created", common::table::display_name(&name));
+            t.title = name;
+        }
     }
 
     fn open_table_editor(&mut self, ctx: &egui::Context, name: Option<String>) {
@@ -1952,7 +1989,7 @@ impl App {
                 v.columns_loaded(r);
             },
             Msg::TableViewDdl(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
-                v.ddl_loaded(r.map(|s| s.text));
+                v.ddl_loaded(r.map(|s| common::sql::with_comments(&s.text, &s.comments)));
             },
             Msg::TableViewDetails(id, r) => if let Some(v) = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()) {
                 v.details_loaded(r.map_err(|e| crate::i18n::tr_msg(&e)));
@@ -1979,30 +2016,30 @@ impl App {
             },
             Msg::ViewCheckDropped(id, sent) => self.apply_view(ctx, id, sent),
             Msg::ViewApplied(id, sent, r) => {
-                let r = r.map_err(|e| if common::is_cancelled(&e) { tr("Cancelled").to_string() } else { e }).map(|o| {
-                    self.open_tx = o.open_tx;
-                    match o.resp { RunResp::Message(m) => m, _ => "Done".to_string() }
-                });
-                if r.is_ok() {
-                    self.cols.clear(); // the view's columns may have changed
-                    self.load_names(ctx);
-                    self.refresh(ctx); // a new view; and what uses a changed one may be invalid now, or valid again
+                // its comments are set after it
+                let v = self.tabs.iter().find(|t| t.id == id).and_then(|t| t.table_view.as_ref());
+                let comments = v.filter(|_| r.is_ok()).map(|v| v.comment_statements(&sent)).unwrap_or_default();
+                if comments.is_empty() {
+                    self.view_applied(ctx, id, sent, r, None);
+                } else {
+                    self.backend.exec(comments, self.cb(ctx, move |c| Msg::ViewCommented(id, sent, r, c)));
                 }
-                let created = r.is_ok();
-                if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
-                    let name = common::sql::view_name(&sent).map(|(_, n)| n);
-                    if let Some(v) = t.table_view.as_mut() {
-                        let new = v.is_new();
-                        v.apply_done(sent, r);
-                        // a new view: the tab is now the view's, with all its sections
-                        if let (true, true, Some(name)) = (new, created, name) {
-                            v.created(name.clone());
-                            t.sql = format!("select * from {}", common::table::display_name(&name));
-                            t.saved_sql = t.sql.clone();
-                            self.status = trf!("View {} created", common::table::display_name(&name));
-                            t.title = name;
-                        }
+            }
+            Msg::ViewCommented(id, sent, r, c) => self.view_applied(ctx, id, sent, r, c.err()),
+            Msg::CommentsSet(id, r) => {
+                self.open_tx = false; // DDL commits
+                // (when one failed, those before it are set; the section shown is read again by itself)
+                let view = self.tabs.iter_mut().find(|t| t.id == id).and_then(|t| t.table_view.as_mut()).map(|v| { v.commented(); v.name.clone() });
+                match r {
+                    Ok(_) => {
+                        self.comments_edit = None;
+                        dialog_closed(ctx);
+                        if let Some(name) = view { self.status = trf!("Comments of view {} changed", common::table::display_name(&name)); }
                     }
+                    Err(e) => if let Some((_, d)) = self.comments_edit.as_mut() {
+                        d.busy = false;
+                        d.error = Some(crate::i18n::tr_msg(&e).to_string());
+                    },
                 }
             }
             // your own tables and views open in their Columns / Data / SQL tab, as from the object browser
@@ -3093,7 +3130,7 @@ impl eframe::App for App {
                 // first created without FORCE under another name: a query with errors is refused there, and the view
                 // keeps working; a statement that is not CREATE VIEW is run as it is
                 let tmp = format!("RUSTORA_CHK_{:08X}", ((ctx.input(|i| i.time) * 1e6) as u64 ^ id.rotate_left(32)) & 0xFFFF_FFFF);
-                match common::sql::view_check(&sql, &tmp) {
+                match common::sql::view_check(common::sql::split_comments(&sql).0, &tmp) {
                     Some((check, name)) => self.backend.run(check, 1, None, self.autocommit, Default::default(),
                         self.cb(ctx, move |r| Msg::ViewChecked(id, sql, name, r))),
                     None => self.apply_view(ctx, id, sql),
@@ -3115,6 +3152,20 @@ impl eframe::App for App {
                     let req = ObjReq { kind: v.kind().into(), name: v.name.clone() };
                     self.backend.details(req, self.cb(ctx, move |r| Msg::TableViewDetails(id, r)));
                 }
+            }
+            Some((i, table_view::Action::LoadColumns)) => {
+                let id = self.tabs[i].id;
+                if let Some(v) = self.tabs[i].table_view.as_mut() {
+                    if self.connected {
+                        self.backend.table(v.name.clone(), self.cb(ctx, move |r| Msg::TableViewColumns(id, r)));
+                    } else {
+                        v.columns_loaded(Err(tr("Not connected").into()));
+                    }
+                }
+            }
+            Some((i, table_view::Action::EditComments(view))) => {
+                let e = crate::comments_dialog::CommentsEdit::new(schema_of(&self.login.user), *view);
+                self.comments_edit = Some((self.tabs[i].id, e));
             }
             // restoring runs at once (unless it would commit an open transaction); purging asks first
             Some((i, table_view::Action::Recycle { sql, purge, what })) if self.connected => {
@@ -3232,6 +3283,19 @@ impl eframe::App for App {
                 }
                 Some(crate::mview_dialog::Answer::Apply(_)) => e.error = Some(tr("Not connected").into()),
                 Some(crate::mview_dialog::Answer::Cancel) => self.mview_edit = None,
+                None => {}
+            }
+        }
+        if let Some((tab, e)) = self.comments_edit.as_mut() {
+            match crate::comments_dialog::show(ctx, e) {
+                Some(crate::comments_dialog::Answer::Apply(stmts)) if self.connected => {
+                    e.busy = true;
+                    e.error = None;
+                    let id = *tab;
+                    self.backend.exec(stmts, self.cb(ctx, move |r| Msg::CommentsSet(id, r)));
+                }
+                Some(crate::comments_dialog::Answer::Apply(_)) => e.error = Some(tr("Not connected").into()),
+                Some(crate::comments_dialog::Answer::Cancel) => self.comments_edit = None,
                 None => {}
             }
         }
@@ -3526,7 +3590,7 @@ pub(crate) const KW: &[&str] = &[
     "VARCHAR2","NUMBER","DATE","TIMESTAMP","CLOB","BLOB","BOOLEAN","INTEGER","CHAR","ASC","DESC","FOR","LIMIT","OFFSET","ROWS","ONLY",
     "OF","EACH","ROW","BEFORE","AFTER","INSTEAD","OTHERS","PRIOR","CONNECT","START","NATURAL","PARTITION","OVER","WITHIN","FIRST",
     "LAST","NEXT","NULLS","RECORD","CONSTANT","NOCOPY","SIBLINGS","FOUND","NOTFOUND","ROWCOUNT","ISOPEN","TRUE","FALSE",
-    "LATERAL",
+    "LATERAL","COMMENT","COLUMN",
 ];
 
 /// Whether "Open declaration" is offered for a name: not for an SQL keyword (`SELECT`, `NUMBER`, `DUAL`, …) or a

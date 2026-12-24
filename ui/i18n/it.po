@@ -61,7 +61,7 @@ msgstr "La tabella {} torna con il suo nome originale."
 msgid "This commits your open transaction, as all DDL does."
 msgstr "Questo esegue il commit della transazione aperta, come ogni DDL."
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -203,6 +203,18 @@ msgid "Language and territory not set: \"{}\" / \"{}\" are not valid names"
 msgstr "Lingua e territorio non impostati: «{}» / «{}» non sono nomi validi"
 
 #: ui/src/app.rs
+msgid "Cancelled"
+msgstr "Annullato"
+
+#: ui/src/app.rs
+msgid "The view is applied, but not all of its comments: {}"
+msgstr "La vista è applicata, ma non tutti i suoi commenti: {}"
+
+#: ui/src/app.rs
+msgid "View {} created"
+msgstr "Vista {} creata"
+
+#: ui/src/app.rs
 msgid "BLOB texts that are not UTF-8 now open as {}"
 msgstr "I testi BLOB che non sono UTF-8 ora si aprono come {}"
 
@@ -221,10 +233,6 @@ msgstr "Esecuzione dell’istruzione {} di {}…"
 #: ui/src/app.rs
 msgid "dropped"
 msgstr "eliminato"
-
-#: ui/src/app.rs
-msgid "Cancelled"
-msgstr "Annullato"
 
 #: ui/src/app.rs
 msgid "{} compiled: it is valid now"
@@ -263,8 +271,8 @@ msgid "Not applied, the view would have errors: {}"
 msgstr "Non applicato, la vista avrebbe errori: {}"
 
 #: ui/src/app.rs
-msgid "View {} created"
-msgstr "Vista {} creata"
+msgid "Comments of view {} changed"
+msgstr "Commenti della vista {} modificati"
 
 #: ui/src/app.rs
 msgid "Opened {} {}"
@@ -985,7 +993,7 @@ msgstr "Mantieni il testo dell'editor; Salva lo scrive sopra il file"
 msgid "The file has changed on disk and is not UTF-8 text now; the editor keeps its text."
 msgstr "Il file è stato modificato sul disco e ora non è testo UTF-8; l'editor mantiene il suo testo."
 
-#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "OK"
 msgstr "OK"
 
@@ -1213,7 +1221,7 @@ msgstr "Elimina"
 msgid "Loading…"
 msgstr "Caricamento…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Name"
 msgstr "Nome"
 
@@ -1334,7 +1342,7 @@ msgstr "Pianificato; un job disabilitato viene eseguito solo con «Esegui ora»"
 msgid "Drop the job when it has run for the last time"
 msgstr "Elimina il job dopo l'ultima esecuzione"
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/comments_dialog.rs
 msgid "Comments"
 msgstr "Commenti"
 
@@ -1387,7 +1395,7 @@ msgstr "Esegui l'SQL qui sotto"
 msgid "Load the structure from the database again"
 msgstr "Ricarica la struttura dal database"
 
-#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "No changes"
 msgstr "Nessuna modifica"
 
@@ -1568,6 +1576,18 @@ msgstr "Trigger"
 #: ui/src/table_view.rs
 msgid "Edit…"
 msgstr "Modifica…"
+
+#: ui/src/table_view.rs
+msgid "Edit comments…"
+msgstr "Modifica commenti…"
+
+#: ui/src/table_view.rs
+msgid "Change the comments of the view and its columns"
+msgstr "Modifica i commenti della vista e delle sue colonne"
+
+#: ui/src/table_view.rs
+msgid "Apply or revert the changes to the SQL first"
+msgstr "Prima applica o ripristina le modifiche all'SQL"
 
 #: ui/src/table_view.rs
 msgid "Open target"
@@ -2055,7 +2075,7 @@ msgstr "Fai clic su un giorno per usarlo con quest’ora"
 msgid "Prompts"
 msgstr "Parametri"
 
-#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "Owner"
 msgstr "Proprietario"
 
@@ -2124,7 +2144,7 @@ msgstr "Modifica sequenza"
 msgid "Properties"
 msgstr "Proprietà"
 
-#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "Run the statements on the DDL tab"
 msgstr "Esegui le istruzioni della scheda DDL"
 
@@ -2227,6 +2247,14 @@ msgstr "Ultimo aggiornamento"
 #: ui/src/mview_dialog.rs
 msgid "Staleness"
 msgstr "Stato di aggiornamento"
+
+#: ui/src/comments_dialog.rs
+msgid "Edit comments"
+msgstr "Modifica commenti"
+
+#: ui/src/comments_dialog.rs
+msgid "View comment"
+msgstr "Commento della vista"
 
 #: ui/src/diff_view.rs
 msgid "Compare again"

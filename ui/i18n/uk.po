@@ -61,7 +61,7 @@ msgstr "Таблиця {} повернеться під своєю початк�
 msgid "This commits your open transaction, as all DDL does."
 msgstr "Це зафіксує вашу відкриту транзакцію, як і будь-який DDL."
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr "Скасувати"
 
@@ -203,6 +203,18 @@ msgid "Language and territory not set: \"{}\" / \"{}\" are not valid names"
 msgstr "Мову й територію не встановлено: «{}» / «{}» - недопустимі назви"
 
 #: ui/src/app.rs
+msgid "Cancelled"
+msgstr "Скасовано"
+
+#: ui/src/app.rs
+msgid "The view is applied, but not all of its comments: {}"
+msgstr "Подання застосовано, але не всі його коментарі: {}"
+
+#: ui/src/app.rs
+msgid "View {} created"
+msgstr "Подання {} створено"
+
+#: ui/src/app.rs
 msgid "BLOB texts that are not UTF-8 now open as {}"
 msgstr "Тексти BLOB не в UTF-8 тепер відкриваються як {}"
 
@@ -221,10 +233,6 @@ msgstr "Виконується оператор {} з {}…"
 #: ui/src/app.rs
 msgid "dropped"
 msgstr "видалена"
-
-#: ui/src/app.rs
-msgid "Cancelled"
-msgstr "Скасовано"
 
 #: ui/src/app.rs
 msgid "{} compiled: it is valid now"
@@ -263,8 +271,8 @@ msgid "Not applied, the view would have errors: {}"
 msgstr "Не застосовано, подання матиме помилки: {}"
 
 #: ui/src/app.rs
-msgid "View {} created"
-msgstr "Подання {} створено"
+msgid "Comments of view {} changed"
+msgstr "Коментарі подання {} змінено"
 
 #: ui/src/app.rs
 msgid "Opened {} {}"
@@ -985,7 +993,7 @@ msgstr "Залишити текст редактора; «Зберегти» з�
 msgid "The file has changed on disk and is not UTF-8 text now; the editor keeps its text."
 msgstr "Файл змінено на диску, і тепер це не текст UTF-8; редактор зберігає свій текст."
 
-#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "OK"
 msgstr "OK"
 
@@ -1213,7 +1221,7 @@ msgstr "Видалити"
 msgid "Loading…"
 msgstr "Завантаження…"
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Name"
 msgstr "Назва"
 
@@ -1334,7 +1342,7 @@ msgstr "Заплановано до запуску; вимкнене завда�
 msgid "Drop the job when it has run for the last time"
 msgstr "Видалити завдання після останнього запуску"
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/comments_dialog.rs
 msgid "Comments"
 msgstr "Коментарі"
 
@@ -1387,7 +1395,7 @@ msgstr "Виконати SQL нижче"
 msgid "Load the structure from the database again"
 msgstr "Завантажити структуру з бази даних ще раз"
 
-#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "No changes"
 msgstr "Змін немає"
 
@@ -1568,6 +1576,18 @@ msgstr "Тригери"
 #: ui/src/table_view.rs
 msgid "Edit…"
 msgstr "Змінити…"
+
+#: ui/src/table_view.rs
+msgid "Edit comments…"
+msgstr "Редагувати коментарі…"
+
+#: ui/src/table_view.rs
+msgid "Change the comments of the view and its columns"
+msgstr "Змінити коментарі подання та його стовпців"
+
+#: ui/src/table_view.rs
+msgid "Apply or revert the changes to the SQL first"
+msgstr "Спочатку застосуйте або скасуйте зміни в SQL"
 
 #: ui/src/table_view.rs
 msgid "Open target"
@@ -2055,7 +2075,7 @@ msgstr "Клацніть день, щоб узяти його з цим часо
 msgid "Prompts"
 msgstr "Параметри"
 
-#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "Owner"
 msgstr "Власник"
 
@@ -2124,7 +2144,7 @@ msgstr "Зміна послідовності"
 msgid "Properties"
 msgstr "Властивості"
 
-#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "Run the statements on the DDL tab"
 msgstr "Виконати оператори з вкладки DDL"
 
@@ -2227,6 +2247,14 @@ msgstr "Останнє оновлення"
 #: ui/src/mview_dialog.rs
 msgid "Staleness"
 msgstr "Актуальність"
+
+#: ui/src/comments_dialog.rs
+msgid "Edit comments"
+msgstr "Редагування коментарів"
+
+#: ui/src/comments_dialog.rs
+msgid "View comment"
+msgstr "Коментар подання"
 
 #: ui/src/diff_view.rs
 msgid "Compare again"

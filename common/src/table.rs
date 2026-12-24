@@ -211,6 +211,21 @@ pub fn mview_alter_sql(orig: &MviewDef, new: &MviewDef) -> Vec<String> {
     v
 }
 
+/// The statements that give view `new` its comments, its own and its columns', where they differ from `orig`'s; an
+/// empty one removes the comment. (A view's own comment is set with COMMENT ON TABLE.) The names are quoted, as
+/// DBMS_METADATA has them: a column may be named by a reserved word.
+pub fn view_comments_sql(orig: &TableDef, new: &TableDef) -> Vec<String> {
+    let q = |n: &str| format!("\"{}\"", dict_name(n));
+    let view = q(&new.name);
+    let mut v = vec![];
+    if new.comment != orig.comment { v.push(format!("COMMENT ON TABLE {view} IS {}", quote(&new.comment))); }
+    for c in &new.columns {
+        let before = orig.columns.iter().find(|o| o.name == c.name).map_or("", |o| o.comment.as_str());
+        if c.comment != before { v.push(format!("COMMENT ON COLUMN {view}.{} IS {}", q(&c.name), quote(&c.comment))); }
+    }
+    v
+}
+
 /// `DROP VIEW` for a view named as in the dictionary, with CASCADE CONSTRAINTS (the foreign keys that refer to the
 /// view's own constraints). A view has no PURGE: it does not go to the recycle bin.
 pub fn drop_view_sql(name: &str, cascade: bool) -> String {
@@ -597,6 +612,21 @@ pub fn ddl(orig: Option<&TableDef>, t: &TableDef) -> Result<Vec<String>, String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn view_comments() {
+        let col = |name: &str, comment: &str| ColumnDef { name: name.into(), comment: comment.into(), ..Default::default() };
+        let view = |comment: &str, columns| TableDef { name: "V_EMP".into(), comment: comment.into(), columns, ..Default::default() };
+        let orig = view("", vec![col("ID", "Key"), col("\"Full name\"", ""), col("DATE", "Hired")]);
+        assert!(view_comments_sql(&orig, &orig).is_empty());
+        let new = view("The staff's list", vec![col("ID", ""), col("\"Full name\"", "First and last"), col("DATE", "Hired")]);
+        assert_eq!(view_comments_sql(&orig, &new), [
+            "COMMENT ON TABLE \"V_EMP\" IS 'The staff''s list'", "COMMENT ON COLUMN \"V_EMP\".\"ID\" IS ''",
+            "COMMENT ON COLUMN \"V_EMP\".\"Full name\" IS 'First and last'"]);
+        // all there are
+        assert_eq!(view_comments_sql(&TableDef::default(), &orig), [
+            "COMMENT ON COLUMN \"V_EMP\".\"ID\" IS 'Key'", "COMMENT ON COLUMN \"V_EMP\".\"DATE\" IS 'Hired'"]);
+    }
 
     #[test]
     fn mviews() {

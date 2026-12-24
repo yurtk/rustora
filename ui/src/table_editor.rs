@@ -52,7 +52,7 @@ impl TableEditor {
 }
 
 /// A grid text field, in `color` when its value differs from the database.
-fn field(text: &mut String, width: f32, color: Option<Color32>) -> egui::TextEdit<'_> {
+pub(crate) fn field(text: &mut String, width: f32, color: Option<Color32>) -> egui::TextEdit<'_> {
     let t = egui::TextEdit::singleline(text).desired_width(width);
     match color { Some(c) => t.text_color(c), None => t }
 }

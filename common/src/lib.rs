@@ -32,7 +32,12 @@ pub struct ObjItem { pub name: String, #[serde(default)] pub invalid: bool }
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Recompiled { pub invalid: bool, pub errors: Vec<CompileError> }
 #[derive(Serialize, Deserialize)]
-pub struct SourceResp { pub text: String }
+pub struct SourceResp {
+    pub text: String,
+    /// A view's COMMENT ON statements, for its own comment and its columns'.
+    #[serde(default)]
+    pub comments: Vec<String>,
+}
 #[derive(Serialize, Deserialize)]
 pub struct RunReq {
     pub sql: String,

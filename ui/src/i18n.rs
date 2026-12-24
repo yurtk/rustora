@@ -256,7 +256,7 @@ mod tests {
         ("drop_table.rs", include_str!("drop_table.rs")),
         ("bind_dialog.rs", include_str!("bind_dialog.rs")),
         ("seq_dialog.rs", include_str!("seq_dialog.rs")),
-        ("mview_dialog.rs", include_str!("mview_dialog.rs")),
+        ("mview_dialog.rs", include_str!("mview_dialog.rs")), ("comments_dialog.rs", include_str!("comments_dialog.rs")),
         ("diff_view.rs", include_str!("diff_view.rs")), ("diff_apply.rs", include_str!("diff_apply.rs")),
     ];
 

@@ -23,6 +23,7 @@ mod table_editor;
 mod table_view;
 mod job_view;
 mod mview_dialog;
+mod comments_dialog;
 mod outline_panel;
 mod run_log;
 #[cfg(not(target_arch = "wasm32"))] #[path = "backend_native.rs"] mod backend;

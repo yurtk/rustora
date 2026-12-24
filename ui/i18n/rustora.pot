@@ -61,7 +61,7 @@ msgstr ""
 msgid "This commits your open transaction, as all DDL does."
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr ""
 
@@ -203,6 +203,18 @@ msgid "Language and territory not set: \"{}\" / \"{}\" are not valid names"
 msgstr ""
 
 #: ui/src/app.rs
+msgid "Cancelled"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "The view is applied, but not all of its comments: {}"
+msgstr ""
+
+#: ui/src/app.rs
+msgid "View {} created"
+msgstr ""
+
+#: ui/src/app.rs
 msgid "BLOB texts that are not UTF-8 now open as {}"
 msgstr ""
 
@@ -220,10 +232,6 @@ msgstr ""
 
 #: ui/src/app.rs
 msgid "dropped"
-msgstr ""
-
-#: ui/src/app.rs
-msgid "Cancelled"
 msgstr ""
 
 #: ui/src/app.rs
@@ -263,7 +271,7 @@ msgid "Not applied, the view would have errors: {}"
 msgstr ""
 
 #: ui/src/app.rs
-msgid "View {} created"
+msgid "Comments of view {} changed"
 msgstr ""
 
 #: ui/src/app.rs
@@ -985,7 +993,7 @@ msgstr ""
 msgid "The file has changed on disk and is not UTF-8 text now; the editor keeps its text."
 msgstr ""
 
-#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/app.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "OK"
 msgstr ""
 
@@ -1213,7 +1221,7 @@ msgstr ""
 msgid "Loading…"
 msgstr ""
 
-#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/diff_apply.rs
+#: ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Name"
 msgstr ""
 
@@ -1334,7 +1342,7 @@ msgstr ""
 msgid "Drop the job when it has run for the last time"
 msgstr ""
 
-#: ui/src/job_view.rs
+#: ui/src/job_view.rs ui/src/comments_dialog.rs
 msgid "Comments"
 msgstr ""
 
@@ -1387,7 +1395,7 @@ msgstr ""
 msgid "Load the structure from the database again"
 msgstr ""
 
-#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/table_editor.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "No changes"
 msgstr ""
 
@@ -1567,6 +1575,18 @@ msgstr ""
 
 #: ui/src/table_view.rs
 msgid "Edit…"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Edit comments…"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Change the comments of the view and its columns"
+msgstr ""
+
+#: ui/src/table_view.rs
+msgid "Apply or revert the changes to the SQL first"
 msgstr ""
 
 #: ui/src/table_view.rs
@@ -2055,7 +2075,7 @@ msgstr ""
 msgid "Prompts"
 msgstr ""
 
-#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/drop_table.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "Owner"
 msgstr ""
 
@@ -2124,7 +2144,7 @@ msgstr ""
 msgid "Properties"
 msgstr ""
 
-#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs
+#: ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs
 msgid "Run the statements on the DDL tab"
 msgstr ""
 
@@ -2226,6 +2246,14 @@ msgstr ""
 
 #: ui/src/mview_dialog.rs
 msgid "Staleness"
+msgstr ""
+
+#: ui/src/comments_dialog.rs
+msgid "Edit comments"
+msgstr ""
+
+#: ui/src/comments_dialog.rs
+msgid "View comment"
 msgstr ""
 
 #: ui/src/diff_view.rs

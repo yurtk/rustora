@@ -1,8 +1,9 @@
 //! A table's, view's or sequence's tab, opened by double-clicking it in the object browser (a sequence has only the
 //! Details and SQL sections): its Columns, Data, Triggers, Details
 //! (row count, size, statistics, ...) and SQL (DDL) sections, each loaded when first shown. The Data section is the result grid of the tab itself, drawn by the app.
-//! A view's SQL can be edited and applied (CREATE OR REPLACE VIEW); a table's is read-only. Triggers can be enabled,
-//! disabled and opened in an editor of their own.
+//! A view's SQL can be edited and applied (CREATE OR REPLACE VIEW, and the COMMENT ON statements after it), and its
+//! comments also in a dialog; a table's SQL is read-only. Triggers can be enabled, disabled and opened in an editor of
+//! their own.
 
 use crate::i18n::{tr, trf};
 use common::table::{TableDef, TriggerInfo};
@@ -30,7 +31,7 @@ pub struct TableView {
     /// One of the database's objects (its type: PUBLIC SYNONYM, PUBLIC DATABASE LINK, RECYCLE BIN, TABLESPACE, USER): only
     /// its Details and SQL.
     pub db: Option<&'static str>,
-    /// Edit was clicked before the Details were loaded: the dialog opens once they are.
+    /// Edit was clicked before the Details (a view's comments: the Columns) were loaded: the dialog opens once they are.
     edit_pending: bool,
     /// A view not created yet: only its SQL section, which Create (Apply) runs.
     new: bool,
@@ -46,6 +47,8 @@ pub struct TableView {
     switched: Option<Result<String, String>>,
     /// A view's SQL as loaded or last applied, to tell whether it has been edited.
     ddl_saved: String,
+    /// The last Apply has not set all the comments: the view may have others than its SQL here.
+    comments_unset: bool,
     /// The edited SQL is being run.
     applying: bool,
     /// How the last Apply went.
@@ -62,6 +65,8 @@ pub enum Action {
     /** Edit a sequence's settings, as its Details give them. */ EditSeq(Vec<(String, String)>),
     /** Edit a materialized view's settings, as its Details give them. */ EditMview(Vec<(String, String)>),
     /** Load the Details (whatever section is shown), for Edit. */ LoadDetails,
+    /** Edit a view's comments and its columns', as its Columns give them. */ EditComments(Box<TableDef>),
+    /** Load the Columns (whatever section is shown), for the comments. */ LoadColumns,
     /** Open the object a synonym (its name) stands for. */ OpenTarget(String),
     /** Try a database link (its name). */ TestLink(String),
     /** Restore an object from the recycle bin (FLASHBACK TABLE), or purge it (`purge`): the statement, and the
@@ -70,7 +75,7 @@ pub enum Action {
 
 impl TableView {
     pub fn new(name: String, view: bool) -> Self {
-        Self { name, view, seq: false, syn: false, link: false, java: None, mview: false, db: None, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), applying: false, applied: None,
+        Self { name, view, seq: false, syn: false, link: false, java: None, mview: false, db: None, edit_pending: false, new: false, section: Section::Columns, columns: None, ddl: None, triggers: None, details: None, trigger: None, switched: None, ddl_saved: String::new(), comments_unset: false, applying: false, applied: None,
             data_started: false, loading: false }
     }
 
@@ -186,13 +191,14 @@ impl TableView {
     pub fn ddl_loaded(&mut self, r: Result<String, String>) {
         self.ddl_saved = r.clone().unwrap_or_default();
         self.ddl = Some(r);
+        self.comments_unset = false;
         self.applied = None;
         self.loading = false;
     }
 
-    /// A view's SQL differs from what the database has.
+    /// A view's SQL differs from what the database has (or may, after some comments have not been set).
     pub fn edited(&self) -> bool {
-        self.view && matches!(&self.ddl, Some(Ok(t)) if t.trim() != self.ddl_saved.trim())
+        self.view && matches!(&self.ddl, Some(Ok(t)) if self.comments_unset || t.trim() != self.ddl_saved.trim())
     }
 
     /// The edited SQL to run, if there is any and it is not running already.
@@ -209,11 +215,29 @@ impl TableView {
         self.applying = false;
         if r.is_ok() {
             self.ddl_saved = sent;
+            self.comments_unset = false;
             self.columns = None;
             self.details = None;
             self.data_started = false;
         }
         self.applied = Some(r);
+    }
+
+    /// The statements that set the comments, to run once the view has been replaced with `sent`.
+    pub fn comment_statements(&self, sent: &str) -> Vec<String> { common::sql::comment_statements(&self.ddl_saved, sent) }
+
+    /// As `apply_done`, when the view has been replaced but its comments have not all been set: Apply can be tried again.
+    pub fn comments_failed(&mut self, sent: &str, e: String) {
+        self.apply_done(common::sql::with_either_comments(&self.ddl_saved, sent), Ok(String::new()));
+        self.comments_unset = true;
+        self.applied = Some(Err(e));
+    }
+
+    /// The comments have been changed in the dialog: what shows them is read again when next shown.
+    pub fn commented(&mut self) {
+        self.columns = None;
+        self.details = None;
+        self.ddl = None;
     }
 
     /// Marks the current section as being loaded (or reloaded).
@@ -284,6 +308,32 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
                 _ => {}
             }
         }
+        // a view: its comments, as the Columns have them (loaded first when they are not yet)
+        if v.view {
+            // (the SQL has the comments too: applying it later would bring the old ones back)
+            let edited = v.edited();
+            let mut button = ui.add_enabled(!edited && !v.applying && !v.edit_pending, egui::Button::new(tr("Edit comments…")))
+                .on_hover_text(tr("Change the comments of the view and its columns"));
+            if edited { button = button.on_disabled_hover_text(tr("Apply or revert the changes to the SQL first")); }
+            let clicked = button.clicked();
+            if clicked || v.edit_pending {
+                match &v.columns {
+                    Some(Ok(d)) => {
+                        action = Action::EditComments(Box::new(d.clone()));
+                        v.edit_pending = false;
+                    }
+                    // a failed load ends the wait: its error is in the Columns section, and a click tries again
+                    Some(Err(_)) if v.edit_pending => v.edit_pending = false,
+                    _ if clicked => {
+                        v.edit_pending = true;
+                        v.columns = None;
+                        // (the Columns section loads them by itself)
+                        if v.section != Section::Columns { action = Action::LoadColumns; }
+                    }
+                    _ => {}
+                }
+            }
+        }
         // a synonym: the object it stands for, as "Open declaration" opens it
         if (v.syn || v.db == Some("PUBLIC SYNONYM")) && ui.button(tr("Open target")).on_hover_text(tr("Open the object the synonym stands for")).clicked() {
             action = Action::OpenTarget(v.name.clone());
@@ -314,7 +364,8 @@ pub fn header(ui: &mut egui::Ui, v: &mut TableView) -> Action {
                 if let Some(sql) = v.apply() { action = Action::Apply(sql); }
             }
             if ui.add_enabled(edited && !v.applying, egui::Button::new(tr("Revert"))).on_hover_text(tr("Discard the edits")).clicked() {
-                v.ddl = Some(Ok(v.ddl_saved.clone()));
+                // (which comments the view has is only known to the database: its SQL is read again)
+                v.ddl = if v.comments_unset { None } else { Some(Ok(v.ddl_saved.clone())) };
                 v.applied = None;
             }
         }
@@ -616,6 +667,42 @@ mod tests {
         }
         v.section = Section::Sql;
         assert!(!v.needs_load() && !v.edited());
+    }
+
+    #[test]
+    fn a_views_comments() {
+        let mut v = TableView::new("V".into(), true);
+        v.section = Section::Sql;
+        let sql = "CREATE OR REPLACE VIEW V AS SELECT 1 A FROM DUAL;\n\nCOMMENT ON TABLE V IS 'x';";
+        v.ddl_loaded(Ok(sql.into()));
+        // applied with a new comment, which fails: the view is replaced, and Apply can be tried again
+        v.ddl = Some(Ok(sql.replace("'x'", "'y'")));
+        let sent = v.apply().unwrap();
+        assert_eq!(v.comment_statements(&sent), ["COMMENT ON TABLE V IS 'y'"]);
+        v.comments_failed(&sent, "ORA-01031".into());
+        assert!(v.edited() && !v.applying && v.columns.is_none() && matches!(v.applied, Some(Err(_))));
+        let sent = v.apply().unwrap();
+        v.apply_done(sent, Ok("done".into()));
+        assert!(!v.edited());
+        // the comment is taken out, which fails: the next Apply removes it again
+        v.ddl = Some(Ok("CREATE OR REPLACE VIEW V AS SELECT 1 A FROM DUAL;".into()));
+        for _ in 0..2 {
+            let sent = v.apply().unwrap();
+            let run = v.comment_statements(&sent);
+            assert!(run.len() == 1 && run[0].contains("COMMENT ON TABLE V IS"), "{run:?}");
+            v.comments_failed(&sent, "ORA-01031".into());
+        }
+        // read from the database again, it is as it is there
+        v.ddl_loaded(Ok(sql.into()));
+        assert!(!v.edited());
+        // changed in the dialog: every section that shows them is read again
+        v.columns_loaded(Ok(TableDef::default()));
+        v.details_loaded(Ok(vec![]));
+        v.commented();
+        for s in [Section::Columns, Section::Details, Section::Sql] {
+            v.section = s;
+            assert!(v.needs_load(), "{s:?}");
+        }
     }
 
     #[test]
