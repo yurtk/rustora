@@ -2599,6 +2599,7 @@ impl eframe::App for App {
         ctx.data_mut(|d| d.insert_temp(regional_id(), std::sync::Arc::new(self.regional.clone())));
 
         let mut logout = false;
+        let mut password = None;
         let mut recompile = None::<String>;
         egui::Panel::left("browser").default_size(260.).show(ui, |ui| {
             if self.connected {
@@ -2619,7 +2620,7 @@ impl eframe::App for App {
                 let enter = |r: egui::Response| r.lost_focus() && r.ctx.input(|i| i.key_pressed(Key::Enter));
                 ui.label(tr("Password"));
                 let pw = ui.add(egui::TextEdit::singleline(&mut self.login.password).password(true));
-                if std::mem::take(&mut self.focus_password) { pw.request_focus(); }
+                if std::mem::take(&mut self.focus_password) { password = Some(pw.id); }
                 let pw = enter(pw);
                 ui.label(tr("Connect string (host:port/service)"));
                 let cs = enter(ui.text_edit_singleline(&mut self.login.connect_string));
@@ -3067,6 +3068,11 @@ impl eframe::App for App {
         });
         // no editor shown this frame: the next one shown is chosen anew, and takes the focus
         self.editor_shown = editor_now;
+        // (only now: when the app opens, its first tab's editor is shown anew, and has just taken the focus)
+        if let Some(id) = password {
+            ctx.memory_mut(|m| m.request_focus(id));
+            ctx.request_repaint();
+        }
         // (the status bar is drawn before the editor: again, with the new place)
         if self.cursor_pos != cursor_now {
             self.cursor_pos = cursor_now;
@@ -5864,6 +5870,27 @@ mod tests {
         let done = frame(vec![button(above, false)]);
         for _ in 0..5 { frame(vec![]); }
         assert_eq!(frame(vec![]), done);
+    }
+
+    #[test]
+    fn the_app_opens_with_the_cursor_in_the_password() {
+        let ctx = egui::Context::default();
+        let mut app = App::new(&eframe::CreationContext::_new_kittest(ctx.clone()));
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut show = |app: &mut App, typed: &str| {
+            let events = if typed.is_empty() { vec![] } else { vec![egui::Event::Text(typed.into())] };
+            let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| eframe::App::ui(app, ui, &mut frame));
+            out.textures_delta.clear();
+        };
+        let sql = app.tabs[0].sql.clone();
+        show(&mut app, "");
+        show(&mut app, "tiger");
+        assert_eq!((app.login.password.as_str(), app.tabs[0].sql.as_str()), ("tiger", sql.as_str()));
+        // and after logging out
+        app.logout();
+        show(&mut app, "");
+        show(&mut app, "lion");
+        assert_eq!((app.login.password.as_str(), app.tabs[0].sql.as_str()), ("lion", sql.as_str()));
     }
 
     #[test]
