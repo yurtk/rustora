@@ -1912,6 +1912,26 @@ msgid "Only values up to {} are edited here"
 msgstr "Тут редагуються лише значення до {}"
 
 #: ui/src/blob_view.rs
+msgid "[the rest is not shown]"
+msgstr "[решту не показано]"
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr "Кінці рядків"
+
+#: ui/src/blob_view.rs
+msgid "Mixed"
+msgstr "Змішані"
+
+#: ui/src/blob_view.rs
+msgid "What ends the lines of the text: choose another kind, and Apply changes them all"
+msgstr "Чим закінчуються рядки тексту: виберіть інший вид, і «Застосувати» змінить їх усі"
+
+#: ui/src/blob_view.rs
+msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
+msgstr "У тексті різні кінці рядків: вони лишаються, як є, якщо не вибрати один вид для всіх"
+
+#: ui/src/blob_view.rs
 msgid "Encoding"
 msgstr "Кодування"
 
@@ -1972,8 +1992,8 @@ msgid "{} more part(s) are in the database already, and were left as they are."
 msgstr "Ще частин, які вже є в базі даних і залишені без змін: {}."
 
 #: ui/src/blob_view.rs
-msgid "[the rest is not shown]"
-msgstr "[решту не показано]"
+msgid "The text has line breaks of more than one kind: Apply writes them all as {}"
+msgstr "У тексті різні кінці рядків: «Застосувати» запише їх усі як {}"
 
 #: ui/src/blob_view.rs
 msgid "The first {} as text."

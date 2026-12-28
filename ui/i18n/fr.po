@@ -1912,6 +1912,26 @@ msgid "Only values up to {} are edited here"
 msgstr "Seules les valeurs jusqu'à {} se modifient ici"
 
 #: ui/src/blob_view.rs
+msgid "[the rest is not shown]"
+msgstr "[la suite n'est pas affichée]"
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr "Sauts de ligne"
+
+#: ui/src/blob_view.rs
+msgid "Mixed"
+msgstr "Mixtes"
+
+#: ui/src/blob_view.rs
+msgid "What ends the lines of the text: choose another kind, and Apply changes them all"
+msgstr "Ce qui termine les lignes du texte : choisissez un autre type, et « Appliquer » les change tous"
+
+#: ui/src/blob_view.rs
+msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
+msgstr "Le texte a des sauts de ligne de plusieurs types : ils restent tels quels, sauf si vous en choisissez un pour tous"
+
+#: ui/src/blob_view.rs
 msgid "Encoding"
 msgstr "Encodage"
 
@@ -1972,8 +1992,8 @@ msgid "{} more part(s) are in the database already, and were left as they are."
 msgstr "{} autre(s) partie(s) sont déjà dans la base de données et ont été laissées telles quelles."
 
 #: ui/src/blob_view.rs
-msgid "[the rest is not shown]"
-msgstr "[la suite n'est pas affichée]"
+msgid "The text has line breaks of more than one kind: Apply writes them all as {}"
+msgstr "Le texte a des sauts de ligne de plusieurs types : « Appliquer » les écrit tous en {}"
 
 #: ui/src/blob_view.rs
 msgid "The first {} as text."

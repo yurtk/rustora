@@ -1912,6 +1912,26 @@ msgid "Only values up to {} are edited here"
 msgstr ""
 
 #: ui/src/blob_view.rs
+msgid "[the rest is not shown]"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Mixed"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "What ends the lines of the text: choose another kind, and Apply changes them all"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
+msgstr ""
+
+#: ui/src/blob_view.rs
 msgid "Encoding"
 msgstr ""
 
@@ -1972,7 +1992,7 @@ msgid "{} more part(s) are in the database already, and were left as they are."
 msgstr ""
 
 #: ui/src/blob_view.rs
-msgid "[the rest is not shown]"
+msgid "The text has line breaks of more than one kind: Apply writes them all as {}"
 msgstr ""
 
 #: ui/src/blob_view.rs

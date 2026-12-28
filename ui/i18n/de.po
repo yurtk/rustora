@@ -1912,6 +1912,26 @@ msgid "Only values up to {} are edited here"
 msgstr "Hier werden nur Werte bis {} bearbeitet"
 
 #: ui/src/blob_view.rs
+msgid "[the rest is not shown]"
+msgstr "[der Rest wird nicht angezeigt]"
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr "Zeilenumbrüche"
+
+#: ui/src/blob_view.rs
+msgid "Mixed"
+msgstr "Gemischt"
+
+#: ui/src/blob_view.rs
+msgid "What ends the lines of the text: choose another kind, and Apply changes them all"
+msgstr "Womit die Zeilen des Textes enden: Wählen Sie eine andere Art, und „Anwenden“ ändert alle"
+
+#: ui/src/blob_view.rs
+msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
+msgstr "Der Text hat verschiedene Zeilenumbrüche: Sie bleiben, wie sie sind, solange Sie nicht eine Art für alle wählen"
+
+#: ui/src/blob_view.rs
 msgid "Encoding"
 msgstr "Kodierung"
 
@@ -1972,8 +1992,8 @@ msgid "{} more part(s) are in the database already, and were left as they are."
 msgstr "{} weitere(r) Teil(e) sind bereits in der Datenbank und blieben unverändert."
 
 #: ui/src/blob_view.rs
-msgid "[the rest is not shown]"
-msgstr "[der Rest wird nicht angezeigt]"
+msgid "The text has line breaks of more than one kind: Apply writes them all as {}"
+msgstr "Der Text hat verschiedene Zeilenumbrüche: „Anwenden“ schreibt sie alle als {}"
 
 #: ui/src/blob_view.rs
 msgid "The first {} as text."

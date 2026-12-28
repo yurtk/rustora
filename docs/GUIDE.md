@@ -349,10 +349,15 @@ Double-click the cell (or right-click: **View BLOB…**) to open it in a window:
   **Make default** beside the list, or **BLOB text encoding** in [Settings](#settings), sets it. Without one
   (Automatic) it is Windows-1251 for Cyrillic text and Windows-1252 for other 8-bit text.
 - **Edit** in the Text view changes the text; **Apply** writes it back to the table in the chosen encoding (so changing
-  the encoding before Apply converts the text), and **Discard** drops the changes. Line breaks stay as they were (CRLF
-  or LF). A character the encoding has no code for is reported, and nothing is written. Editing needs an editable
-  result (its ROWID or a unique key, as for [editing data](#editing-data)) and a value of at most 1 MB; like a grid
-  save, the change is committed in auto-commit mode and otherwise joins the open transaction.
+  the encoding before Apply converts the text), and **Discard** drops the changes. A character the encoding has no code
+  for is reported, and nothing is written. Editing needs an editable result (its ROWID or a unique key, as for
+  [editing data](#editing-data)) and a value of at most 1 MB; like a grid save, the change is committed in auto-commit
+  mode and otherwise joins the open transaction.
+- **Line breaks** in the Text view shows what ends the text's lines: **CRLF** (Windows), **LF** (Linux, macOS) or **CR**
+  (Mac OS 9). An edit keeps them. Choose another one, and **Apply** writes the text with all its line breaks changed to
+  it. **Mixed** means the text has more than one kind: they stay as they are, and new lines get LF, unless you choose one
+  for all of them. (A diff applied to a text that mixes CRLF with others changes them all to the most frequent one; the
+  window says so before you apply it.)
 - **Open diff…** in the Text view takes a `.diff` or `.patch` file and shows the whole text before and after its changes
   in two panels, with **Previous change** / **Next change**. **Apply** writes the result to the table as after an edit,
   **Edit** lets you adjust it first, and **Discard** leaves the text as it was. A change is found even when its lines
@@ -375,8 +380,9 @@ label (tab-separated text).
 **CLOB values.** A CLOB (or NCLOB) cell shows its text, which can be edited in the cell like any other (right-click:
 **Edit**). For long or multi-line texts, double-click the cell (or right-click: **Open in text editor…**): the same
 window opens with the whole text, and **Edit** / **Apply** write it back to the table, as for a BLOB (the result must be
-editable, and the text at most 1 MB in UTF-8). **Open diff…** changes it by a diff file. **Open file…** puts a text
-file's text there (up to 16 MB; choose its **Encoding** if it reads wrong), and **Compare** shows the two side by side.
+editable, and the text at most 1 MB in UTF-8). **Line breaks** changes them to CRLF, LF or CR. **Open diff…** changes
+the text by a diff file. **Open file…** puts a text file's text there (up to 16 MB; choose its **Encoding** if it reads
+wrong), and **Compare** shows the two side by side.
 The grid then shows the new text. A NULL CLOB is edited in the cell, or opened in the window from its menu.
 
 ## Editing data

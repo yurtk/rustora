@@ -153,6 +153,48 @@ fn looks_1251(head: &[u8]) -> bool {
     high > 0 && cyrillic * 10 >= high * 7 && cyrillic * 10 >= (cyrillic + latin) * 6
 }
 
+/// A text's line breaks.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum LineEnds { CrLf, Lf, Cr }
+
+impl LineEnds {
+    const ALL: [Self; 3] = [Self::CrLf, Self::Lf, Self::Cr];
+
+    fn name(self) -> &'static str { match self { Self::CrLf => "CRLF", Self::Lf => "LF", Self::Cr => "CR" } }
+
+    /// The name and where they are the usual ones.
+    fn label(self) -> &'static str {
+        match self { Self::CrLf => "CRLF — Windows", Self::Lf => "LF — Linux, macOS", Self::Cr => "CR — Mac OS 9" }
+    }
+
+    /// How many of each kind (as in ALL) the text has.
+    fn count(text: &str) -> [usize; 3] {
+        let crlf = text.matches("\r\n").count();
+        [crlf, text.matches('\n').count() - crlf, text.matches('\r').count() - crlf]
+    }
+
+    /// The kind the text has (LF when it has no line breaks); None when it has more than one.
+    fn of(text: &str) -> Option<Self> {
+        match Self::count(text) {
+            [_, 0, 0] if text.contains('\n') => Some(Self::CrLf),
+            [0, _, 0] => Some(Self::Lf),
+            [0, 0, _] => Some(Self::Cr),
+            _ => None,
+        }
+    }
+
+    /// The text with all its line breaks of this kind.
+    fn write(self, text: &str) -> String {
+        let t = plain_breaks(text);
+        match self { Self::Lf => t, Self::CrLf => t.replace('\n', "\r\n"), Self::Cr => t.replace('\n', "\r") }
+    }
+}
+
+/// The text with \n for every line break.
+fn plain_breaks(text: &str) -> String {
+    if text.contains('\r') { text.replace("\r\n", "\n").replace('\r', "\n") } else { text.to_string() }
+}
+
 /// A size in bytes as people read it: "512 bytes", "12.1 KB", "3.4 MB".
 pub fn size_text(n: u64) -> String {
     const K: f64 = 1024.;
@@ -237,13 +279,18 @@ pub struct BlobView {
     encoding: Option<Encoding>,
     /// Read all of it, then hand it over to be saved.
     save: bool,
+    /// The Text view's text, and its line breaks (None: of more than one kind).
     text: Option<String>,
+    breaks: Option<LineEnds>,
     image: Option<Result<(egui::TextureHandle, [usize; 2]), String>>,
     /// Where an edited text is written: the table, the column and the row's key; or why it cannot be.
     target: Result<Target, &'static str>,
-    /// The text being edited (with \n line breaks; `crlf`: written back with \r\n).
+    /// The text being edited, with \n line breaks, and the ones it is written with. None: the text has more than one kind,
+    /// and is edited and written with them as they are.
     edit: Option<String>,
-    crlf: bool,
+    ends: Option<LineEnds>,
+    /// The text a diff has changed had more than one kind: they all become `ends`.
+    unified: bool,
     focus_edit: bool,
     /// A diff file being looked at, and one to be asked for.
     review: Option<Review>,
@@ -272,8 +319,8 @@ impl BlobView {
     /// The window for a BLOB cell of `size` bytes (None: NULL).
     pub fn new(cursor: u64, row: usize, col: usize, column: String, size: Option<u64>, target: Result<Target, &'static str>,
         default_enc: Option<Encoding>) -> Self {
-        Self { cursor, row, col, column, size: size.unwrap_or(0), data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None,
-            image: None, target, edit: None, crlf: false, focus_edit: false, review: None, ask: None, loaded: None, null: size.is_none(),
+        Self { cursor, row, col, column, size: size.unwrap_or(0), data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None, breaks: None,
+            image: None, target, edit: None, ends: None, unified: false, focus_edit: false, review: None, ask: None, loaded: None, null: size.is_none(),
             default_enc, new_default: None, write: None, writing: None, note: None, clob: false, closed: false }
     }
 
@@ -338,9 +385,9 @@ impl BlobView {
     /// The opened file beside the value, line by line (made again when an encoding changes).
     fn compare(&mut self) {
         let enc = self.encoding.unwrap_or_else(|| Encoding::guess(&self.data, self.default_enc));
-        let left = self.plain(enc).0;
+        let left = plain_breaks(&enc.decode(&self.data));
         if let Some(l) = self.loaded.as_mut().filter(|l| l.view.is_none()) {
-            let right = l.enc.decode(&l.bytes);
+            let right = plain_breaks(&l.enc.decode(&l.bytes));
             let bare = |t: &str| t.trim_start_matches('\u{feff}').to_string();
             let mut v = DiffView::texts(&bare(&left), &bare(&right));
             v.with_file = true;
@@ -359,11 +406,24 @@ impl BlobView {
 
     fn writing(&self) -> bool { self.write.is_some() || self.writing.is_some() }
 
-    /// The text as it is in the table, with \n line breaks, and whether it has \r\n.
-    fn plain(&self, enc: Encoding) -> (String, bool) {
+    /// Starts editing the text as it is in the table.
+    fn start_edit(&mut self, enc: Encoding) {
         let t = enc.decode(&self.data);
-        let crlf = t.contains("\r\n");
-        (if crlf { t.replace("\r\n", "\n") } else { t }, crlf)
+        self.ends = LineEnds::of(&t);
+        self.edit = Some(if self.ends.is_some() { plain_breaks(&t) } else { t });
+        (self.unified, self.note) = (false, None);
+    }
+
+    /// The edited text gets these line breaks throughout.
+    fn set_ends(&mut self, ends: LineEnds) {
+        if let Some(t) = self.edit.as_mut().filter(|t| t.contains('\r')) { *t = plain_breaks(t); }
+        self.ends = Some(ends);
+    }
+
+    /// The edited text as it is written to the table.
+    fn edited_text(&self) -> Option<String> {
+        let t = self.edit.as_ref()?;
+        Some(self.ends.map_or_else(|| t.clone(), |e| e.write(t)))
     }
 
     /// A diff file to show and apply (again, with another encoding or another of its files).
@@ -371,10 +431,17 @@ impl BlobView {
         // (an edit begun meanwhile is kept)
         if self.edit.is_some() && self.review.is_none() || self.loaded.is_some() || self.edit_blocker().is_some() { return; }
         let enc = self.encoding.unwrap_or(Encoding::UTF8);
-        let (text, crlf) = self.plain(enc);
+        let mut text = enc.decode(&self.data);
+        let mut ends = LineEnds::of(&text);
+        let count = LineEnds::count(&text);
+        // (a diff compares whole lines, which a \r at their ends would make different: such a text gets the kind it has
+        // the most of; lone \r in a text with \n are left in its lines)
+        let unified = ends.is_none() && count[0] > 0;
+        if unified { ends = (0..3).max_by_key(|&k| (count[k], 3 - k)).map(|k| LineEnds::ALL[k]); }
+        if ends.is_some() { text = plain_breaks(&text); }
         self.note = None;
         match Review::new(name, bytes, chosen, &text, enc) {
-            Ok((r, new)) => (self.review, self.edit, self.crlf) = (Some(r), new, crlf),
+            Ok((r, new)) => (self.review, self.edit, self.ends, self.unified) = (Some(r), new, ends, unified),
             Err(e) => { (self.review, self.edit) = (None, None); self.failed(e); }
         }
     }
@@ -471,7 +538,7 @@ impl BlobView {
             if self.clob {
                 ui.strong(tr("Text (CLOB)"));
                 if self.null { ui.label("· NULL"); return; }
-                let chars = self.edit.as_ref().map_or_else(|| String::from_utf8_lossy(&self.data).chars().count(), |t| t.chars().count());
+                let chars = self.edited_text().map_or_else(|| String::from_utf8_lossy(&self.data).chars().count(), |t| t.chars().count());
                 ui.label(format!("· {}", trf!("{} characters", chars)));
                 return;
             }
@@ -579,6 +646,46 @@ impl BlobView {
         None
     }
 
+    /// The Text view's text: the value's, or the opened file's.
+    fn read_text(&mut self, enc: Encoding) {
+        if self.text.is_some() { return; }
+        let data = self.loaded.as_ref().map_or(&self.data, |l| &l.bytes);
+        let cut = data.len() > TEXT_CAP;
+        let mut t = enc.decode(&data[..data.len().min(TEXT_CAP)]);
+        // (the end may be in the middle of a \r\n)
+        self.breaks = LineEnds::of(if cut { t.trim_end_matches('\r') } else { &t });
+        // (a lone \r is not shown as a line break)
+        if self.breaks == Some(LineEnds::Cr) { t = plain_breaks(&t); }
+        if cut { t += &format!("\n\n{}", tr("[the rest is not shown]")); }
+        self.text = Some(t);
+    }
+
+    /// The text's line breaks: choosing others starts an edit, which Apply writes.
+    fn line_breaks(&mut self, ui: &mut egui::Ui, enc: Encoding) {
+        let editing = self.edit.is_some();
+        if !editing { self.read_text(enc); }
+        let now = if editing { self.ends } else { self.breaks };
+        let why = if self.writing() { Some(String::new()) } else if editing { None } else { self.edit_blocker() };
+        ui.label(tr("Line breaks"));
+        let mut chosen = None;
+        let r = ui.add_enabled_ui(why.is_none(), |ui| {
+            egui::ComboBox::from_id_salt("blob_line_breaks").width(70.).selected_text(now.map_or(tr("Mixed"), LineEnds::name)).show_ui(ui, |ui| {
+                for e in LineEnds::ALL { if ui.selectable_label(now == Some(e), e.label()).clicked() && now != Some(e) { chosen = Some(e); } }
+            }).response
+        }).inner;
+        match why {
+            Some(w) => { if !w.is_empty() { r.on_disabled_hover_text(w); } }
+            None => {
+                r.on_hover_text(if now.is_some() { tr("What ends the lines of the text: choose another kind, and Apply changes them all") }
+                    else { tr("The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them") });
+            }
+        }
+        if let Some(e) = chosen {
+            if !editing { self.start_edit(enc); }
+            self.set_ends(e);
+        }
+    }
+
     fn text(&mut self, ui: &mut egui::Ui) {
         let enc = match &self.loaded {
             Some(l) => l.enc,
@@ -606,13 +713,14 @@ impl BlobView {
                     self.default_enc = Some(enc);
                     self.new_default = Some(enc);
                 }
-                if self.loaded.is_none() { ui.separator(); }
             }
+            // (not for a file, which is put in the field as it is, nor for a diff that changes nothing)
+            let breaks = self.loaded.is_none() && (editing || self.review.is_none());
+            if breaks { self.line_breaks(ui, self.encoding.unwrap_or(enc)); }
+            if self.loaded.is_none() && (breaks || !self.clob) { ui.separator(); }
             if editing {
                 if ui.add_enabled(!writing, egui::Button::new(tr("Apply"))).on_hover_text(tr("Write the edited text to the table")).clicked() {
-                    let buf = self.edit.as_deref().unwrap_or_default();
-                    let text = if self.crlf { buf.replace('\n', "\r\n") } else { buf.to_string() };
-                    match enc.encode(&text) {
+                    match enc.encode(&self.edited_text().unwrap_or_default()) {
                         Ok(b) => { self.write = Some(b); self.note = None; }
                         Err(e) => self.note = Some(Err(e)),
                     }
@@ -634,10 +742,7 @@ impl BlobView {
                 let r = ui.add_enabled(why.is_none(), egui::Button::new(tr("Edit")));
                 let r = match &why { Some(w) => r.on_disabled_hover_text(w.as_str()), None => r.on_hover_text(tr("Change the text and write it back to the table")) };
                 if r.clicked() {
-                    // edited with plain line breaks; written back with the ones it had
-                    let (t, crlf) = self.plain(enc);
-                    (self.edit, self.crlf) = (Some(t), crlf);
-                    self.note = None;
+                    self.start_edit(enc);
                     self.focus_edit = true;
                 }
                 let r = ui.add_enabled(why.is_none(), egui::Button::new(tr("Open diff…")));
@@ -657,7 +762,10 @@ impl BlobView {
             }
         });
         if let Some(chosen) = again {
+            // (another file of the diff: the line breaks chosen stay)
+            let ends = self.ends.filter(|_| self.encoding == Some(enc) && self.edit.is_some());
             if let Some(r) = self.review.take() { self.edit = None; self.diff_opened(r.name, r.bytes, chosen); }
+            if let Some(e) = ends.filter(|_| self.edit.is_some()) { self.set_ends(e); }
         }
         self.show_note(ui);
         if self.loaded.as_ref().is_some_and(|l| l.compare) && self.compare_blocker().is_none() {
@@ -683,6 +791,9 @@ impl BlobView {
                     });
                 }
             }
+            if let Some(e) = self.ends.filter(|_| self.unified && self.edit.is_some()) {
+                ui.colored_label(ui.visuals().warn_fg_color, trf!("The text has line breaks of more than one kind: Apply writes them all as {}", e.name()));
+            }
             diff_view::show(ui, &mut r.view, None, true);
             return;
         }
@@ -702,16 +813,12 @@ impl BlobView {
             });
             return;
         }
-        let (enc, data) = match &self.loaded { Some(l) => (l.enc, &l.bytes), None => (self.encoding.unwrap_or(enc), &self.data) };
-        let text = self.text.get_or_insert_with(|| {
-            let mut t = enc.decode(&data[..data.len().min(TEXT_CAP)]);
-            if data.len() > TEXT_CAP { t += &format!("\n\n{}", tr("[the rest is not shown]")); }
-            t
-        });
-        if data.len() > TEXT_CAP { ui.weak(trf!("The first {} as text.", size_text(TEXT_CAP as u64))); }
+        self.read_text(self.loaded.as_ref().map_or(self.encoding.unwrap_or(enc), |l| l.enc));
+        let text = self.text.as_deref().unwrap_or_default();
+        if self.loaded.as_ref().map_or(self.data.len(), |l| l.bytes.len()) > TEXT_CAP { ui.weak(trf!("The first {} as text.", size_text(TEXT_CAP as u64))); }
         let view_h = ui.available_height();
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
-            let o = egui::TextEdit::multiline(&mut text.as_str()).code_editor().id(id).min_size(ui.available_size()).show(ui);
+            let o = egui::TextEdit::multiline(&mut &*text).code_editor().id(id).min_size(ui.available_size()).show(ui);
             crate::app::page_cursor(ui, id, &o, keys, view_h, row_h);
             crate::app::drag_scroll(ui, &o.response);
         });
@@ -842,6 +949,67 @@ mod tests {
     }
 
     #[test]
+    fn line_breaks() {
+        use LineEnds::*;
+        for (text, ends) in [("a\r\nb\r\n", Some(CrLf)), ("a\nb", Some(Lf)), ("a\rb\r", Some(Cr)), ("ab", Some(Lf)), ("", Some(Lf)),
+            ("a\r\nb\nc", None), ("a\rb\nc", None), ("a\r\r\nb", None)] {
+            assert_eq!(LineEnds::of(text), ends, "{text:?}");
+        }
+        for (e, t) in [(CrLf, "a\r\nb\r\nc\r\n"), (Lf, "a\nb\nc\n"), (Cr, "a\rb\rc\r")] {
+            assert_eq!(e.write("a\rb\nc\r\n"), t);
+            assert_eq!(e.write(t), t);
+        }
+    }
+
+    #[test]
+    fn line_breaks_are_kept_or_changed() {
+        let view = |text: &str| BlobView::new_text(3, 0, 1, "NOTES".into(), Some(text.into()), Ok(("T".into(), "NOTES".into(), vec![])));
+        let utf8 = Encoding::UTF8;
+        // kept, whichever they are; edited with plain ones
+        for t in ["a\r\nb", "a\nb", "a\rb"] {
+            let mut v = view(t);
+            egui::__run_test_ui(|ui| v.body(ui));
+            assert_eq!(v.breaks, LineEnds::of(t));
+            v.start_edit(utf8);
+            assert_eq!((v.edit.as_deref(), v.edited_text().as_deref()), (Some("a\nb"), Some(t)));
+            egui::__run_test_ui(|ui| v.body(ui));
+        }
+        // a text with lone \r is shown in lines
+        let mut v = view("a\rb");
+        v.read_text(utf8);
+        assert_eq!(v.text.as_deref(), Some("a\nb"));
+        // others chosen, and changed again
+        v.start_edit(utf8);
+        for (e, t) in [(LineEnds::CrLf, "a\r\nb"), (LineEnds::Lf, "a\nb"), (LineEnds::Cr, "a\rb")] {
+            v.set_ends(e);
+            assert_eq!(v.edited_text().as_deref(), Some(t));
+        }
+        // of more than one kind: as they are, until one is chosen for all
+        let mixed = "a\r\nb\nc\rd";
+        let mut v = view(mixed);
+        egui::__run_test_ui(|ui| v.body(ui));
+        assert_eq!(v.breaks, None);
+        v.start_edit(utf8);
+        egui::__run_test_ui(|ui| v.body(ui));
+        assert_eq!(v.edited_text().as_deref(), Some(mixed));
+        v.set_ends(LineEnds::CrLf);
+        assert_eq!((v.edit.as_deref(), v.edited_text().as_deref()), (Some("a\nb\nc\nd"), Some("a\r\nb\r\nc\r\nd")));
+        // a diff's changes: with the text's line breaks, or the most frequent ones
+        let d = "--- x\n+++ x\n@@ -1,3 +1,3 @@\n a\n-b\n+B\n c\n";
+        for (text, new, unified) in [("a\rb\rc\r", "a\rB\rc\r", false), ("a\r\nb\nc\n", "a\nB\nc\n", true), ("a\r\nb\r\nc\n", "a\r\nB\r\nc\r\n", true),
+            ("a\nb\nc\nd\re\n", "a\nB\nc\nd\re\n", false)] {
+            let mut v = view(text);
+            v.diff_opened("p.diff".into(), d.into(), None);
+            assert_eq!((v.edited_text().as_deref(), v.unified), (Some(new), unified), "{text:?}");
+            egui::__run_test_ui(|ui| v.body(ui));
+        }
+        // a \r\n cut in two at the end of the part shown is still one
+        let mut v = view(&format!("a\r\n{}\r\nb", "x".repeat(TEXT_CAP - 4)));
+        v.read_text(utf8);
+        assert_eq!(v.breaks, Some(LineEnds::CrLf));
+    }
+
+    #[test]
     fn a_diff_is_applied() {
         let cp1251 = Encoding::named("Windows-1251");
         let data = cp1251.encode("рядок 1\r\nціна 5\r\nрядок 3\r\n").unwrap();
@@ -853,7 +1021,7 @@ mod tests {
         v.diff_opened("p.diff".into(), cp1251.encode(d).unwrap(), None);
         let r = v.review.as_ref().unwrap();
         assert_eq!((r.files.len(), r.chosen, &r.result), (2, Some(1), &Ok((1, 0, 0))));
-        assert_eq!((v.edit.as_deref(), v.crlf), (Some("рядок 1\nціна 6\nзнижка\nрядок 3\n"), true));
+        assert_eq!((v.edit.as_deref(), v.ends), (Some("рядок 1\nціна 6\nзнижка\nрядок 3\n"), Some(LineEnds::CrLf)));
         egui::__run_test_ui(|ui| v.text(ui));
         // the other file does not fit: nothing to write
         v.diff_opened("p.diff".into(), d.into(), Some(0));
@@ -861,7 +1029,7 @@ mod tests {
         egui::__run_test_ui(|ui| v.text(ui));
         // written: the diff is done with, and has nothing more to change
         v.diff_opened("p.diff".into(), d.into(), None);
-        v.writing = Some(cp1251.encode(&v.edit.as_ref().unwrap().replace('\n', "\r\n")).unwrap());
+        v.writing = Some(cp1251.encode(&v.edited_text().unwrap()).unwrap());
         let size = v.writing.as_ref().unwrap().len() as u64;
         v.written(Ok(LobWritten { size, open_tx: false }));
         assert!(v.review.is_none() && v.edit.is_none());
