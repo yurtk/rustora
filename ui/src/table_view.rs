@@ -375,7 +375,7 @@ pub fn body(ui: &mut egui::Ui, v: &mut TableView, edit_view: impl FnOnce(&mut eg
             None => { ui.weak(tr("Loading…")); }
         },
         Section::Columns => match &v.columns {
-            Some(Ok(def)) => columns(ui, def),
+            Some(Ok(def)) => columns(ui, def, v.view),
             Some(Err(e)) => { ui.colored_label(ui.visuals().error_fg_color, e); }
             None => { ui.weak(tr("Loading…")); }
         },
@@ -470,20 +470,24 @@ fn triggers(ui: &mut egui::Ui, list: &[TriggerInfo], shown: &mut Option<String>,
     action
 }
 
-fn columns(ui: &mut egui::Ui, def: &TableDef) {
+fn columns(ui: &mut egui::Ui, def: &TableDef, view: bool) {
     if !def.comment.is_empty() { ui.label(&def.comment); }
     egui::ScrollArea::horizontal().show(ui, |ui| {
+        // (a view hardly ever has a primary key: Oracle only lets one be declared, without checking it)
+        let pk = !view || def.columns.iter().any(|c| c.pk);
         let mut tb = TableBuilder::new(ui).striped(true).resizable(true);
-        for w in [34., 190., 150., 60., 170.] { tb = tb.column(Column::initial(w).clip(true)); }
+        if pk { tb = tb.column(Column::initial(34.).clip(true)); } else { tb = tb.id_salt("columns_without_pk"); } // widths of its own
+        for w in [190., 150., 60., 170.] { tb = tb.column(Column::initial(w).clip(true)); }
         tb = tb.column(Column::remainder().at_least(200.).clip(true));
         tb.header(20., |mut h| {
-            for name in ["PK", "Column", "Type", "Null?", "Default", "Comment"].map(tr) {
+            if pk { h.col(|ui| { ui.strong("PK"); }); }
+            for name in ["Column", "Type", "Null?", "Default", "Comment"].map(tr) {
                 h.col(|ui| { ui.strong(name); });
             }
         })
         .body(|body| body.rows(18., def.columns.len(), |mut row| {
             let c = &def.columns[row.index()];
-            row.col(|ui| { if c.pk { ui.label("PK"); } });
+            if pk { row.col(|ui| { if c.pk { ui.label("PK"); } }); }
             row.col(|ui| { ui.label(&c.name); });
             row.col(|ui| { ui.label(&c.data_type); });
             row.col(|ui| { ui.label(tr(if c.nullable { "Yes" } else { "No" })); });
@@ -688,14 +692,32 @@ mod tests {
         }
     }
 
+    /// The texts `f` draws.
+    fn drawn(mut f: impl FnMut(&mut egui::Ui)) -> Vec<String> {
+        let mut out = egui::Context::default().run_ui(egui::RawInput::default(), |ui| f(ui));
+        out.textures_delta.clear();
+        out.shapes.iter().filter_map(|s| match &s.shape { egui::Shape::Text(t) => Some(t.galley.text().to_string()), _ => None }).collect()
+    }
+
+    #[test]
+    fn a_view_shows_pk_only_when_it_has_one() {
+        let column = |name: &str, pk| common::table::ColumnDef { name: name.into(), data_type: "NUMBER".into(), pk, ..Default::default() };
+        let texts = |pk, view| {
+            let def = TableDef { columns: vec![column("ID", pk), column("N", false)], ..Default::default() };
+            drawn(|ui| columns(ui, &def, view))
+        };
+        let count = |t: &[String], what: &str| t.iter().filter(|t| *t == what).count();
+        // (the header, and the key's column)
+        for (pk, view, n) in [(false, true, 0), (true, true, 2), (false, false, 1), (true, false, 2)] {
+            let t = texts(pk, view);
+            assert_eq!(count(&t, "PK"), n, "{pk} {view}: {t:?}");
+            for other in ["Column", "Type", "Null?", "Default", "Comment", "ID", "N"] { assert_eq!(count(&t, other), 1, "{other}: {t:?}"); }
+        }
+    }
+
     #[test]
     fn edit_comments_is_in_a_views_columns() {
-        // whether the button is drawn
-        let shown = |v: &mut TableView| {
-            let mut out = egui::Context::default().run_ui(egui::RawInput::default(), |ui| { header(ui, v); });
-            out.textures_delta.clear();
-            out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Edit comments…"))
-        };
+        let shown = |v: &mut TableView| drawn(|ui| { header(ui, v); }).iter().any(|t| t == "Edit comments…");
         let mut v = TableView::new("V".into(), true);
         for s in [Section::Columns, Section::Sql, Section::Data, Section::Triggers, Section::Details] {
             v.section = s;
