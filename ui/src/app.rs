@@ -4725,8 +4725,8 @@ fn result_grid(ui: &mut egui::Ui, t: &mut Tab, page_size: &mut usize) -> (bool, 
     // followed by one more, which still extends the selection to the pointer
     if !primary_down && !primary_pressed { *selecting = false; }
     // keys act on the selection when no text field has the focus: Ctrl+C, Ctrl+A, Esc (not the Esc that just
-    // cancelled a cell edit)
-    if sel.is_some() && !was_editing && cell.is_none() && ui.ctx().memory(|m| m.focused()).is_none() {
+    // cancelled a cell edit, nor one for a dialog, whose button has lost the focus to it already)
+    if sel.is_some() && !was_editing && cell.is_none() && ui.ctx().memory(|m| m.focused().is_none() && m.top_modal_layer().is_none()) {
         // platforms report Ctrl+C as a copy event, a key press or both
         if ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Copy)) || (i.modifiers.command && i.key_pressed(Key::C))) {
             copy = Some(CopyWhat::Selection { headers: false, csv: false });
@@ -5891,6 +5891,31 @@ mod tests {
         show(&mut app, "");
         show(&mut app, "lion");
         assert_eq!((app.login.password.as_str(), app.tabs[0].sql.as_str()), ("lion", sql.as_str()));
+    }
+
+    #[test]
+    fn esc_closes_a_dialog_before_it_clears_the_selection() {
+        let ctx = egui::Context::default();
+        let mut app = App::new(&eframe::CreationContext::_new_kittest(ctx.clone()));
+        let mut frame = eframe::Frame::_new_kittest();
+        app.connected = true;
+        app.tabs[0].result = Some(RunResp::Rows { columns: vec!["A".into()], rows: vec![vec![Some("1".into())]], edit: None, more: false, types: vec![] });
+        app.tabs[0].sel = Some(CellRange::cell(0, 0));
+        app.close_ask = Some(app.tabs[0].id);
+        let mut show = |app: &mut App, esc: bool| {
+            let key = |pressed| egui::Event::Key { key: Key::Escape, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE };
+            let events = if esc { vec![key(true), key(false)] } else { vec![] };
+            let mut out = ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| eframe::App::ui(app, ui, &mut frame));
+            out.textures_delta.clear();
+        };
+        for _ in 0..3 { show(&mut app, false); }
+        ctx.memory_mut(|m| m.stop_text_input());
+        show(&mut app, true);
+        assert!(app.close_ask.is_none() && app.tabs[0].sel.is_some());
+        for _ in 0..2 { show(&mut app, false); }
+        ctx.memory_mut(|m| m.stop_text_input());
+        show(&mut app, true);
+        assert!(app.tabs[0].sel.is_none());
     }
 
     #[test]
