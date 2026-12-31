@@ -1,5 +1,6 @@
 //! The BLOB viewer: a window with one BLOB cell of a result, read from the database in parts, shown as hex, as text
 //! or as an image, and saved to a file; its text edited, or changed by a diff; or a file's content put in its place.
+use crate::app::{default_button, dialog_button, dialog_closed};
 use crate::i18n::{tr, trf};
 use crate::diff_apply::apply;
 use crate::diff_view::{self, DiffView};
@@ -40,12 +41,8 @@ pub fn kind(data: &[u8]) -> Kind {
     // UTF-16 with a byte order mark (its ASCII has zero bytes, so it is checked before the control characters)
     if starts(b"\xff\xfe") || starts(b"\xfe\xff") { return Kind { name: "Text (UTF-16)", ext: "txt", image: false, text: true }; }
     if data.is_empty() { return Kind { name: "Empty", ext: "bin", image: false, text: false }; }
-    let head = &data[..data.len().min(64 << 10)];
-    let utf8 = match std::str::from_utf8(head) {
-        Ok(_) => true,
-        // cut in the middle of a character by the sample's end
-        Err(e) => e.error_len().is_none() && e.valid_up_to() + 4 > head.len(),
-    };
+    let head = &data[..data.len().min(SAMPLE)];
+    let utf8 = is_utf8(head);
     let control = head.iter().any(|&b| b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r' | 0x0c));
     if utf8 && !control {
         let t = String::from_utf8_lossy(head);
@@ -58,6 +55,14 @@ pub fn kind(data: &[u8]) -> Kind {
     // (which 8-bit encoding: see `Encoding::guess`)
     if !control { return Kind { name: "Text (8-bit)", ext: "txt", image: false, text: true }; }
     k("Binary data", "bin", false)
+}
+
+/// How much of a text tells its encoding.
+const SAMPLE: usize = 64 << 10;
+
+/// The sample is UTF-8 (its end may cut a character in two).
+fn is_utf8(sample: &[u8]) -> bool {
+    match std::str::from_utf8(sample) { Ok(_) => true, Err(e) => e.error_len().is_none() && e.valid_up_to() + 4 > sample.len() }
 }
 
 /// A text encoding the Text view reads and writes (an index into `ENCODINGS`).
@@ -113,16 +118,27 @@ impl Encoding {
     /// otherwise `default` (the one chosen in Settings) or, without one, Windows-1251 for Cyrillic text and
     /// Windows-1252 for the rest.
     pub fn guess(data: &[u8], default: Option<Encoding>) -> Encoding {
-        match kind(data).name {
+        let eight = |sample: &[u8]| default.unwrap_or_else(|| Encoding::named(if looks_1251(sample) { "Windows-1251" } else { "Windows-1252" }));
+        let head = &data[..data.len().min(SAMPLE)];
+        let k = kind(data);
+        match k.name {
             "Text (UTF-16)" if data.starts_with(b"\xfe\xff") => Encoding::named("UTF-16 BE"),
             "Text (UTF-16)" => Encoding::named("UTF-16 LE"),
-            "Text (8-bit)" | "Binary data" => default.unwrap_or_else(|| {
-                let head = &data[..data.len().min(64 << 10)];
-                Encoding::named(if looks_1251(head) { "Windows-1251" } else { "Windows-1252" })
-            }),
+            "Text (8-bit)" | "Binary data" => eight(head),
+            // (a beginning of ASCII alone tells nothing: the text from its first other character does)
+            _ if k.text && head.is_ascii() => {
+                let part = data.chunks(SAMPLE).position(|c| !c.is_ascii()).map(|n| &data[n * SAMPLE..]);
+                let rest = part.map(|p| &p[p.iter().position(|b| !b.is_ascii()).unwrap_or(0)..]);
+                rest.map(|r| &r[..r.len().min(SAMPLE)]).filter(|r| !is_utf8(r)).map_or(Encoding::UTF8, eight)
+            }
             _ => Encoding::UTF8,
         }
     }
+
+    fn is_utf16(self) -> bool { self.name().starts_with("UTF-16") }
+
+    /// Every byte of the data has a meaning in this encoding.
+    fn fits(self, data: &[u8]) -> bool { !encodings()[self.0].2.decode_without_bom_handling(data).1 }
 
     pub fn decode(self, data: &[u8]) -> String {
         // (a byte order mark stays in the text, so that writing it back keeps it)
@@ -135,6 +151,8 @@ impl Encoding {
         // (encoding_rs writes UTF-16 as UTF-8, as the web standard has it)
         if enc == encoding_rs::UTF_16LE { return Ok(text.encode_utf16().flat_map(u16::to_le_bytes).collect()); }
         if enc == encoding_rs::UTF_16BE { return Ok(text.encode_utf16().flat_map(u16::to_be_bytes).collect()); }
+        // (a byte order mark is for Unicode only)
+        let text = if enc == encoding_rs::UTF_8 { text } else { text.strip_prefix('\u{feff}').unwrap_or(text) };
         let (bytes, _, unmappable) = enc.encode(text);
         if !unmappable { return Ok(bytes.into_owned()); }
         let bad = text.chars().find(|c| enc.encode(c.encode_utf8(&mut [0; 4])).2).unwrap_or('?');
@@ -183,6 +201,23 @@ impl LineEnds {
         }
     }
 
+    /// The kind the text has; None when it has no line breaks, or more than one kind.
+    fn only(text: &str) -> Option<Self> { Self::of(text).filter(|_| text.contains(['\n', '\r'])) }
+
+    /// The kind the lines of a diff have that stay in the text or come to it (the diff's own lines end with \n in a git
+    /// diff, whatever the file has).
+    fn of_diff(diff: &str) -> Option<Self> {
+        if Self::only(diff) == Some(Self::Cr) { return Some(Self::Cr); }
+        let lines: Vec<&str> = diff.split_inclusive('\n').collect();
+        let (mut hunk, mut text) = (false, String::new());
+        for (i, l) in lines.iter().enumerate() {
+            if l.starts_with("@@") { hunk = true; }
+            else if !l.starts_with([' ', '+', '-', '\\', '\r', '\n']) || l.starts_with("--- ") && lines.get(i + 1).is_some_and(|l| l.starts_with("+++ ")) { hunk = false; }
+            else if hunk && l.starts_with([' ', '+']) { text += l; }
+        }
+        Self::only(&text)
+    }
+
     /// The text with all its line breaks of this kind.
     fn write(self, text: &str) -> String {
         let t = plain_breaks(text);
@@ -210,6 +245,10 @@ pub fn size_text(n: u64) -> String {
 struct Review {
     name: String,
     bytes: Vec<u8>,
+    /// The encoding it is read in, and whether that was chosen; the line breaks of its lines.
+    enc: Encoding,
+    enc_chosen: bool,
+    ends: Option<LineEnds>,
     /// The files in it, and the one taken for this text (the first that fits, until one is chosen).
     files: Vec<String>,
     chosen: Option<usize>,
@@ -220,16 +259,17 @@ struct Review {
 }
 
 impl Review {
-    /// Makes the changes in `text` (with \n line breaks); returns the new text, when there are any to make. A diff that
-    /// is not UTF-8 is in the encoding of the text it changes.
-    fn new(name: String, bytes: Vec<u8>, chosen: Option<usize>, text: &str, enc: Encoding) -> Result<(Self, Option<String>), String> {
-        let diff = match std::str::from_utf8(&bytes) { Ok(t) => t.to_string(), Err(_) => enc.decode(&bytes) };
+    /// Makes the changes in `text` (with \n line breaks); returns the new text, when there are any to make.
+    fn new(name: String, bytes: Vec<u8>, chosen: Option<usize>, text: &str, enc: Encoding, enc_chosen: bool) -> Result<(Self, Option<String>), String> {
+        let diff = enc.decode(&bytes);
         let diff = diff.trim_start_matches('\u{feff}');
-        let mut view = DiffView::parse(diff).ok_or_else(|| trf!("{} has no changes in the unified diff format", name))?;
+        let ends = LineEnds::of_diff(diff);
+        let mut view = DiffView::parse(&if ends == Some(LineEnds::Cr) { plain_breaks(diff) } else { diff.to_string() })
+            .ok_or_else(|| trf!("{} has no changes in the unified diff format", name))?;
         view.embedded = true;
         if view.damaged() {
             let result = Err(tr("The diff looks incomplete: it cannot be applied").to_string());
-            return Ok((Self { name, bytes, files: vec![], chosen: None, view, result }, None));
+            return Ok((Self { name, bytes, enc, enc_chosen, ends, files: vec![], chosen: None, view, result }, None));
         }
         let files = view.files();
         let mut made: Vec<_> = files.iter().map(|f| apply(text, &f.hunks)).collect();
@@ -244,19 +284,40 @@ impl Review {
             }
             Err(e) => (Err(e), None),
         };
-        Ok((Self { name, bytes, files: names, chosen: Some(sel), view, result }, new))
+        Ok((Self { name, bytes, enc, enc_chosen, ends, files: names, chosen: Some(sel), view, result }, new))
     }
+}
+
+impl Review {
+    /// The file of it taken, when it fits (read in another encoding, another one may).
+    fn fitting(&self) -> Option<usize> { self.chosen.filter(|_| self.result.is_ok()) }
 }
 
 /// A file opened to be put in the field: shown in place of the value until it is written or discarded.
 struct Loaded {
     name: String,
     bytes: Vec<u8>,
-    /// The encoding its text is read in (a BLOB gets the bytes as they are, a CLOB the text).
+    /// The encoding its text is read in (a BLOB gets the bytes as they are, unless its own encoding or line breaks are
+    /// kept; a CLOB the text).
     enc: Encoding,
+    /// It has ASCII characters alone.
+    ascii: bool,
     /// Compared with the value in the Text view, once asked for.
     compare: bool,
     view: Option<DiffView>,
+}
+
+/// What Apply asks when an opened file, or a diff, is in another encoding than the field's text or has other line breaks:
+/// to keep the field's, or to replace them with the file's.
+struct Question {
+    /// The field's and the file's (None: the file has line breaks of more than one kind), where they differ.
+    enc: Option<[Encoding; 2]>,
+    ends: Option<(LineEnds, Option<LineEnds>)>,
+    /// The file's are chosen.
+    file_enc: bool,
+    file_ends: bool,
+    /// Why the text cannot be written so.
+    error: Option<String>,
 }
 
 /// What a file is asked for.
@@ -296,6 +357,9 @@ pub struct BlobView {
     review: Option<Review>,
     ask: Option<Ask>,
     loaded: Option<Loaded>,
+    /// Asked by Apply; and the encoding the text is written in then, where it is not the one it is read in.
+    question: Option<Question>,
+    write_enc: Option<Encoding>,
     /// There is no value yet.
     null: bool,
     /// The encoding for texts that are not UTF-8 (Settings), and one Make default chose, to be saved.
@@ -320,7 +384,7 @@ impl BlobView {
     pub fn new(cursor: u64, row: usize, col: usize, column: String, size: Option<u64>, target: Result<Target, &'static str>,
         default_enc: Option<Encoding>) -> Self {
         Self { cursor, row, col, column, size: size.unwrap_or(0), data: vec![], busy: false, error: None, mode: None, encoding: None, save: false, text: None, breaks: None,
-            image: None, target, edit: None, ends: None, unified: false, focus_edit: false, review: None, ask: None, loaded: None, null: size.is_none(),
+            image: None, target, edit: None, ends: None, unified: false, focus_edit: false, review: None, ask: None, loaded: None, question: None, write_enc: None, null: size.is_none(),
             default_enc, new_default: None, write: None, writing: None, note: None, clob: false, closed: false }
     }
 
@@ -331,6 +395,9 @@ impl BlobView {
         Self { size: data.len() as u64, data, mode: Some(Mode::Text), encoding: Some(Encoding::UTF8), clob: true, null,
             ..Self::new(cursor, row, col, column, None, target, None) }
     }
+
+    /// The encoding for the files opened that are not UTF-8.
+    pub fn with_default(mut self, enc: Option<Encoding>) -> Self { self.default_enc = enc; self }
 
     /// A CLOB's text as it is now (after Apply, the written one), for the grid.
     pub fn clob_text(&self) -> Option<String> { self.clob.then(|| String::from_utf8_lossy(&self.data).into_owned()) }
@@ -343,16 +410,18 @@ impl BlobView {
 
     /// A file to put in the field: it is shown, and written by Apply.
     pub fn file_opened(&mut self, name: String, bytes: Vec<u8>) {
-        if self.edit.is_some() || self.review.is_some() || self.writing() { return; }
+        if self.edit.is_some() || self.review.is_some() || self.question.is_some() || self.writing() { return; }
         let k = kind(&bytes);
         if self.clob && !k.text && !bytes.is_empty() { return self.failed(trf!("{} is not a text file", name)); }
-        // (8-bit text: most likely in the encoding of the field's text, when that is 8-bit too)
-        let own = self.encoding.filter(|e| !self.clob && !e.name().starts_with("UTF"));
-        let enc = Encoding::guess(&bytes, own.or(self.default_enc));
+        let enc = Encoding::guess(&bytes, self.eight_bit());
         if !self.clob { self.mode = Some(if k.image { Mode::Image } else if k.text { Mode::Text } else { Mode::Hex }); }
         (self.text, self.image, self.note) = (None, None, None);
-        self.loaded = Some(Loaded { name, bytes, enc, compare: false, view: None });
+        let ascii = bytes.is_ascii();
+        self.loaded = Some(Loaded { name, bytes, enc, ascii, compare: false, view: None });
     }
+
+    /// The encoding an 8-bit file most likely is in: the one of the field's text, when that is 8-bit too.
+    fn eight_bit(&self) -> Option<Encoding> { self.encoding.filter(|e| !self.clob && !e.name().starts_with("UTF")).or(self.default_enc) }
 
     /// Leaves the opened file: the field's value is shown again.
     fn discard_file(&mut self) {
@@ -361,14 +430,120 @@ impl BlobView {
         if !self.clob { self.mode = None; }
     }
 
-    /// The bytes the opened file gives the field.
-    fn file_value(&self) -> Result<Vec<u8>, String> {
+    /// The bytes the opened file gives the field: its own; or its text, with what the question's answer keeps of the field.
+    fn file_value(&self, q: Option<&Question>) -> Result<Vec<u8>, String> {
         let Some(l) = &self.loaded else { return Ok(vec![]) };
-        if !self.clob { return Ok(l.bytes.clone()); }
-        let text = l.enc.decode(&l.bytes);
-        let text = text.trim_start_matches('\u{feff}');
-        if text.len() > CLOB_CAP { return Err(trf!("Only texts up to {} are written to a CLOB here", size_text(CLOB_CAP as u64))); }
-        Ok(text.as_bytes().to_vec())
+        let enc = q.filter(|q| !q.file_enc).and_then(|q| q.enc).map(|e| e[0]);
+        let ends = q.filter(|q| !q.file_ends).and_then(|q| q.ends).map(|e| e.0);
+        if !self.clob && enc.is_none() && ends.is_none() { return Ok(l.bytes.clone()); }
+        if !self.clob && !l.enc.fits(&l.bytes) { return Err(trf!("The file has bytes that are not {}: choose its encoding first", l.enc.name())); }
+        let mut text = l.enc.decode(&l.bytes);
+        if let Some(e) = ends { text = e.write(&text); }
+        if self.clob {
+            let text = text.trim_start_matches('\u{feff}');
+            if text.len() > CLOB_CAP { return Err(trf!("Only texts up to {} are written to a CLOB here", size_text(CLOB_CAP as u64))); }
+            return Ok(text.as_bytes().to_vec());
+        }
+        let Some(own) = enc else { return l.enc.encode(&text) };
+        // (with a byte order mark when the field has one)
+        let mark = own.decode(&self.data[..self.data.len().min(4)]).starts_with('\u{feff}');
+        own.encode(&format!("{}{}", if mark { "\u{feff}" } else { "" }, text.trim_start_matches('\u{feff}')))
+    }
+
+    /// The bytes the edited text gives the field, in its encoding and with the line breaks chosen, or with a diff's.
+    fn edit_value(&self, q: Option<&Question>) -> Result<Vec<u8>, String> {
+        let ends = q.filter(|q| q.file_ends).and_then(|q| q.ends).map_or(self.ends, |e| e.1);
+        let text = self.edited_with(ends).unwrap_or_default();
+        match q.filter(|q| q.file_enc).and_then(|q| q.enc) {
+            // (UTF-16 is told by its byte order mark)
+            Some([_, e]) if e.is_utf16() && !text.starts_with('\u{feff}') => e.encode(&format!("\u{feff}{text}")),
+            Some([_, e]) => e.encode(&text),
+            None => self.encoding.unwrap_or(Encoding::UTF8).encode(&text),
+        }
+    }
+
+    /// What has to be asked before the opened file or the diff's changes are written.
+    fn to_ask(&self) -> Option<Question> {
+        let read = |b: &[u8]| self.encoding.unwrap_or_else(|| Encoding::guess(&self.data, self.default_enc)).decode(b);
+        let (enc, ends) = if let Some(l) = &self.loaded {
+            if !(self.clob || kind(&self.data).text) || !kind(&l.bytes).text { return None; }
+            let own = read(&self.data);
+            // (the part read so far may end in the middle of a \r\n)
+            let own = LineEnds::only(if self.complete() { &own } else { own.trim_end_matches('\r') });
+            let file = l.enc.decode(&l.bytes);
+            let theirs = LineEnds::of(&file);
+            (self.other_encoding(), own.filter(|&o| file.contains(['\n', '\r']) && theirs != Some(o)).map(|o| (o, theirs)))
+        } else {
+            let (r, new, own) = (self.review.as_ref()?, self.edit.as_ref()?, self.encoding.unwrap_or(Encoding::UTF8));
+            // (in ASCII characters alone, a diff or the text is the same in all but UTF-16)
+            let differs = !r.bytes.is_ascii() && (!new.is_ascii() || own.is_utf16() || r.enc.is_utf16());
+            // (line breaks chosen since are not asked about)
+            let kept = LineEnds::only(&read(&self.data)).filter(|&e| self.ends == Some(e));
+            ((!self.clob && own != r.enc && differs).then_some([own, r.enc]), kept.zip(r.ends).filter(|(o, d)| o != d).map(|(o, d)| (o, Some(d))))
+        };
+        (enc.is_some() || ends.is_some()).then_some(Question { enc, ends, file_enc: false, file_ends: false, error: None })
+    }
+
+    /// Apply: the opened file or the edited text is written, once it is known how.
+    fn apply(&mut self) {
+        self.note = None;
+        self.question = self.to_ask();
+        if self.question.is_none() { self.answered(); }
+    }
+
+    /// The question is answered (or there was none).
+    fn answered(&mut self) {
+        let q = self.question.take();
+        match if self.loaded.is_some() { self.file_value(q.as_ref()) } else { self.edit_value(q.as_ref()) } {
+            Ok(b) => {
+                self.write_enc = q.and_then(|q| q.enc.map(|e| e[q.file_enc as usize]));
+                self.write = Some(b);
+            }
+            // (another answer may do)
+            Err(e) => match q { Some(q) => self.question = Some(Question { error: Some(e), ..q }), None => self.failed(e) },
+        }
+    }
+
+    /// Asks it.
+    fn ask_question(&mut self, ctx: &egui::Context) {
+        let Some(q) = &mut self.question else { return };
+        let mut answer = None;
+        let m = egui::Modal::new(egui::Id::unique("blob_question")).show(ctx, |ui| {
+            ui.set_width(520.);
+            ui.heading(tr("Encoding and line breaks"));
+            ui.label(tr("The file's encoding or line breaks are not the same as the field's. Apply can keep the field's, or replace them with the file's in the whole text."));
+            ui.add_space(6.);
+            let before = (q.file_enc, q.file_ends);
+            egui::Grid::new("blob_question_grid").num_columns(3).spacing([16., 6.]).show(ui, |ui| {
+                if let Some([own, file]) = q.enc {
+                    ui.label(tr("Encoding"));
+                    ui.radio_value(&mut q.file_enc, false, trf!("Keep {}", own.name()));
+                    ui.radio_value(&mut q.file_enc, true, trf!("Replace with {}", file.name()));
+                    ui.end_row();
+                }
+                if let Some((own, file)) = q.ends {
+                    ui.label(tr("Line breaks"));
+                    ui.radio_value(&mut q.file_ends, false, trf!("Keep {}", own.name()));
+                    let theirs = file.map_or_else(|| tr("As they are in the file (mixed)").to_string(), |e| trf!("Replace with {}", e.name()));
+                    ui.radio_value(&mut q.file_ends, true, theirs);
+                    ui.end_row();
+                }
+            });
+            if before != (q.file_enc, q.file_ends) { q.error = None; }
+            if let Some(e) = &q.error { ui.colored_label(ui.visuals().error_fg_color, crate::i18n::tr_msg(e)); }
+            ui.add_space(8.);
+            ui.horizontal(|ui| {
+                if default_button(ui, tr("Apply")).clicked() { answer = Some(true); }
+                if dialog_button(ui, tr("Cancel")).clicked() { answer = Some(false); }
+            });
+        });
+        if m.should_close() && answer.is_none() { answer = Some(false); } // Esc or a click outside
+        match answer {
+            Some(true) => self.answered(),
+            Some(false) => self.question = None,
+            None => {}
+        }
+        if self.question.is_none() { dialog_closed(ctx); }
     }
 
     /// Why the opened file cannot be compared with the value, if it cannot.
@@ -395,13 +570,17 @@ impl BlobView {
         }
     }
 
-    /// Both encodings, when the opened file's text is in another one than the BLOB's.
-    fn other_encoding(&self) -> Option<(Encoding, Encoding)> {
+    /// The field's encoding and the opened file's, when the file's text is in another one.
+    fn other_encoding(&self) -> Option<[Encoding; 2]> {
         let l = self.loaded.as_ref().filter(|_| !self.clob)?;
-        let special = |b: &[u8]| kind(b).text && !b[..b.len().min(64 << 10)].is_ascii();
-        if !special(&self.data) || !special(&l.bytes) { return None; }
-        let own = self.encoding.unwrap_or_else(|| Encoding::guess(&self.data, self.default_enc));
-        (own != l.enc).then_some((own, l.enc))
+        if !kind(&self.data).text || !kind(&l.bytes).text { return None; }
+        let guess = Encoding::guess(&self.data, self.default_enc);
+        let own = self.encoding.unwrap_or(guess);
+        // (ASCII characters are the same in all but UTF-16: such a text of the field says nothing of its encoding, unless
+        // one was chosen for it, and such a file fits any)
+        let known = own != guess || !self.data.is_ascii();
+        let fits = l.ascii && !own.is_utf16() && !l.enc.is_utf16();
+        (own != l.enc && known && !fits).then_some([own, l.enc])
     }
 
     fn writing(&self) -> bool { self.write.is_some() || self.writing.is_some() }
@@ -421,15 +600,20 @@ impl BlobView {
     }
 
     /// The edited text as it is written to the table.
-    fn edited_text(&self) -> Option<String> {
+    fn edited_text(&self) -> Option<String> { self.edited_with(self.ends) }
+
+    fn edited_with(&self, ends: Option<LineEnds>) -> Option<String> {
         let t = self.edit.as_ref()?;
-        Some(self.ends.map_or_else(|| t.clone(), |e| e.write(t)))
+        Some(ends.map_or_else(|| t.clone(), |e| e.write(t)))
     }
 
-    /// A diff file to show and apply (again, with another encoding or another of its files).
-    pub fn diff_opened(&mut self, name: String, bytes: Vec<u8>, chosen: Option<usize>) {
+    /// A diff file to show and apply.
+    pub fn diff_opened(&mut self, name: String, bytes: Vec<u8>) { self.open_diff(name, bytes, None, None); }
+
+    /// Shows a diff; again, with another encoding or another of its files.
+    fn open_diff(&mut self, name: String, bytes: Vec<u8>, chosen: Option<usize>, diff_enc: Option<Encoding>) {
         // (an edit begun meanwhile is kept)
-        if self.edit.is_some() && self.review.is_none() || self.loaded.is_some() || self.edit_blocker().is_some() { return; }
+        if self.edit.is_some() && self.review.is_none() || self.loaded.is_some() || self.question.is_some() || self.edit_blocker().is_some() { return; }
         let enc = self.encoding.unwrap_or(Encoding::UTF8);
         let mut text = enc.decode(&self.data);
         let mut ends = LineEnds::of(&text);
@@ -440,7 +624,9 @@ impl BlobView {
         if unified { ends = (0..3).max_by_key(|&k| (count[k], 3 - k)).map(|k| LineEnds::ALL[k]); }
         if ends.is_some() { text = plain_breaks(&text); }
         self.note = None;
-        match Review::new(name, bytes, chosen, &text, enc) {
+        let guess = || if std::str::from_utf8(&bytes).is_ok() { Encoding::UTF8 } else { Encoding::guess(&bytes, self.eight_bit()) };
+        let read = diff_enc.unwrap_or_else(guess);
+        match Review::new(name, bytes, chosen, &text, read, diff_enc.is_some()) {
             Ok((r, new)) => (self.review, self.edit, self.ends, self.unified) = (Some(r), new, ends, unified),
             Err(e) => { (self.review, self.edit) = (None, None); self.failed(e); }
         }
@@ -465,6 +651,7 @@ impl BlobView {
     /// The edited text has been written (or not).
     pub fn written(&mut self, r: Result<LobWritten, String>) {
         let data = self.writing.take().unwrap_or_default();
+        let enc = self.write_enc.take();
         match r {
             Ok(w) => {
                 // (a CLOB's size is in characters; the window counts its bytes)
@@ -472,7 +659,7 @@ impl BlobView {
                 self.data = data;
                 self.null = false;
                 self.error = None;
-                if let Some(l) = self.loaded.take().filter(|_| !self.clob) { self.encoding = Some(l.enc); }
+                if let Some(e) = enc.or(self.loaded.take().map(|l| l.enc)).filter(|_| !self.clob) { self.encoding = Some(e); }
                 self.text = None;
                 self.image = None;
                 (self.edit, self.review) = (None, None);
@@ -523,6 +710,7 @@ impl BlobView {
         let title = trf!("{} · row {}", self.column, self.row + 1);
         egui::Window::new(title).id(egui::Id::unique("blob_view")).open(&mut open).default_size([760., 520.]).resizable(true)
             .collapsible(false).show(ctx, |ui| self.body(ui));
+        self.ask_question(ctx);
         if !open { self.closed = true; }
     }
 
@@ -595,12 +783,11 @@ impl BlobView {
         let (about, name) = (format!("· {} · {}", tr(kind(&l.bytes).name), size_text(l.bytes.len() as u64)), l.name.clone());
         ui.horizontal(|ui| {
             ui.label(tr("File"));
-            let why = self.target.as_ref().err().map(|w| tr(w));
+            // (the value's beginning tells its encoding and line breaks)
+            let unread = self.data.is_empty() && !self.complete() && self.error.is_none();
+            let why = self.target.as_ref().err().map(|w| tr(w)).or(unread.then(|| tr("Reading…")));
             if ui.add_enabled(!writing && why.is_none(), egui::Button::new(tr("Apply"))).on_disabled_hover_text(why.unwrap_or_default())
-                .on_hover_text(tr("Write the file's content to the table, in place of the value")).clicked() {
-                self.note = None;
-                match self.file_value() { Ok(b) => self.write = Some(b), Err(e) => self.failed(e) }
-            }
+                .on_hover_text(tr("Write the file's content to the table, in place of the value")).clicked() { self.apply(); }
             if ui.add_enabled(!writing, egui::Button::new(tr("Discard"))).on_hover_text(tr("Leave the field as it is")).clicked() { self.discard_file(); }
             let why = self.compare_blocker();
             if ui.add_enabled(why.is_none(), egui::Button::new(tr("Compare")).selected(compare)).on_disabled_hover_text(why.unwrap_or_default())
@@ -612,9 +799,9 @@ impl BlobView {
             ui.strong(name);
             ui.weak(about);
         });
-        if let Some((own, file)) = self.other_encoding() {
+        if let Some([own, file]) = self.other_encoding() {
             ui.colored_label(ui.visuals().warn_fg_color,
-                trf!("The field's text is in {}, the file's in {}: the file is written as it is.", own.name(), file.name()));
+                trf!("The field's text is in {}, the file's in {}: Apply asks which one to write.", own.name(), file.name()));
         }
     }
 
@@ -693,7 +880,7 @@ impl BlobView {
         };
         let editing = self.edit.is_some();
         let writing = self.writing();
-        let mut again = None; // the diff read again: the file of it chosen
+        let mut again = None; // the diff read again: the file of it chosen, and its encoding
         ui.horizontal(|ui| {
             // (a CLOB is text already: the database holds it in its own character set; a file for it is not)
             if !self.clob || self.loaded.is_some() {
@@ -703,7 +890,7 @@ impl BlobView {
                         if ui.selectable_label(e == enc, e.label()).clicked() && e != enc {
                             self.text = None;
                             match &mut self.loaded { Some(l) => (l.enc, l.view) = (e, None), None => self.encoding = Some(e) }
-                            if let Some(r) = &self.review { again = Some(r.chosen); }
+                            if let Some(r) = &self.review { again = Some((r.fitting(), r.enc_chosen.then_some(r.enc))); }
                         }
                     }
                 }).response;
@@ -719,12 +906,7 @@ impl BlobView {
             if breaks { self.line_breaks(ui, self.encoding.unwrap_or(enc)); }
             if self.loaded.is_none() && (breaks || !self.clob) { ui.separator(); }
             if editing {
-                if ui.add_enabled(!writing, egui::Button::new(tr("Apply"))).on_hover_text(tr("Write the edited text to the table")).clicked() {
-                    match enc.encode(&self.edited_text().unwrap_or_default()) {
-                        Ok(b) => { self.write = Some(b); self.note = None; }
-                        Err(e) => self.note = Some(Err(e)),
-                    }
-                }
+                if ui.add_enabled(!writing, egui::Button::new(tr("Apply"))).on_hover_text(tr("Write the edited text to the table")).clicked() { self.apply(); }
                 if ui.add_enabled(!writing, egui::Button::new(tr("Discard"))).on_hover_text(tr("Discard the changes")).clicked() {
                     (self.edit, self.review) = (None, None);
                     self.note = None;
@@ -750,21 +932,41 @@ impl BlobView {
                     None => r.on_hover_text(tr("Open a .diff or .patch file, see the text before and after its changes, and write them to the table")) };
                 if r.clicked() { self.ask = Some(Ask::Diff); self.note = None; }
             }
-            if let Some(r) = &self.review {
-                ui.separator();
-                if r.files.len() > 1 {
-                    let sel = r.chosen.unwrap_or(0);
-                    ui.add_enabled_ui(!writing, |ui| egui::ComboBox::from_id_salt("blob_diff_file").width(220.).selected_text(&r.files[sel]).show_ui(ui, |ui| {
-                        for (k, f) in r.files.iter().enumerate() { if ui.selectable_label(k == sel, f).clicked() && k != sel { again = Some(Some(k)); } }
-                    }));
-                }
-                ui.add(egui::Label::new(RichText::new(&r.name).weak()).truncate());
-            }
         });
-        if let Some(chosen) = again {
+        if let Some(r) = &self.review {
+            ui.horizontal(|ui| {
+                ui.label(tr("File"));
+                ui.add_enabled_ui(!writing, |ui| {
+                    ui.label(tr("Encoding"));
+                    egui::ComboBox::from_id_salt("blob_diff_encoding").selected_text(r.enc.label()).height(400.).show_ui(ui, |ui| {
+                        for e in Encoding::all() {
+                            if ui.selectable_label(e == r.enc, e.label()).clicked() && e != r.enc { again = Some((r.fitting(), Some(e))); }
+                        }
+                    }).response.on_hover_text(tr("The encoding the diff is read in"));
+                    if r.files.len() > 1 {
+                        let sel = r.chosen.unwrap_or(0);
+                        egui::ComboBox::from_id_salt("blob_diff_file").width(220.).selected_text(&r.files[sel]).show_ui(ui, |ui| {
+                            for (k, f) in r.files.iter().enumerate() {
+                                if ui.selectable_label(k == sel, f).clicked() && k != sel { again = Some((Some(k), r.enc_chosen.then_some(r.enc))); }
+                            }
+                        });
+                    }
+                });
+                ui.add(egui::Label::new(RichText::new(&r.name).strong()).truncate());
+            });
+        }
+        if let Some((chosen, diff_enc)) = again {
             // (another file of the diff: the line breaks chosen stay)
             let ends = self.ends.filter(|_| self.encoding == Some(enc) && self.edit.is_some());
-            if let Some(r) = self.review.take() { self.edit = None; self.diff_opened(r.name, r.bytes, chosen); }
+            if let Some(r) = self.review.take() {
+                let was = (self.edit.take(), self.ends, self.unified);
+                self.open_diff(r.name.clone(), r.bytes.clone(), chosen, diff_enc);
+                // (no diff when read so: all stays as it was)
+                if self.review.is_none() {
+                    (self.review, self.encoding) = (Some(r), Some(enc));
+                    (self.edit, self.ends, self.unified) = was;
+                }
+            }
             if let Some(e) = ends.filter(|_| self.edit.is_some()) { self.set_ends(e); }
         }
         self.show_note(ui);
@@ -999,7 +1201,7 @@ mod tests {
         for (text, new, unified) in [("a\rb\rc\r", "a\rB\rc\r", false), ("a\r\nb\nc\n", "a\nB\nc\n", true), ("a\r\nb\r\nc\n", "a\r\nB\r\nc\r\n", true),
             ("a\nb\nc\nd\re\n", "a\nB\nc\nd\re\n", false)] {
             let mut v = view(text);
-            v.diff_opened("p.diff".into(), d.into(), None);
+            v.diff_opened("p.diff".into(), d.into());
             assert_eq!((v.edited_text().as_deref(), v.unified), (Some(new), unified), "{text:?}");
             egui::__run_test_ui(|ui| v.body(ui));
         }
@@ -1018,28 +1220,28 @@ mod tests {
         v.encoding = Some(cp1251);
         // in the field's encoding, of two files: the second one fits
         let d = "--- x\n+++ x\n@@ -1 +1 @@\n-a\n+b\n--- y\n+++ y\n@@ -1,3 +1,4 @@\n рядок 1\n-ціна 5\n+ціна 6\n+знижка\n рядок 3\n";
-        v.diff_opened("p.diff".into(), cp1251.encode(d).unwrap(), None);
+        v.diff_opened("p.diff".into(), cp1251.encode(d).unwrap());
         let r = v.review.as_ref().unwrap();
         assert_eq!((r.files.len(), r.chosen, &r.result), (2, Some(1), &Ok((1, 0, 0))));
         assert_eq!((v.edit.as_deref(), v.ends), (Some("рядок 1\nціна 6\nзнижка\nрядок 3\n"), Some(LineEnds::CrLf)));
         egui::__run_test_ui(|ui| v.text(ui));
         // the other file does not fit: nothing to write
-        v.diff_opened("p.diff".into(), d.into(), Some(0));
+        v.open_diff("p.diff".into(), d.into(), Some(0), None);
         assert!(v.review.as_ref().unwrap().result.is_err() && v.edit.is_none());
         egui::__run_test_ui(|ui| v.text(ui));
         // written: the diff is done with, and has nothing more to change
-        v.diff_opened("p.diff".into(), d.into(), None);
+        v.diff_opened("p.diff".into(), d.into());
         v.writing = Some(cp1251.encode(&v.edited_text().unwrap()).unwrap());
         let size = v.writing.as_ref().unwrap().len() as u64;
         v.written(Ok(LobWritten { size, open_tx: false }));
         assert!(v.review.is_none() && v.edit.is_none());
-        v.diff_opened("p.diff".into(), d.into(), None);
+        v.diff_opened("p.diff".into(), d.into());
         assert_eq!((v.edit.as_deref(), &v.review.as_ref().unwrap().result), (None, &Ok((0, 0, 1))));
         // not a diff; and an edit is not lost to one
-        v.diff_opened("p.txt".into(), b"abc".to_vec(), None);
+        v.diff_opened("p.txt".into(), b"abc".to_vec());
         assert!(v.review.is_none() && matches!(v.note, Some(Err(_))));
         v.edit = Some("mine".into());
-        v.diff_opened("p.diff".into(), d.into(), None);
+        v.diff_opened("p.diff".into(), d.into());
         assert!(v.review.is_none() && v.edit.as_deref() == Some("mine"));
     }
 
@@ -1053,7 +1255,7 @@ mod tests {
             assert!(v.loaded.is_none() && !v.null);
             req.data
         };
-        let apply = |v: &mut BlobView| v.write = Some(v.file_value().unwrap());
+        let apply = |v: &mut BlobView| v.write = Some(v.file_value(None).unwrap());
         // a NULL BLOB: nothing to read; an image, shown and written as it is
         let mut v = BlobView::new(1, 0, 0, "B".into(), None, target(), None);
         assert!(v.next_read().is_none());
@@ -1075,7 +1277,7 @@ mod tests {
         v.write = None;
         v.chunk(Ok(LobChunk { size: old.len() as u64, data: old.clone() }));
         v.encoding = Some(cp1251);
-        assert_eq!((v.compare_blocker(), v.other_encoding()), (None, Some((cp1251, Encoding::UTF8))));
+        assert_eq!((v.compare_blocker(), v.other_encoding()), (None, Some([cp1251, Encoding::UTF8])));
         v.loaded.as_mut().unwrap().compare = true;
         egui::__run_test_ui(|ui| v.body(ui));
         assert!(!v.loaded.as_ref().unwrap().view.as_ref().unwrap().same());
@@ -1102,6 +1304,161 @@ mod tests {
         v.edit = Some("mine".into());
         v.file_opened("a.txt".into(), b"x".to_vec());
         assert!(v.loaded.is_none());
+    }
+
+    /// A BLOB's window with this value, all of it read, in this encoding.
+    fn blob(data: &[u8], enc: Encoding) -> BlobView {
+        let mut v = BlobView::new(1, 0, 0, "B".into(), Some(data.len() as u64), Ok(("T".into(), "B".into(), vec![])), None);
+        if !data.is_empty() { v.chunk(Ok(LobChunk { size: data.len() as u64, data: data.to_vec() })); }
+        v.encoding = Some(enc);
+        v
+    }
+
+    /// Apply, with the answer to its question (whether the file's encoding and line breaks are taken), if it asks: what it
+    /// asks about, and the bytes written.
+    fn applied(v: &mut BlobView, file_enc: bool, file_ends: bool) -> (Option<[&'static str; 2]>, Option<[&'static str; 2]>, Vec<u8>) {
+        v.apply();
+        let (mut enc, mut ends) = (None, None);
+        if let Some(q) = &mut v.question {
+            assert!(!q.file_enc && !q.file_ends, "the field's are kept unless others are chosen");
+            enc = q.enc.map(|e| e.map(Encoding::name));
+            ends = q.ends.map(|(o, f)| [o.name(), f.map_or("mixed", LineEnds::name)]);
+            (q.file_enc, q.file_ends) = (file_enc, file_ends);
+            egui::__run_test_ctx(|ctx| v.show(ctx));
+            assert!(v.write.is_none(), "nothing is written before the answer");
+            v.answered();
+        }
+        let data = v.take_write(true).map(|r| r.data).unwrap_or_default();
+        v.written(Ok(LobWritten { size: data.len() as u64, open_tx: false }));
+        (enc, ends, data)
+    }
+
+    #[test]
+    fn a_file_asks_what_to_keep() {
+        let (utf8, cp1251, utf16) = (Encoding::UTF8, Encoding::named("Windows-1251"), Encoding::named("UTF-16 LE"));
+        let field = cp1251.encode("ціна 5\r\nціна 6\r\n").unwrap();
+        let file = "ціна 7\nціна 8\n";
+        let both = (Some(["Windows-1251", "UTF-8"]), Some(["CRLF", "LF"]));
+        // all four answers; the window then reads the text as it was written
+        for (e, l, enc, text) in [(false, false, cp1251, "ціна 7\r\nціна 8\r\n"), (true, true, utf8, file), (false, true, cp1251, file),
+            (true, false, utf8, "ціна 7\r\nціна 8\r\n")] {
+            let mut v = blob(&field, cp1251);
+            v.file_opened("a.txt".into(), file.into());
+            let (qe, ql, data) = applied(&mut v, e, l);
+            assert_eq!(((qe, ql), data), (both, enc.encode(text).unwrap()));
+            assert_eq!((v.encoding, v.loaded.is_none(), v.question.is_none()), (Some(enc), true, true));
+        }
+        // nothing differs, or there is nothing to keep: no question, and the file's own bytes
+        let mixed = cp1251.encode("і\r\nі\n").unwrap();
+        for (field, enc, file) in [(&field[..], cp1251, cp1251.encode("ціна 9\r\n").unwrap()), (b"", utf8, file.into()), (b"abc", utf8, field.clone()),
+            (&mixed, cp1251, cp1251.encode("ї\nї").unwrap()), (&field, cp1251, b"one line".to_vec()), (&field, cp1251, b"\x89PNG\r\n\x1a\n..".to_vec())] {
+            let mut v = blob(field, enc);
+            v.file_opened("a".into(), file.clone());
+            assert_eq!(applied(&mut v, false, false), (None, None, file));
+        }
+        // a file with line breaks of more than one kind; and one byte order mark or none, as the field has
+        let mut v = blob(&utf16.encode("\u{feff}а\nб").unwrap(), utf16);
+        v.file_opened("a".into(), "\u{feff}в\r\nг\nґ".into());
+        assert_eq!(applied(&mut v, false, false), (Some(["UTF-16 LE", "UTF-8"]), Some(["LF", "mixed"]), utf16.encode("\u{feff}в\nг\nґ").unwrap()));
+        let mut v = blob(&field, cp1251);
+        v.file_opened("a".into(), utf16.encode("\u{feff}в\r\n").unwrap());
+        assert_eq!(applied(&mut v, false, false), (Some(["Windows-1251", "UTF-16 LE"]), None, cp1251.encode("в\r\n").unwrap()));
+        // ASCII alone is not the same in UTF-16
+        let mut v = blob(&utf16.encode("\u{feff}a").unwrap(), utf16);
+        v.file_opened("a".into(), b"b".to_vec());
+        assert_eq!(applied(&mut v, false, false), (Some(["UTF-16 LE", "UTF-8"]), None, utf16.encode("\u{feff}b").unwrap()));
+        // a character the field's encoding does not have: said in the question, which takes the other answer
+        let mut v = blob(&field, cp1251);
+        v.file_opened("a".into(), "日本\r\n".into());
+        v.apply();
+        v.answered();
+        assert!(v.write.is_none() && v.question.as_ref().unwrap().error.as_ref().unwrap().contains("U+65E5"));
+        egui::__run_test_ctx(|ctx| v.show(ctx));
+        v.question.as_mut().unwrap().file_enc = true;
+        v.answered();
+        assert_eq!(v.take_write(true).unwrap().data, "日本\r\n".as_bytes());
+        // bytes the encoding chosen for the file does not have are not written as something else
+        let mut v = blob(&field, cp1251);
+        v.file_opened("a".into(), cp1251.encode("ї\n").unwrap());
+        v.loaded.as_mut().unwrap().enc = utf8;
+        v.apply();
+        v.answered();
+        assert!(v.write.is_none() && v.question.as_ref().unwrap().error.is_some());
+        // a CLOB: only the line breaks
+        let clob = |t: &str| BlobView::new_text(3, 0, 1, "C".into(), Some(t.into()), Ok(("T".into(), "C".into(), vec![])));
+        for (l, text) in [(false, "ціна 7\r\n"), (true, "ціна 7\n")] {
+            let mut v = clob("ціна 5\r\n");
+            v.file_opened("a.txt".into(), cp1251.encode("ціна 7\n").unwrap());
+            assert_eq!(applied(&mut v, false, l), (None, Some(["CRLF", "LF"]), text.into()));
+        }
+    }
+
+    #[test]
+    fn a_diff_asks_what_to_keep() {
+        let (utf8, cp1251, utf16) = (Encoding::UTF8, Encoding::named("Windows-1251"), Encoding::named("UTF-16 LE"));
+        let field = cp1251.encode("ціна 5\r\nціна 6\r\n").unwrap();
+        let d = "--- a\n+++ b\n@@ -1,2 +1,2 @@\n ціна 5\n-ціна 6\n+ціна 7\n";
+        let new = "ціна 5\r\nціна 7\r\n";
+        let lf = "ціна 5\nціна 7\n";
+        let both = (Some(["Windows-1251", "UTF-8"]), Some(["CRLF", "LF"]));
+        for (e, l, enc, text) in [(false, false, cp1251, new), (true, true, utf8, lf), (false, true, cp1251, lf), (true, false, utf8, new)] {
+            let mut v = blob(&field, cp1251);
+            v.diff_opened("p.diff".into(), d.into());
+            let (qe, ql, data) = applied(&mut v, e, l);
+            assert_eq!(((qe, ql), data), (both, enc.encode(text).unwrap()));
+            assert_eq!((v.encoding, v.review.is_none(), v.edit.is_none()), (Some(enc), true, true));
+        }
+        // the diff's as the field's: no question (a git diff ends its own lines with \n)
+        let git = "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n ціна 5\r\n-ціна 6\r\n+ціна 7\r\n";
+        let mut v = blob(&field, cp1251);
+        v.diff_opened("p.diff".into(), cp1251.encode(git).unwrap());
+        assert_eq!(applied(&mut v, false, false), (None, None, cp1251.encode(new).unwrap()));
+        // line breaks chosen in the window are not asked about again
+        let mut v = blob(&field, cp1251);
+        v.diff_opened("p.diff".into(), cp1251.encode(d).unwrap());
+        v.set_ends(LineEnds::Cr);
+        assert_eq!(applied(&mut v, false, false), (None, None, cp1251.encode("ціна 5\rціна 7\r").unwrap()));
+        // in UTF-16 (as PowerShell writes it), and that taken for the text: with a byte order mark
+        let mut v = blob(&field, cp1251);
+        v.diff_opened("p.diff".into(), utf16.encode(&format!("\u{feff}{}", d.replace('\n', "\r\n"))).unwrap());
+        assert_eq!(applied(&mut v, true, false), (Some(["Windows-1251", "UTF-16 LE"]), None, utf16.encode(&format!("\u{feff}{new}")).unwrap()));
+        // a diff for a CLOB in an 8-bit encoding
+        let mut v = BlobView::new_text(3, 0, 1, "C".into(), Some("ціна 5\nціна 6\n".into()), Ok(("T".into(), "C".into(), vec![])));
+        v.diff_opened("p.diff".into(), cp1251.encode(d).unwrap());
+        assert_eq!(applied(&mut v, false, false), (None, None, lf.into()));
+        // read in another encoding it does not fit; it is not a diff in UTF-16; it stays when the field is read in another one
+        let mut v = blob(&field, cp1251);
+        v.diff_opened("p.diff".into(), d.into());
+        v.open_diff("p.diff".into(), d.into(), None, Some(Encoding::named("KOI8-U")));
+        let r = v.review.as_ref().unwrap();
+        assert!(r.result.is_err() && r.enc_chosen && r.fitting().is_none() && v.edit.is_none());
+        egui::__run_test_ui(|ui| v.body(ui));
+    }
+
+    #[test]
+    fn the_line_breaks_of_a_diff() {
+        let of = LineEnds::of_diff;
+        assert_eq!(of("--- a\n+++ b\n@@ -1 +1 @@\n-a\n+b\n"), Some(LineEnds::Lf));
+        assert_eq!(of("--- a\r\n+++ b\r\n@@ -1 +1 @@\r\n-a\r\n+b\r\n"), Some(LineEnds::CrLf));
+        assert_eq!(of("--- a\r+++ b\r@@ -1 +1 @@\r-a\r+b\r"), Some(LineEnds::Cr));
+        // git's own lines, also between two files, and a mail's; a removed SQL comment; the lines it removes do not count
+        assert_eq!(of(" x | 2 +-\n--- a\n+++ b\n@@ -1,2 +1,2 @@\n x\r\n--- c\n\r\n+b\r\n--- c\n+++ d\n@@ -1 +1 @@\n+b\r\n"), Some(LineEnds::CrLf));
+        assert_eq!(of("@@ -1 +1 @@\n-a\r\n+a\n"), Some(LineEnds::Lf));
+        assert_eq!(of("@@ -1,2 +1,2 @@\n a\r\n+a\n"), None);
+    }
+
+    #[test]
+    fn eight_bit_text_far_in() {
+        let cp1251 = Encoding::named("Windows-1251");
+        let mut b = vec![b'x'; SAMPLE + 100];
+        b.extend(cp1251.encode(" кінець тексту").unwrap());
+        assert_eq!(Encoding::guess(&b, None), cp1251);
+        b.truncate(SAMPLE + 100);
+        assert_eq!(Encoding::guess(&b, None), Encoding::UTF8);
+        b.extend(" кінець".as_bytes());
+        assert_eq!(Encoding::guess(&b, None), Encoding::UTF8);
+        // a byte order mark is not a character an 8-bit encoding lacks
+        assert_eq!(cp1251.encode("\u{feff}ї").unwrap(), b"\xbf");
     }
 
     #[test]

@@ -362,14 +362,20 @@ Double-click the cell (or right-click: **View BLOB…**) to open it in a window:
   in two panels, with **Previous change** / **Next change**. **Apply** writes the result to the table as after an edit,
   **Edit** lets you adjust it first, and **Discard** leaves the text as it was. A change is found even when its lines
   have moved, and changes the text has already are skipped. If one does not fit, the window says where, shows the diff
-  itself, and nothing can be written. Of a diff of several files the one that fits is taken; the list beside the buttons
-  has the others. A diff that is not UTF-8 is read in the encoding chosen for the text.
+  itself, and nothing can be written. Of a diff of several files the one that fits is taken; the list beside its name has
+  the others. The diff has its own **Encoding** list: it starts with UTF-8 or UTF-16 when the diff is in one of them, and
+  otherwise with the encoding of the field's text. If the lines of the diff read wrong or do not fit, choose another one.
 - **Open file…** puts a file's content in the field, whatever the file is (up to 256 MB). The window shows the file first,
-  as hex, text or an image; **Apply** then writes it to the table byte for byte, and **Discard** leaves the field as it
-  was. **Compare** shows the field's text and the file's in two panels with the differences marked (both must be texts
-  of at most 1 MB). The window says when the two texts are in different encodings. Like an edit, writing needs an
-  editable result and is committed in auto-commit mode only; comparing works for any result. A NULL BLOB opens in the
-  window too, so that a file can be put there.
+  as hex, text or an image; **Apply** then writes it to the table, and **Discard** leaves the field as it was.
+  **Compare** shows the field's text and the file's in two panels with the differences marked (both must be texts of at
+  most 1 MB). Like an edit, writing needs an editable result and is committed in auto-commit mode only; comparing works
+  for any result. A NULL BLOB opens in the window too, so that a file can be put there.
+- When a text file or a diff is in another encoding than the field's text, or has other line breaks, **Apply** asks what
+  the field gets: **Keep** converts the text to what the field has now, **Replace** gives the whole text the file's. The
+  encoding and the line breaks are chosen separately. Nothing is asked when they are the same, when the field is empty
+  or is not a text, or about an encoding that makes no difference (a file or a field of ASCII characters alone); the
+  file is then written byte for byte. If the encoding kept has no code for a character of the file, the question says so
+  and nothing is written.
 - It reads up to 16 MB for viewing, in 1 MB parts; **Save to file…** reads the rest and writes the whole value to a
   file (in the web version, a download).
 - The result keeps its BLOBs readable until the query is run again or its tab is closed; then the window closes.
@@ -381,8 +387,9 @@ label (tab-separated text).
 **Edit**). For long or multi-line texts, double-click the cell (or right-click: **Open in text editor…**): the same
 window opens with the whole text, and **Edit** / **Apply** write it back to the table, as for a BLOB (the result must be
 editable, and the text at most 1 MB in UTF-8). **Line breaks** changes them to CRLF, LF or CR. **Open diff…** changes
-the text by a diff file. **Open file…** puts a text file's text there (up to 16 MB; choose its **Encoding** if it reads
-wrong), and **Compare** shows the two side by side.
+the text by a diff file. **Open file…** puts a text file's text there (up to 16 MB), and **Compare** shows the two side
+by side. Choose the **Encoding** of the file or the diff if it reads wrong; the database keeps the text in its own
+character set, so **Apply** asks only about line breaks, when the file's are not the field's.
 The grid then shows the new text. A NULL CLOB is edited in the cell, or opened in the window from its menu.
 
 ## Editing data

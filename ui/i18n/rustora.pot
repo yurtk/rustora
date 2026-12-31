@@ -61,7 +61,7 @@ msgstr ""
 msgid "This commits your open transaction, as all DDL does."
 msgstr ""
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/blob_view.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr ""
 
@@ -1810,7 +1810,39 @@ msgid "{} is not a text file"
 msgstr ""
 
 #: ui/src/blob_view.rs
+msgid "The file has bytes that are not {}: choose its encoding first"
+msgstr ""
+
+#: ui/src/blob_view.rs
 msgid "Only texts up to {} are written to a CLOB here"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Encoding and line breaks"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "The file's encoding or line breaks are not the same as the field's. Apply can keep the field's, or replace them with the file's in the whole text."
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Encoding"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Keep {}"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Replace with {}"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "As they are in the file (mixed)"
 msgstr ""
 
 #: ui/src/blob_view.rs
@@ -1904,7 +1936,7 @@ msgid "Show the field's text and the file's in two panels, with the differences 
 msgstr ""
 
 #: ui/src/blob_view.rs
-msgid "The field's text is in {}, the file's in {}: the file is written as it is."
+msgid "The field's text is in {}, the file's in {}: Apply asks which one to write."
 msgstr ""
 
 #: ui/src/blob_view.rs
@@ -1913,10 +1945,6 @@ msgstr ""
 
 #: ui/src/blob_view.rs
 msgid "[the rest is not shown]"
-msgstr ""
-
-#: ui/src/blob_view.rs
-msgid "Line breaks"
 msgstr ""
 
 #: ui/src/blob_view.rs
@@ -1929,10 +1957,6 @@ msgstr ""
 
 #: ui/src/blob_view.rs
 msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
-msgstr ""
-
-#: ui/src/blob_view.rs
-msgid "Encoding"
 msgstr ""
 
 #: ui/src/blob_view.rs
@@ -1969,6 +1993,10 @@ msgstr ""
 
 #: ui/src/blob_view.rs
 msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
+msgstr ""
+
+#: ui/src/blob_view.rs
+msgid "The encoding the diff is read in"
 msgstr ""
 
 #: ui/src/blob_view.rs

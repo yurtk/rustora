@@ -61,7 +61,7 @@ msgstr "La tabla {} vuelve con su nombre original."
 msgid "This commits your open transaction, as all DDL does."
 msgstr "Esto confirma su transacción abierta, como todo DDL."
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/blob_view.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -1810,8 +1810,40 @@ msgid "{} is not a text file"
 msgstr "{} no es un archivo de texto"
 
 #: ui/src/blob_view.rs
+msgid "The file has bytes that are not {}: choose its encoding first"
+msgstr "El archivo tiene bytes que no son {}: elija primero su codificación"
+
+#: ui/src/blob_view.rs
 msgid "Only texts up to {} are written to a CLOB here"
 msgstr "Aquí solo se escriben en un CLOB textos de hasta {}"
+
+#: ui/src/blob_view.rs
+msgid "Encoding and line breaks"
+msgstr "Codificación y saltos de línea"
+
+#: ui/src/blob_view.rs
+msgid "The file's encoding or line breaks are not the same as the field's. Apply can keep the field's, or replace them with the file's in the whole text."
+msgstr "La codificación o los saltos de línea del archivo no son los del campo. «Aplicar» puede conservar los del campo o reemplazarlos por los del archivo en todo el texto."
+
+#: ui/src/blob_view.rs
+msgid "Encoding"
+msgstr "Codificación"
+
+#: ui/src/blob_view.rs
+msgid "Keep {}"
+msgstr "Conservar {}"
+
+#: ui/src/blob_view.rs
+msgid "Replace with {}"
+msgstr "Reemplazar por {}"
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr "Saltos de línea"
+
+#: ui/src/blob_view.rs
+msgid "As they are in the file (mixed)"
+msgstr "Como en el archivo (mixtos)"
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are compared here"
@@ -1904,8 +1936,8 @@ msgid "Show the field's text and the file's in two panels, with the differences 
 msgstr "Mostrar el texto del campo y el del archivo en dos paneles, con las diferencias marcadas"
 
 #: ui/src/blob_view.rs
-msgid "The field's text is in {}, the file's in {}: the file is written as it is."
-msgstr "El texto del campo está en {} y el del archivo en {}: el archivo se escribe tal cual."
+msgid "The field's text is in {}, the file's in {}: Apply asks which one to write."
+msgstr "El texto del campo está en {} y el del archivo en {}: «Aplicar» pregunta cuál escribir."
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are edited here"
@@ -1914,10 +1946,6 @@ msgstr "Aquí solo se editan valores de hasta {}"
 #: ui/src/blob_view.rs
 msgid "[the rest is not shown]"
 msgstr "[el resto no se muestra]"
-
-#: ui/src/blob_view.rs
-msgid "Line breaks"
-msgstr "Saltos de línea"
 
 #: ui/src/blob_view.rs
 msgid "Mixed"
@@ -1930,10 +1958,6 @@ msgstr "Lo que termina las líneas del texto: elija otro tipo y «Aplicar» los 
 #: ui/src/blob_view.rs
 msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
 msgstr "El texto tiene saltos de línea de varios tipos: se quedan como están, salvo que elija uno para todos"
-
-#: ui/src/blob_view.rs
-msgid "Encoding"
-msgstr "Codificación"
 
 #: ui/src/blob_view.rs
 msgid "Apply writes the text in this encoding"
@@ -1970,6 +1994,10 @@ msgstr "Abrir diff…"
 #: ui/src/blob_view.rs
 msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
 msgstr "Abrir un archivo .diff o .patch, ver el texto antes y después de sus cambios y escribirlos en la tabla"
+
+#: ui/src/blob_view.rs
+msgid "The encoding the diff is read in"
+msgstr "La codificación en la que se lee el diff"
 
 #: ui/src/blob_view.rs
 msgid "The lines are the same: only line breaks or the encoding differ."

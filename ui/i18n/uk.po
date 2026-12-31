@@ -61,7 +61,7 @@ msgstr "Таблиця {} повернеться під своєю початк�
 msgid "This commits your open transaction, as all DDL does."
 msgstr "Це зафіксує вашу відкриту транзакцію, як і будь-який DDL."
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/blob_view.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr "Скасувати"
 
@@ -1810,8 +1810,40 @@ msgid "{} is not a text file"
 msgstr "{} - не текстовий файл"
 
 #: ui/src/blob_view.rs
+msgid "The file has bytes that are not {}: choose its encoding first"
+msgstr "У файлі є байти, яких немає в {}: спершу виберіть його кодування"
+
+#: ui/src/blob_view.rs
 msgid "Only texts up to {} are written to a CLOB here"
 msgstr "Тут у CLOB записуються лише тексти до {}"
+
+#: ui/src/blob_view.rs
+msgid "Encoding and line breaks"
+msgstr "Кодування та кінці рядків"
+
+#: ui/src/blob_view.rs
+msgid "The file's encoding or line breaks are not the same as the field's. Apply can keep the field's, or replace them with the file's in the whole text."
+msgstr "Кодування чи кінці рядків файлу не такі, як у полі. «Застосувати» може залишити ті, що в полі, або замінити їх у всьому тексті на ті, що у файлі."
+
+#: ui/src/blob_view.rs
+msgid "Encoding"
+msgstr "Кодування"
+
+#: ui/src/blob_view.rs
+msgid "Keep {}"
+msgstr "Залишити {}"
+
+#: ui/src/blob_view.rs
+msgid "Replace with {}"
+msgstr "Замінити на {}"
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr "Кінці рядків"
+
+#: ui/src/blob_view.rs
+msgid "As they are in the file (mixed)"
+msgstr "Як у файлі (змішані)"
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are compared here"
@@ -1904,8 +1936,8 @@ msgid "Show the field's text and the file's in two panels, with the differences 
 msgstr "Показати текст поля і текст файлу у двох панелях з позначеними відмінностями"
 
 #: ui/src/blob_view.rs
-msgid "The field's text is in {}, the file's in {}: the file is written as it is."
-msgstr "Текст поля в кодуванні {}, а файлу - в {}: файл записується як є."
+msgid "The field's text is in {}, the file's in {}: Apply asks which one to write."
+msgstr "Текст поля в кодуванні {}, а файлу - в {}: «Застосувати» запитає, у якому записати."
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are edited here"
@@ -1914,10 +1946,6 @@ msgstr "Тут редагуються лише значення до {}"
 #: ui/src/blob_view.rs
 msgid "[the rest is not shown]"
 msgstr "[решту не показано]"
-
-#: ui/src/blob_view.rs
-msgid "Line breaks"
-msgstr "Кінці рядків"
 
 #: ui/src/blob_view.rs
 msgid "Mixed"
@@ -1930,10 +1958,6 @@ msgstr "Чим закінчуються рядки тексту: виберіт�
 #: ui/src/blob_view.rs
 msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
 msgstr "У тексті різні кінці рядків: вони лишаються, як є, якщо не вибрати один вид для всіх"
-
-#: ui/src/blob_view.rs
-msgid "Encoding"
-msgstr "Кодування"
 
 #: ui/src/blob_view.rs
 msgid "Apply writes the text in this encoding"
@@ -1970,6 +1994,10 @@ msgstr "Відкрити diff…"
 #: ui/src/blob_view.rs
 msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
 msgstr "Відкрити файл .diff або .patch, побачити текст до і після його змін та записати їх у таблицю"
+
+#: ui/src/blob_view.rs
+msgid "The encoding the diff is read in"
+msgstr "Кодування, у якому читається diff"
 
 #: ui/src/blob_view.rs
 msgid "The lines are the same: only line breaks or the encoding differ."

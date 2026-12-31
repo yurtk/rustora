@@ -1401,12 +1401,12 @@ impl App {
                         Some(col) => Ok((e.table.clone(), col, e.key.iter().map(|(i, k)| (k.clone(), rows[r][*i].clone())).collect())),
                     },
                 };
+                let enc = crate::blob_view::Encoding::from_name(&self.blob_encoding);
                 if types.get(c) == Some(&ColKind::Clob) {
                     // a CLOB's text is in the grid (with an unsaved edit of the cell, that)
                     let text = edits.get(&(r, c)).unwrap_or(&rows[r][c]).clone();
-                    self.blob = Some(crate::blob_view::BlobView::new_text(*id, r, c, columns[c].clone(), text, target));
+                    self.blob = Some(crate::blob_view::BlobView::new_text(*id, r, c, columns[c].clone(), text, target).with_default(enc));
                 } else if let Some(size) = rows.get(r).and_then(|row| row.get(c)).map(|s| s.as_ref().and_then(|s| s.parse().ok())) {
-                    let enc = crate::blob_view::Encoding::from_name(&self.blob_encoding);
                     self.blob = Some(crate::blob_view::BlobView::new(*id, r, c, columns[c].clone(), size, target, enc));
                 }
             }
@@ -1918,7 +1918,7 @@ impl App {
                 if let Some(v) = self.blob.as_mut().filter(|v| (v.cursor, v.row, v.col) == cell) {
                     match r {
                         Ok(Some((name, bytes))) => match ask {
-                            crate::blob_view::Ask::Diff => v.diff_opened(name, bytes, None),
+                            crate::blob_view::Ask::Diff => v.diff_opened(name, bytes),
                             crate::blob_view::Ask::Content => v.file_opened(name, bytes),
                         },
                         Ok(None) => {}

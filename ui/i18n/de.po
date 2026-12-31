@@ -61,7 +61,7 @@ msgstr "Tabelle {} kommt unter ihrem ursprünglichen Namen zurück."
 msgid "This commits your open transaction, as all DDL does."
 msgstr "Dies schreibt Ihre offene Transaktion fest, wie jede DDL."
 
-#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
+#: ui/src/app.rs ui/src/job_view.rs ui/src/table_editor.rs ui/src/blob_view.rs ui/src/drop_table.rs ui/src/bind_dialog.rs ui/src/seq_dialog.rs ui/src/mview_dialog.rs ui/src/comments_dialog.rs ui/src/diff_apply.rs
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -1810,8 +1810,40 @@ msgid "{} is not a text file"
 msgstr "{} ist keine Textdatei"
 
 #: ui/src/blob_view.rs
+msgid "The file has bytes that are not {}: choose its encoding first"
+msgstr "Die Datei enthält Bytes, die nicht {} sind: Wählen Sie zuerst ihre Kodierung"
+
+#: ui/src/blob_view.rs
 msgid "Only texts up to {} are written to a CLOB here"
 msgstr "Hier werden nur Texte bis {} in ein CLOB geschrieben"
+
+#: ui/src/blob_view.rs
+msgid "Encoding and line breaks"
+msgstr "Kodierung und Zeilenumbrüche"
+
+#: ui/src/blob_view.rs
+msgid "The file's encoding or line breaks are not the same as the field's. Apply can keep the field's, or replace them with the file's in the whole text."
+msgstr "Kodierung oder Zeilenumbrüche der Datei sind nicht die des Felds. „Anwenden“ kann die des Felds behalten oder sie im ganzen Text durch die der Datei ersetzen."
+
+#: ui/src/blob_view.rs
+msgid "Encoding"
+msgstr "Kodierung"
+
+#: ui/src/blob_view.rs
+msgid "Keep {}"
+msgstr "{} behalten"
+
+#: ui/src/blob_view.rs
+msgid "Replace with {}"
+msgstr "Durch {} ersetzen"
+
+#: ui/src/blob_view.rs
+msgid "Line breaks"
+msgstr "Zeilenumbrüche"
+
+#: ui/src/blob_view.rs
+msgid "As they are in the file (mixed)"
+msgstr "Wie in der Datei (gemischt)"
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are compared here"
@@ -1904,8 +1936,8 @@ msgid "Show the field's text and the file's in two panels, with the differences 
 msgstr "Den Text des Felds und der Datei in zwei Bereichen mit markierten Unterschieden anzeigen"
 
 #: ui/src/blob_view.rs
-msgid "The field's text is in {}, the file's in {}: the file is written as it is."
-msgstr "Der Text des Felds ist in {}, der der Datei in {}: Die Datei wird unverändert geschrieben."
+msgid "The field's text is in {}, the file's in {}: Apply asks which one to write."
+msgstr "Der Text des Felds ist in {}, der der Datei in {}: „Anwenden“ fragt, welche Kodierung geschrieben wird."
 
 #: ui/src/blob_view.rs
 msgid "Only values up to {} are edited here"
@@ -1914,10 +1946,6 @@ msgstr "Hier werden nur Werte bis {} bearbeitet"
 #: ui/src/blob_view.rs
 msgid "[the rest is not shown]"
 msgstr "[der Rest wird nicht angezeigt]"
-
-#: ui/src/blob_view.rs
-msgid "Line breaks"
-msgstr "Zeilenumbrüche"
 
 #: ui/src/blob_view.rs
 msgid "Mixed"
@@ -1930,10 +1958,6 @@ msgstr "Womit die Zeilen des Textes enden: Wählen Sie eine andere Art, und „A
 #: ui/src/blob_view.rs
 msgid "The text has line breaks of more than one kind: they stay as they are unless you choose one for all of them"
 msgstr "Der Text hat verschiedene Zeilenumbrüche: Sie bleiben, wie sie sind, solange Sie nicht eine Art für alle wählen"
-
-#: ui/src/blob_view.rs
-msgid "Encoding"
-msgstr "Kodierung"
 
 #: ui/src/blob_view.rs
 msgid "Apply writes the text in this encoding"
@@ -1970,6 +1994,10 @@ msgstr "Diff öffnen…"
 #: ui/src/blob_view.rs
 msgid "Open a .diff or .patch file, see the text before and after its changes, and write them to the table"
 msgstr "Eine .diff- oder .patch-Datei öffnen, den Text vor und nach ihren Änderungen ansehen und sie in die Tabelle schreiben"
+
+#: ui/src/blob_view.rs
+msgid "The encoding the diff is read in"
+msgstr "Die Kodierung, in der der Diff gelesen wird"
 
 #: ui/src/blob_view.rs
 msgid "The lines are the same: only line breaks or the encoding differ."
