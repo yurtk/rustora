@@ -17,12 +17,25 @@
 
 ---
 
-> [!WARNING]
-> RustOra is provided "as is", without warranty of any kind. It can change and delete data in your database, and you use
-> it at your own risk: the authors are not liable for any damage or loss of data (see the [license](#license)).
-
 RustOra is a desktop IDE for Oracle: write and run SQL, browse and edit data, change tables, and edit, compile and
 debug PL/SQL. It is a single self-contained program and also runs in the browser.
+
+<p align="center">
+  <a href="docs/images/editor.png"><img src="docs/images/editor.png" alt="The SQL editor with a query, its result in the grid below, and the object browser with the schema's tables" width="100%"></a>
+</p>
+
+<table>
+  <tr>
+    <td width="33%"><a href="docs/images/debugger.png"><img src="docs/images/debugger.png" alt="The PL/SQL debugger stopped at a breakpoint, with watches and the call stack"></a></td>
+    <td width="33%"><a href="docs/images/table-editor.png"><img src="docs/images/table-editor.png" alt="The table editor in the light theme, with changed columns and the SQL to apply"></a></td>
+    <td width="33%"><a href="docs/images/diff.png"><img src="docs/images/diff.png" alt="A package body in the database beside the same one with a diff's changes"></a></td>
+  </tr>
+  <tr>
+    <td align="center">PL/SQL debugger</td>
+    <td align="center">Table editor, light theme</td>
+    <td align="center">A diff shown in the whole package</td>
+  </tr>
+</table>
 
 ## Features
 
